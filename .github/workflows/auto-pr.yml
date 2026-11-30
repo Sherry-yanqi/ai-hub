@@ -1,0 +1,41 @@
+name: Auto Create PR for Codex Branches
+
+on:
+  push:
+    branches:
+      - 'codex/**'
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  auto-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Open Pull Request if not exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HEAD_BRANCH: ${{ github.ref_name }}
+        run: |
+          existing=$(gh pr list --repo "${{ github.repository }}" --head "$HEAD_BRANCH" --state open --json number --jq 'length')
+          if [ "$existing" -gt 0 ]; then
+            echo "PR already exists for $HEAD_BRANCH"
+            exit 0
+          fi
+          title=$(git log -1 --pretty=%s)
+          body=$(git log -1 --pretty=%b)
+          if [ -z "$body" ]; then
+            body="由 Codex 云端分支 \`$HEAD_BRANCH\` 自动发起的变更，请审阅后合并触发 ECS 自动部署。"
+          fi
+          gh pr create \
+            --repo "${{ github.repository }}" \
+            --base main \
+            --head "$HEAD_BRANCH" \
+            --title "$title" \
+            --body "$body"
