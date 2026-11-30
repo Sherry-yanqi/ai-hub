@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 from __future__ import annotations
-import json, subprocess
+import json, shutil, subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -25,6 +25,18 @@ def next_monday_0800_utc(now: datetime) -> datetime:
 
 def main() -> int:
     now = datetime.now(timezone.utc)
+    vault_dir = Path("/home/lixianrui/vault")
+    for sub in ("outputs", "archives", "context", "logs"):
+        v_dir, h_dir = vault_dir / sub, BASE_DIR / sub
+        if v_dir.is_dir() and h_dir.is_dir():
+            for f in v_dir.iterdir():
+                t = h_dir / f.name
+                if f.is_file() and (not t.exists() or f.stat().st_mtime > t.stat().st_mtime + 1):
+                    shutil.copy2(f, t)
+            for f in h_dir.iterdir():
+                t = v_dir / f.name
+                if f.is_file() and (not t.exists() or f.stat().st_mtime > t.stat().st_mtime + 1):
+                    shutil.copy2(f, t)
     cron_active = False
     try:
         res = subprocess.run(["crontab", "-l"], capture_output=True, text=True, timeout=5)
