@@ -145,6 +145,19 @@ class DashboardApiTests(unittest.TestCase):
         self.assertIn("runtime_sampled_at", body["data"])
         self.assertEqual(body["data"]["artifacts"]["curated_candidates"]["status"],"ok")
 
+    def test_sector_seed_only_served_when_module_is_registered_and_runtime_is_missing(self):
+        source = "outputs/sector_cards.json"
+        self.fixture("config/sector_cards.seed.json",'{"sectors":[{"name":"Seed"}]}')
+        self.fixture("config/dashboard_modules.json","[]")
+        self.assertEqual(self.request(source)[0],404)
+        self.fixture("config/dashboard_modules.json", json.dumps([
+            {"entry_type":"native_data","source":source}
+        ]))
+        self.assertEqual(self.request(source)[2]["data"]["sectors"],[{"name":"Seed"}])
+        self.fixture(source,'{"sectors":[{"name":"Vault"}]}', root=self.vault)
+        self.fixture(source,'{"sectors":[{"name":"Checkout mirror"}]}')
+        self.assertEqual(self.request(source)[2]["data"]["sectors"],[{"name":"Vault"}])
+
 
 class GithubStatusTests(unittest.TestCase):
     def test_credential_is_in_outbound_authorization_and_not_projected(self):

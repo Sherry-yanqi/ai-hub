@@ -12,13 +12,14 @@ def sync_vault() -> None:
     vault_dir = Path("/home/lixianrui/vault")
     for sub in ("outputs", "archives", "context", "logs"):
         v_dir, h_dir = vault_dir / sub, BASE_DIR / sub
-        if v_dir.is_dir() and h_dir.is_dir():
-            for f in v_dir.iterdir():
-                t = h_dir / f.name
-                if f.is_file() and (not t.exists() or f.stat().st_mtime > t.stat().st_mtime + 1):
-                    shutil.copy2(f, t)
-            for f in h_dir.iterdir():
-                t = v_dir / f.name
+        if not (v_dir.is_dir() and h_dir.is_dir()):
+            continue
+        for source, target in ((v_dir,h_dir), (h_dir,v_dir)):
+            for f in source.iterdir():
+                # The sector updater owns these writes. The API reads from Vault directly.
+                if sub == "outputs" and (f.name == "sector_cards.json" or f.name.startswith(".sector-cards")):
+                    continue
+                t = target / f.name
                 if f.is_file() and (not t.exists() or f.stat().st_mtime > t.stat().st_mtime + 1):
                     shutil.copy2(f, t)
 

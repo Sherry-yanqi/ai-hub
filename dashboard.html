@@ -96,6 +96,10 @@ pre{white-space:pre-wrap;margin:0}
 .drawer dl{display:grid;grid-template-columns:minmax(5rem,auto) minmax(0,1fr);gap:.3rem .75rem;color:var(--muted)}
 .drawer dd{margin:0;overflow-wrap:anywhere}
 .drawer iframe{border:1px solid var(--line);border-radius:8px;width:100%;height:55vh;margin-top:.7rem}
+.sector-cards{margin-top:.85rem}
+.sector-cards .kpi{padding:.7rem}
+.sector-cards h3{grid-column:1/-1;margin:0;font-size:.88rem}
+.sector-evidence{margin-top:.9rem}
 [data-row-detail]{cursor:pointer}
 [data-row-detail]:hover{background:var(--soft)}
 @media(max-width:800px){
@@ -467,7 +471,9 @@ function openDetail(key, parentKey) {
   const article = document.createElement('pre');
   article.textContent = primitive(item.body) || '暂无详情。';
   body.append(article);
-  if (item.items?.length) {
+  if (item.sectors) {
+    body.append(renderSectorCards(item.sectors,item.watchlist || [],key));
+  } else if (item.items?.length) {
     const list = document.createElement('ul');
     for (const [index, entry] of item.items.entries()) {
       const row = document.createElement('li');
@@ -487,6 +493,7 @@ function openDetail(key, parentKey) {
     data.textContent = JSON.stringify(item.extraData,null,2);
     body.append(data);
   }
+  if (item.evidence) body.append(renderSectorEvidence(item.evidence));
   const frameUrl = safeRemote(item.iframe);
   if (frameUrl) {
     const frame = document.createElement('iframe');
@@ -503,7 +510,8 @@ function openDetail(key, parentKey) {
   const copy = document.getElementById('drawer-copy');
   copy.textContent = '复制详情';
   copy.onclick = () => copyText(copy, [
-    item.title, meta.textContent, item.body, item.extraData ? JSON.stringify(item.extraData, null, 2) : '', url
+    item.title, meta.textContent, item.body, item.extraData ? JSON.stringify(item.extraData, null, 2) : '',
+    item.evidence?.map(entry => [entry.date,entry.source,entry.title,entry.delta_note,safeRemote(entry.url)].map(primitive).filter(Boolean).join(' · ')).join('\n'), url
   ].filter(Boolean).join('\n\n'));
   if (!dialog.open) dialog.showModal();
   else document.getElementById('drawer-close').focus();
@@ -521,13 +529,54 @@ function moduleDetail(module) {
   const native = module.entry_type === 'native_data';
   const url = !native && !module.template ? safeRemote(module.source) : '';
   const items = records(Array.isArray(data) ? data : data?.items || data?.opportunities || data?.signals);
+  const sectors = Array.isArray(data?.sectors) ? records(data.sectors) : null;
   const description = [
     module.summary, ...module.metrics.map(metric => metric.label + '：' + metricValue(data, metric)),
     text(data?.summary), state.moduleErrors[module.id] || ''
   ].filter(Boolean).join('\n\n');
   return detail('module:' + module.id,module.name,description,[module.category,statusLabel[module.status]],url,
-    {iframe: module.entry_type === 'iframe' ? url : '', items,
-     extraData: native && !items.length && object(data) ? data : null});
+    {iframe: module.entry_type === 'iframe' ? url : '', items, sectors, watchlist: records(data?.watchlist),
+     extraData: native && !sectors && !items.length && object(data) ? data : null});
+}
+function renderSectorCards(sectors,watchlist,parentKey) {
+  const grid = el('div',{class:'bento sector-cards'});
+  for (const [heading,items] of [
+    ['核心板块',sectors.filter(item => item.tier === 'core')],
+    ['卫星板块',sectors.filter(item => item.tier === 'satellite')],
+    ['观察名单',watchlist]
+  ]) {
+    grid.append(el('h3',null,heading));
+    if (!items.length) grid.append(el('p',{class:'hint'},'暂无记录'));
+    for (const [index,sector] of items.entries()) {
+      const name = text(sector.name) || '未命名板块';
+      const quant = sector.quant;
+      const ma10 = quant?.ma10_above === true ? '站上' : quant?.ma10_above === false ? '未站上' : '—';
+      const metrics = 'MA10 ' + ma10 + ' · 动量 ' + metricValue(sector,{path:'quant.momentum_rank',format:'number'}) +
+        ' · 估值分位 ' + metricValue(sector,{path:'quant.valuation_pct',format:'number'});
+      const notes = [
+        ['量化指标',metrics],
+        ['核心驱动',Array.isArray(sector.core_drivers) ? sector.core_drivers.map(text).filter(Boolean).join('；') : text(sector.core_drivers)],
+        ['当前逻辑',text(sector.current_thesis)], ['边际变化',text(sector.marginal_change)],
+        ['失效红线',text(sector.invalidation_redline)], ['最近研报日期',text(sector.last_report_date)]
+      ].map(([label,value]) => label + '：' + (value || '—')).join('\n\n');
+      const warning = text(sector.marginal_change).startsWith('风险：') || sector.status === 'warning';
+      const indicator = warning ? badge('warn','风险提示') : badge(sector.status,statusLabel[sector.status] || sector.status || '待更新');
+      const key = detail(parentKey + ':sector:' + heading + ':' + index,name,notes,[heading], '',
+        {evidence:records(sector.evidence_chain)});
+      const title = el('button',{type:'button',class:'card-title'},name);
+      title.addEventListener('click',() => openDetail(key,parentKey));
+      grid.append(el('article',{class:'kpi'},el('div',{class:'card-head'},title,indicator),
+        el('div',{class:'kpi-sub'},metrics),el('p',{class:'card-sub digest'},text(sector.marginal_change) || '暂无边际更新。')));
+    }
+  }
+  return grid;
+}
+function renderSectorEvidence(evidence) {
+  return el('section',{class:'sector-evidence'},el('h3',null,'研报证据链'),
+    evidence.length ? [...evidence].reverse().map(entry => el('article',{class:'card compact'},
+      el('strong',null,entry.title),el('div',{class:'card-sub'},[entry.date,entry.source,
+        typeof entry.score === 'number' ? '评分 ' + entry.score : '评分 —'].map(primitive).filter(Boolean).join(' · ')),
+      el('p',null,entry.delta_note),remoteLink(entry.url,'原文 ↗'))) : el('p',{class:'hint'},'暂无研报证据。'));
 }
 function moduleCards(limit, includeTemplates = true) {
   if (!state.modules.length) return [empty(sourceMessage('modules','暂无已配置业务。'),'modules')];
