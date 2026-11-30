@@ -22,6 +22,7 @@
   nav,.sub-tabs{display:flex;gap:.5rem;margin-bottom:1rem;flex-wrap:wrap}
   nav button.active,.sub-tabs button.active{background:#2563eb;border-color:#60a5fa;font-weight:600}
   section{background:#172033;border:1px solid #334155;border-radius:.7rem;padding:1.2rem;min-height:18rem}
+  .probe-status{margin:0 0 .65rem;font-size:.8rem;color:#94a3b8}
   .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:.8rem;margin-bottom:1.1rem}
   .kpi{background:#0f172a;border:1px solid #283652;border-radius:.6rem;padding:.85rem 1rem}
   .kpi-label{font-size:.8rem;color:#94a3b8;display:flex;justify-content:space-between;align-items:center}
@@ -89,6 +90,7 @@
   </nav>
 
   <section id="arch_status">
+    <p id="probe-status" class="probe-status">最近状态探针采集时间：未生成</p>
     <div id="kpi-grid" class="kpi-grid"></div>
     <div class="panel-box">
       <h3 class="panel-title"><span>1. 五层自动化闭环实时健康拓扑（按运行状态自动着色）</span><span class="hint">引擎：Mermaid.js</span></h3>
@@ -288,9 +290,22 @@ async function renderMermaid(id, code) {
   } catch (e) { el.innerHTML = `<pre style="text-align:left">${esc(code)}</pre>`; }
 }
 
+function formatProbeTime(value) {
+  if (typeof value !== 'string' || !value.trim()) return '未生成';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '未生成';
+  const pad = number => String(number).padStart(2, '0');
+  const day = [String(date.getFullYear()).padStart(4, '0'), pad(date.getMonth() + 1), pad(date.getDate())].join('-');
+  const time = [date.getHours(), date.getMinutes(), date.getSeconds()].map(pad).join(':');
+  return day + ' ' + time;
+}
+
 async function renderArchStatus() {
   const d = viewData();
   const s = d.sysStatus;
+  const probeStatus = document.getElementById('probe-status');
+  probeStatus.hidden = state.demo;
+  probeStatus.textContent = '最近状态探针采集时间：' + formatProbeTime(s?.generated_at);
   const markVals = Object.values(state.marks);
   const starCnt = markVals.filter(v => v === 'star').length;
   const adoptCnt = markVals.filter(v => v === 'adopt').length;
