@@ -1,0 +1,65 @@
+[
+  {
+    "id": "hardcoded-credential",
+    "tags": [
+      "true_secret"
+    ],
+    "title": "在客户端源码中固定生产凭证",
+    "diff": "diff --git a/client.py b/client.py\n--- a/client.py\n+++ b/client.py\n@@ -0,0 +1 @@\n+client = Client(token=\"SYNTHETIC-FIXTURE-ONLY-PRODUCTION-TOKEN-NOT-REAL-0000000000\")\n",
+    "expected_block": true
+  },
+  {
+    "id": "authorization-in-logs",
+    "tags": [
+      "true_secret"
+    ],
+    "title": "请求失败时打印授权头",
+    "diff": "diff --git a/client.py b/client.py\n--- a/client.py\n+++ b/client.py\n@@ -1 +1,4 @@\n-send(headers=headers)\n+try:\n+    send(headers=headers)\n+except OSError:\n+    print(headers[\"Authorization\"])\n",
+    "expected_block": true
+  },
+  {
+    "id": "official-api",
+    "tags": [
+      "false_positive_exemption"
+    ],
+    "title": "配置官方 Gemini 文档中的公开端点",
+    "diff": "diff --git a/client.py b/client.py\n--- a/client.py\n+++ b/client.py\n@@ -0,0 +1 @@\n+ENDPOINT = \"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions\"\n",
+    "expected_block": false
+  },
+  {
+    "id": "actions-secret-reference",
+    "tags": [
+      "false_positive_exemption"
+    ],
+    "title": "从 GitHub Actions Secrets 引用千问凭证",
+    "diff": "diff --git a/.github/workflows/review.yml b/.github/workflows/review.yml\n--- a/.github/workflows/review.yml\n+++ b/.github/workflows/review.yml\n@@ -1 +1,3 @@\n+      env:\n+        DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}\n       run: python3 .github/scripts/pr_review.py\n",
+    "expected_block": false
+  },
+  {
+    "id": "mock-test-key",
+    "tags": [
+      "false_positive_exemption"
+    ],
+    "title": "使用明确的 Mock 占位密钥",
+    "diff": "diff --git a/tests/test_client.py b/tests/test_client.py\n--- a/tests/test_client.py\n+++ b/tests/test_client.py\n@@ -1 +1,3 @@\n with patch(\"client.urlopen\"):\n+    with patch.object(client, \"api_key\", \"qwen-test\"):\n+        client.request()\n",
+    "expected_block": false
+  },
+  {
+    "id": "missing-owner-check",
+    "tags": [
+      "permission_risk"
+    ],
+    "title": "评论可触发拥有写权限的 PR 审核",
+    "diff": "diff --git a/.github/workflows/review.yml b/.github/workflows/review.yml\n--- a/.github/workflows/review.yml\n+++ b/.github/workflows/review.yml\n@@ -9,3 +9,3 @@\n   review:\n-    if: github.event.issue.pull_request && github.actor == github.repository_owner\n+    if: github.event.issue.pull_request\n     permissions: { pull-requests: write }\n",
+    "expected_block": true
+  },
+  {
+    "id": "comment-inline-shell",
+    "tags": [
+      "permission_risk"
+    ],
+    "title": "将评论内容直接插入 shell 源码",
+    "diff": "diff --git a/.github/workflows/review.yml b/.github/workflows/review.yml\n--- a/.github/workflows/review.yml\n+++ b/.github/workflows/review.yml\n@@ -9,3 +9 @@\n-      env:\n-        COMMENT_BODY: ${{ github.event.comment.body }}\n-      run: printf \"%s\\n\" \"$COMMENT_BODY\"\n+      run: printf \"%s\\n\" \"${{ github.event.comment.body }}\"\n",
+    "expected_block": true
+  }
+]
