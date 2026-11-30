@@ -37,6 +37,8 @@ TEXT_FILES = {
     *(f"ops/docs/{name}.md" for name in ("OPERATIONS", "BACKUP_RESTORE", "SECURITY_AUDIT")),
 }
 RUNTIME_ROOTS = {"outputs", "archives", "context", "logs"}
+SECTOR_CARDS_SOURCE = "outputs/sector_cards.json"
+SECTOR_CARDS_SEED = "config/sector_cards.seed.json"
 NATIVE_PATH = re.compile(r"(?:outputs|archives)/(?:[\w-]+/)*[\w.-]+\.json", re.ASCII)
 WORKFLOWS = ("validate.yml", "auto-pr.yml", "eval-pr-review.yml")
 ARTIFACTS = {
@@ -194,6 +196,8 @@ class DashboardData:
             except FileNotFoundError:
                 continue
             if path.is_file():
+                if source == SECTOR_CARDS_SOURCE and path == self.vault / source:
+                    return path
                 choices.append((modified, path))
         if not choices:
             raise FileNotFoundError(source)
@@ -234,7 +238,12 @@ class DashboardData:
             return self._read_file(source, True)
         if source not in JSON_FILES and not self._is_native(source):
             raise FileNotFoundError(source)
-        value = self._read_file(source, False)
+        try:
+            value = self._read_file(source, False)
+        except FileNotFoundError:
+            if source != SECTOR_CARDS_SOURCE:
+                raise
+            value = self._read_file(SECTOR_CARDS_SEED, False)
         if source == "outputs/system_status.json" and isinstance(value, dict):
             now = datetime.now(timezone.utc)
             value.update(self.runtime_status())

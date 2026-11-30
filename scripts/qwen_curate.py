@@ -100,6 +100,10 @@ def select_diverse_candidates(candidates: list[dict], limit: int = 75) -> list[d
     return selected
 
 
+def qwen_base_url() -> str:
+    return os.environ.get("DASHSCOPE_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1").strip()
+
+
 def call_llm_json(messages: list[dict], api_key: str, base_url: str, model: str, timeout: int = 110) -> dict:
     payload = {
         "model": model,
@@ -307,7 +311,7 @@ def main(argv: list[str] | None = None) -> int:
         write_failure_notice("缺少 DASHSCOPE_API_KEY")
         return 1
 
-    base_url = os.environ.get("DASHSCOPE_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1").strip()
+    base_url = qwen_base_url()
     model = os.environ.get("DASHSCOPE_MODEL", "qwen-plus").strip()
 
     if not DEFAULT_IN.exists():

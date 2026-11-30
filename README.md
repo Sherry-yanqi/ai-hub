@@ -21,3 +21,10 @@
 - 默认查询本项目公开的 GitHub 状态，可通过 `DASHBOARD_GITHUB_REPO` 切换仓库。可选用环境绑定注入具备 Actions、Pull requests 只读权限的 `DASHBOARD_GITHUB_TOKEN`；有凭证时 GitHub 内存 TTL 为 30 秒，匿名查询为 5 分钟。
 - 本地数据每次请求重新读取。产物与日志以最新已发布文件为准；Cron、Webhook、容器和仓库跟踪文件探针最多复用 30 秒。评测基线是门槛配置，GitHub Actions 提供真实运行结论。标签实测计数需由导出方写入可选的 `outputs/pr_review_status.json`。
 - 只读验活命令为 `curl -fsS http://127.0.0.1:8766/api/dashboard/health`。代码合并后，现有静态站点还需完成服务启动和反代接入。
+
+## 11 个核心板块状态卡
+
+- 在业务中心打开模块即可查看核心、卫星板块及证据链。API 在运行文件缺失时读取 `config/sector_cards.seed.json`。
+- 用 `python3 ops/scripts/update_sector_card.py --init` 初始化运行文件 `outputs/sector_cards.json`。设置 `SECTOR_VAULT_DIR` 可将运行文件写到 Vault，未设置时写入仓库的 `outputs/`。运行文件不入 Git，`--data` 可覆盖默认路径。
+- 用 `python3 ops/scripts/update_sector_card.py --report-file report.json` 提交公开或彻底脱敏的研报。JSON 提供 `text` 或 `summary`，以及 `title`、`source`、`date`（`YYYY-MM-DD`）、`url`（完整 HTTPS 链接），可选 `score`（0–100）。
+- 也可用 `--text` 与 `--title`、`--source`、`--date`、`--url` 直接传入。脚本复用雷达的千问端点配置 `DASHSCOPE_BASE_URL`。加 `--dry-run` 可离线校验，不请求千问或写文件。

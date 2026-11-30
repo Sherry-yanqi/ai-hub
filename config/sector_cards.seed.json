@@ -1,0 +1,199 @@
+{
+  "updated_at": null,
+  "summary": {
+    "active_sectors": 11,
+    "watchlist_count": 0,
+    "warning_count": 0,
+    "recent_updates_7d": 0
+  },
+  "sectors": [
+    {
+      "id": "cn-broad",
+      "name": "A股宽基",
+      "tier": "core",
+      "status": "active",
+      "quant": {
+        "ma10_above": null,
+        "momentum_rank": null,
+        "valuation_pct": null
+      },
+      "core_drivers": [],
+      "current_thesis": null,
+      "marginal_change": null,
+      "invalidation_redline": null,
+      "last_report_date": null,
+      "evidence_chain": []
+    },
+    {
+      "id": "chinext-50",
+      "name": "创业50",
+      "tier": "core",
+      "status": "active",
+      "quant": {
+        "ma10_above": null,
+        "momentum_rank": null,
+        "valuation_pct": null
+      },
+      "core_drivers": [],
+      "current_thesis": null,
+      "marginal_change": null,
+      "invalidation_redline": null,
+      "last_report_date": null,
+      "evidence_chain": []
+    },
+    {
+      "id": "hang-seng-tech",
+      "name": "恒生科技",
+      "tier": "core",
+      "status": "active",
+      "quant": {
+        "ma10_above": null,
+        "momentum_rank": null,
+        "valuation_pct": null
+      },
+      "core_drivers": [],
+      "current_thesis": null,
+      "marginal_change": null,
+      "invalidation_redline": null,
+      "last_report_date": null,
+      "evidence_chain": []
+    },
+    {
+      "id": "nasdaq-100",
+      "name": "纳指100",
+      "tier": "core",
+      "status": "active",
+      "quant": {
+        "ma10_above": null,
+        "momentum_rank": null,
+        "valuation_pct": null
+      },
+      "core_drivers": [],
+      "current_thesis": null,
+      "marginal_change": null,
+      "invalidation_redline": null,
+      "last_report_date": null,
+      "evidence_chain": []
+    },
+    {
+      "id": "dividend-low-vol",
+      "name": "红利低波",
+      "tier": "core",
+      "status": "active",
+      "quant": {
+        "ma10_above": null,
+        "momentum_rank": null,
+        "valuation_pct": null
+      },
+      "core_drivers": [],
+      "current_thesis": null,
+      "marginal_change": null,
+      "invalidation_redline": null,
+      "last_report_date": null,
+      "evidence_chain": []
+    },
+    {
+      "id": "gold",
+      "name": "黄金",
+      "tier": "core",
+      "status": "active",
+      "quant": {
+        "ma10_above": null,
+        "momentum_rank": null,
+        "valuation_pct": null
+      },
+      "core_drivers": [],
+      "current_thesis": null,
+      "marginal_change": null,
+      "invalidation_redline": null,
+      "last_report_date": null,
+      "evidence_chain": []
+    },
+    {
+      "id": "robotics",
+      "name": "机器人",
+      "tier": "satellite",
+      "status": "active",
+      "quant": {
+        "ma10_above": null,
+        "momentum_rank": null,
+        "valuation_pct": null
+      },
+      "core_drivers": [],
+      "current_thesis": null,
+      "marginal_change": null,
+      "invalidation_redline": null,
+      "last_report_date": null,
+      "evidence_chain": []
+    },
+    {
+      "id": "brokerages",
+      "name": "券商",
+      "tier": "satellite",
+      "status": "active",
+      "quant": {
+        "ma10_above": null,
+        "momentum_rank": null,
+        "valuation_pct": null
+      },
+      "core_drivers": [],
+      "current_thesis": null,
+      "marginal_change": null,
+      "invalidation_redline": null,
+      "last_report_date": null,
+      "evidence_chain": []
+    },
+    {
+      "id": "semiconductors",
+      "name": "半导体",
+      "tier": "satellite",
+      "status": "active",
+      "quant": {
+        "ma10_above": null,
+        "momentum_rank": null,
+        "valuation_pct": null
+      },
+      "core_drivers": [],
+      "current_thesis": null,
+      "marginal_change": null,
+      "invalidation_redline": null,
+      "last_report_date": null,
+      "evidence_chain": []
+    },
+    {
+      "id": "low-altitude",
+      "name": "低空经济",
+      "tier": "satellite",
+      "status": "active",
+      "quant": {
+        "ma10_above": null,
+        "momentum_rank": null,
+        "valuation_pct": null
+      },
+      "core_drivers": [],
+      "current_thesis": null,
+      "marginal_change": null,
+      "invalidation_redline": null,
+      "last_report_date": null,
+      "evidence_chain": []
+    },
+    {
+      "id": "silver-economy",
+      "name": "银发经济",
+      "tier": "satellite",
+      "status": "active",
+      "quant": {
+        "ma10_above": null,
+        "momentum_rank": null,
+        "valuation_pct": null
+      },
+      "core_drivers": [],
+      "current_thesis": null,
+      "marginal_change": null,
+      "invalidation_redline": null,
+      "last_report_date": null,
+      "evidence_chain": []
+    }
+  ],
+  "watchlist": []
+}

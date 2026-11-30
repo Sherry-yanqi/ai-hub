@@ -40,7 +40,7 @@ class DashboardModuleTests(unittest.TestCase):
         result = self.parse(json.loads(path.read_text(encoding="utf-8")))
         self.assertEqual(result["rejected"], [])
         self.assertEqual([item["id"] for item in result["modules"]], [
-            "quant", "media", "native-template", "external-template",
+            "quant", "sector-cards", "media", "native-template", "external-template",
         ])
         self.assertEqual(sum(item["template"] for item in result["modules"]), 2)
 

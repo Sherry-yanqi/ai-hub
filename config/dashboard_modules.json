@@ -11,6 +11,22 @@
     "metrics": [{"label": "同步时间", "path": "updated_at", "format": "datetime"}]
   },
   {
+    "id": "sector-cards",
+    "name": "11 个核心板块状态卡",
+    "category": "投研",
+    "icon": "◇",
+    "status": "active",
+    "summary": "查看核心和卫星板块的量化缺测、边际变化及研报证据链。",
+    "entry_type": "native_data",
+    "source": "outputs/sector_cards.json",
+    "metrics": [
+      {"label": "活跃板块", "path": "summary.active_sectors", "format": "number"},
+      {"label": "观察名单", "path": "summary.watchlist_count", "format": "number"},
+      {"label": "风险提示", "path": "summary.warning_count", "format": "number"},
+      {"label": "近 7 天更新", "path": "summary.recent_updates_7d", "format": "number"}
+    ]
+  },
+  {
     "id": "media",
     "name": "内容与商机",
     "category": "内容运营",
