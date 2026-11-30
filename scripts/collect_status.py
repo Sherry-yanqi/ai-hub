@@ -1,11 +1,25 @@
 #!/usr/bin/env python3
 from __future__ import annotations
-import json, shutil, subprocess
+import json, shutil, subprocess, urllib.error, urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 OUT_STATUS = BASE_DIR / "outputs" / "system_status.json"
+
+def sync_vault() -> None:
+    vault_dir = Path("/home/lixianrui/vault")
+    for sub in ("outputs", "archives", "context", "logs"):
+        v_dir, h_dir = vault_dir / sub, BASE_DIR / sub
+        if v_dir.is_dir() and h_dir.is_dir():
+            for f in v_dir.iterdir():
+                t = h_dir / f.name
+                if f.is_file() and (not t.exists() or f.stat().st_mtime > t.stat().st_mtime + 1):
+                    shutil.copy2(f, t)
+            for f in h_dir.iterdir():
+                t = v_dir / f.name
+                if f.is_file() and (not t.exists() or f.stat().st_mtime > t.stat().st_mtime + 1):
+                    shutil.copy2(f, t)
 
 def file_meta(rel_path: str, warn_hours: float = 192.0) -> dict:
     p = BASE_DIR / rel_path
@@ -46,20 +60,59 @@ def host_metrics() -> dict:
         "mem_total_mb": mem_total_mb,
     }
 
+def probe_webhook() -> tuple[str, str]:
+    try:
+        req = urllib.request.Request("http://127.0.0.1:8765/ai-hub/webhook", method="GET")
+        with urllib.request.urlopen(req, timeout=2) as resp:
+            return "ok", f"HTTP {resp.status} (127.0.0.1:8765)"
+    except urllib.error.HTTPError as e:
+        return "ok", f"HTTP {e.code} 监听正常 (127.0.0.1:8765)"
+    except Exception as e:
+        return "error", f"未响应: {e}"
+
+def ops_status(cron_active: bool) -> dict:
+    wh_st, wh_detail = probe_webhook()
+    caddy_st, caddy_detail = "warn", "未检测到运行中的 Caddy 容器"
+    try:
+        res = subprocess.run(["docker", "ps", "--filter", "name=caddy", "--format", "{{.Names}} ({{.Status}})"], capture_output=True, text=True, timeout=4)
+        out = res.stdout.strip()
+        if res.returncode == 0 and out:
+            caddy_st, caddy_detail = "ok", out.splitlines()[0]
+    except Exception:
+        pass
+
+    leaked = []
+    try:
+        res = subprocess.run(["git", "-C", str(BASE_DIR), "ls-files"], capture_output=True, text=True, timeout=4)
+        if res.returncode == 0:
+            for f in res.stdout.splitlines():
+                if f.endswith((".env", ".pem", ".key", ".db", ".sqlite")) and not f.endswith(".example.env"):
+                    leaked.append(f)
+    except Exception:
+        pass
+
+    scripts = sorted(p.name for p in (BASE_DIR / "ops" / "scripts").glob("*.sh")) if (BASE_DIR / "ops" / "scripts").is_dir() else []
+    templates = []
+    troot = BASE_DIR / "ops" / "templates"
+    if troot.is_dir():
+        templates = sorted(str(p.relative_to(BASE_DIR)) for p in troot.rglob("*") if p.is_file())
+
+    return {
+        "security_clean": len(leaked) == 0,
+        "leaked_files": leaked,
+        "services": [
+            {"name": "GitHub Webhook 自动部署总线", "endpoint": "127.0.0.1:8765", "status": wh_st, "detail": wh_detail},
+            {"name": "Caddy HTTPS 反向代理网关", "endpoint": "0.0.0.0:443 -> 容器", "status": caddy_st, "detail": caddy_detail},
+            {"name": "Cron 后台定时调度守护", "endpoint": "系统 crontab", "status": "ok" if cron_active else "error", "detail": "ai_radar 每周定时已挂载" if cron_active else "未检测到定时条目"},
+            {"name": "仓库零密钥安全扫描基线", "endpoint": "Git 跟踪树审计", "status": "ok" if not leaked else "error", "detail": "无 .env / 私钥 / 数据库文件入库" if not leaked else f"发现敏感文件: {leaked}"},
+        ],
+        "scripts": scripts,
+        "templates": templates,
+    }
+
 def main() -> int:
+    sync_vault()
     now = datetime.now(timezone.utc)
-    vault_dir = Path("/home/lixianrui/vault")
-    for sub in ("outputs", "archives", "context", "logs"):
-        v_dir, h_dir = vault_dir / sub, BASE_DIR / sub
-        if v_dir.is_dir() and h_dir.is_dir():
-            for f in v_dir.iterdir():
-                t = h_dir / f.name
-                if f.is_file() and (not t.exists() or f.stat().st_mtime > t.stat().st_mtime + 1):
-                    shutil.copy2(f, t)
-            for f in h_dir.iterdir():
-                t = v_dir / f.name
-                if f.is_file() and (not t.exists() or f.stat().st_mtime > t.stat().st_mtime + 1):
-                    shutil.copy2(f, t)
     cron_active = False
     try:
         res = subprocess.run(["crontab", "-l"], capture_output=True, text=True, timeout=5)
@@ -105,11 +158,13 @@ def main() -> int:
         "pipeline_status": "ok" if pipe_ok else "stale",
         "cron": {"active": cron_active, "next_run_utc": next_monday_0800_utc(now).isoformat(timespec="seconds")},
         "host": host_metrics(),
+        "ops": ops_status(cron_active),
         "metrics": {**curated_stats, "history_pool_count": hist_count},
         "artifacts": artifacts,
         "log_tail": log_tail,
     }
     OUT_STATUS.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    sync_vault()
     print("collect_status ok")
     return 0
 

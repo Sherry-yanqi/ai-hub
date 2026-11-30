@@ -84,6 +84,7 @@
     <button data-tab="roadmap">任务清单与路线图</button>
     <button data-tab="quant">金融量化信号</button>
     <button data-tab="radar">AI 工程雷达</button>
+    <button data-tab="ops">服务器与运维</button>
     <button data-tab="docs">简报与架构档案</button>
   </nav>
 
@@ -161,6 +162,27 @@
     <div id="radar-list"></div>
   </section>
 
+  <section id="ops" hidden>
+    <div id="ops-kpi" class="kpi-grid"></div>
+    <div class="panel-box">
+      <h3 class="panel-title"><span>1. 核心后台服务与端口健康探针（回环隔离检测）</span><span class="hint">对齐 AGENTS.md 第 7 节</span></h3>
+      <div style="overflow-x:auto"><table><thead><tr><th>服务组件</th><th>绑定与边界</th><th>健康状态</th><th>探针详情</th></tr></thead><tbody id="ops-services-tbody"></tbody></table></div>
+    </div>
+    <div class="panel-box">
+      <h3 class="panel-title"><span>2. 已融合运维脚本与脱敏配置模板（ops/）</span><span class="hint">一键复制校验命令</span></h3>
+      <div id="ops-assets-list"></div>
+    </div>
+    <div class="panel-box">
+      <h3 class="panel-title"><span>3. 运维规程与安全审计手册（ops/docs/）</span></h3>
+      <div class="sub-tabs">
+        <button data-opsdoc="OPERATIONS.md" class="active">OPERATIONS.md</button>
+        <button data-opsdoc="BACKUP_RESTORE.md">BACKUP_RESTORE.md</button>
+        <button data-opsdoc="SECURITY_AUDIT.md">SECURITY_AUDIT.md</button>
+      </div>
+      <pre id="ops-doc-content" class="log-box" style="max-height:320px"></pre>
+    </div>
+  </section>
+
   <section id="docs" hidden>
     <div class="sub-tabs">
       <button id="doc-arch" class="active">my_architecture.md 原文</button>
@@ -178,6 +200,17 @@ const DEMO_DATA = {
   sysStatus: {
     pipeline_status: 'ok',
     host: { status: 'ok', disk_free_gb: 21.4, disk_used_pct: 46.5, mem_avail_mb: 740, mem_total_mb: 1840 },
+    ops: {
+      security_clean: true,
+      services: [
+        { name: 'GitHub Webhook 自动部署总线', endpoint: '127.0.0.1:8765', status: 'ok', detail: 'HTTP 200 监听正常 (演示仿真)' },
+        { name: 'Caddy HTTPS 反向代理网关', endpoint: '0.0.0.0:443 -> 容器', status: 'ok', detail: 'caddy-proxy (Up 14 days)' },
+        { name: 'Cron 后台定时调度守护', endpoint: '系统 crontab', status: 'ok', detail: 'ai_radar 每周定时已挂载' },
+        { name: '仓库零密钥安全扫描基线', endpoint: 'Git 跟踪树审计', status: 'ok', detail: '无 .env / 私钥 / 数据库文件入库' }
+      ],
+      scripts: ['health-check.sh', 'validate-repository.sh', 'validate-manifest.sh', 'deploy.sh', 'rollback.sh'],
+      templates: ['ops/templates/caddy/Caddyfile.example', 'ops/templates/deploy/docker-compose.yml', 'ops/templates/litellm/config.yaml']
+    },
     cron: { active: true, next_run_utc: '2026-12-07T08:00:00Z' },
     metrics: { raw_count: 42, dedup_skipped: 18, curated_count: 8, model: 'qwen-plus', history_pool_count: 156 },
     artifacts: {
@@ -222,7 +255,8 @@ const DEMO_DATA = {
 };
 
 const state = {
-  demo: false, mode: 'curated', docTab: 'arch',
+  demo: false, mode: 'curated', docTab: 'arch', opsDocTab: 'OPERATIONS.md',
+  opsDocsCache: {},
   live: { curated: null, raw: null, quant: null, roadmap: null, sysStatus: null, report: '', arch: '' },
   visibleItems: [],
   marks: JSON.parse(localStorage.getItem(MARKS_KEY) || '{}'),
@@ -452,6 +486,70 @@ function renderRadar() {
   }).join('') || '<p class="hint">没有匹配条件的项目。</p>';
 }
 
+const SCRIPT_DESC = {
+  'health-check.sh': { desc: '对本地回环或 HTTPS 健康端点执行超时受控探测', cmd: 'bash ops/scripts/health-check.sh http://127.0.0.1:8765 /ai-hub/webhook' },
+  'validate-repository.sh': { desc: '扫描仓库 forbidden 文件名、Shell 语法与常见凭据泄漏特征', cmd: 'bash ops/scripts/validate-repository.sh' },
+  'validate-manifest.sh': { desc: '校验部署清单的 Git SHA、不可变镜像摘要与必填环境变量', cmd: 'bash ops/scripts/validate-manifest.sh ops/templates/deploy/manifest.example.env' },
+  'deploy.sh': { desc: '按校验通过的 Manifest 执行单环境隔离部署与健康验收', cmd: 'cat ops/scripts/deploy.sh' },
+  'rollback.sh': { desc: '服务启动失败时按上一版 Manifest 回滚镜像，不触碰生产数据', cmd: 'cat ops/scripts/rollback.sh' }
+};
+
+async function loadOpsDoc(name) {
+  state.opsDocTab = name;
+  document.querySelectorAll('[data-opsdoc]').forEach(b => b.classList.toggle('active', b.dataset.opsdoc === name));
+  const box = document.getElementById('ops-doc-content');
+  if (state.demo) {
+    box.textContent = `【演示仿真】${name}：所有服务绑定 127.0.0.1 回环接口，SQLite 走在线备份并校验加密，敏感 .env 严格隔离于 /vault/ 目录。`;
+    return;
+  }
+  if (!state.opsDocsCache[name]) {
+    try {
+      const r = await fetch('./ops/docs/' + name, { cache: 'no-store' });
+      state.opsDocsCache[name] = r.ok ? await r.text() : '未读取到文档内容';
+    } catch (e) { state.opsDocsCache[name] = '读取文档失败'; }
+  }
+  box.textContent = state.opsDocsCache[name];
+}
+
+function renderOps() {
+  const s = viewData().sysStatus;
+  const kpiEl = document.getElementById('ops-kpi');
+  const tbody = document.getElementById('ops-services-tbody');
+  const assetsEl = document.getElementById('ops-assets-list');
+  if (!s || !s.ops) {
+    kpiEl.innerHTML = '<p class="hint">正在等待运维状态探针数据...</p>';
+    return;
+  }
+  const h = s.host || {}, ops = s.ops;
+  const svcs = ops.services || [];
+  const okSvc = svcs.filter(x => x.status === 'ok').length;
+
+  kpiEl.innerHTML = `
+    <div class="kpi"><div class="kpi-label"><span>主机可用内存</span>${badge(h.status, h.status === 'ok' ? '余量充足' : '偏紧')}</div><div class="kpi-val">${esc(h.mem_avail_mb || '-')} / ${esc(h.mem_total_mb || '-')} MB</div><div class="kpi-sub">小规格 ECS (2C/1.8G) 部署前必检项</div></div>
+    <div class="kpi"><div class="kpi-label"><span>根分区磁盘余量</span>${badge((h.disk_used_pct || 0) < 85 ? 'ok' : 'warn')}</div><div class="kpi-val">${esc(h.disk_free_gb || '-')} GB 可用</div><div class="kpi-sub">当前已用 ${esc(h.disk_used_pct || 0)}%</div></div>
+    <div class="kpi"><div class="kpi-label"><span>核心守护与探针</span>${badge(okSvc === svcs.length ? 'ok' : 'warn')}</div><div class="kpi-val">${okSvc} / ${svcs.length} 项正常</div><div class="kpi-sub">Webhook · Caddy · Cron · 安全基线</div></div>
+    <div class="kpi"><div class="kpi-label"><span>仓库安全审计基线</span>${badge(ops.security_clean ? 'ok' : 'error', ops.security_clean ? '已通过' : '发现风险')}</div><div class="kpi-val">${(ops.scripts || []).length} 脚本 · ${(ops.templates || []).length} 模板</div><div class="kpi-sub">零真实密钥入库 · 回环端口隔离</div></div>
+  `;
+
+  tbody.innerHTML = svcs.map(x => `
+    <tr><td><b>${esc(x.name)}</b></td><td><code>${esc(x.endpoint)}</code></td><td>${badge(x.status)}</td><td>${esc(x.detail)}</td></tr>
+  `).join('');
+
+  const scriptCards = (ops.scripts || []).map(sc => {
+    const info = SCRIPT_DESC[sc] || { desc: '运维自动化脚本', cmd: 'bash ops/scripts/' + sc };
+    return `
+      <div class="deep-row" style="margin-bottom:.55rem;display:flex;justify-content:space-between;align-items:center;gap:.7rem;flex-wrap:wrap">
+        <div><b>ops/scripts/${esc(sc)}</b>：${esc(info.desc)}<div class="card-sub"><code>${esc(info.cmd)}</code></div></div>
+        <button data-opscmd="${esc(info.cmd)}" style="font-size:.79rem;border-color:#3b82f6;color:#93c5fd">📋 复制执行命令</button>
+      </div>
+    `;
+  }).join('');
+
+  const tplList = (ops.templates || []).map(t => `<span class="tag" style="margin:.2rem .3rem .2rem 0"><code>${esc(t)}</code></span>`).join('');
+  assetsEl.innerHTML = scriptCards + `<div class="deep-row emp" style="margin-top:.6rem"><b>🧩 已纳管脱敏配置模板：</b><div style="margin-top:.35rem">${tplList || '暂无模板'}</div></div>`;
+  loadOpsDoc(state.opsDocTab);
+}
+
 function renderDocs() {
   const d = viewData();
   document.getElementById('doc-arch').classList.toggle('active', state.docTab === 'arch');
@@ -467,6 +565,7 @@ async function renderAll() {
   renderRoadmap();
   renderQuant();
   renderRadar();
+  renderOps();
   renderDocs();
 }
 
@@ -548,6 +647,16 @@ document.getElementById('radar-list').addEventListener('click', async e => {
     btn.textContent = '✅ 已复制'; setTimeout(() => { btn.textContent = '📋 复制架构追问词'; }, 2000);
   }
 });
+
+document.getElementById('ops-assets-list').addEventListener('click', async e => {
+  const btn = e.target.closest('button[data-opscmd]');
+  if (!btn) return;
+  await navigator.clipboard.writeText(btn.dataset.opscmd);
+  btn.textContent = '✅ 已复制命令';
+  setTimeout(() => { btn.textContent = '📋 复制执行命令'; }, 2000);
+});
+
+document.querySelectorAll('[data-opsdoc]').forEach(btn => btn.addEventListener('click', () => loadOpsDoc(btn.dataset.opsdoc)));
 
 document.querySelectorAll('nav button').forEach(btn => btn.addEventListener('click', () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.remove('active'));
