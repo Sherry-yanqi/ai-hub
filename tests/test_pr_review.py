@@ -88,6 +88,61 @@ class ReviewRoutingTests(unittest.TestCase):
 
 
 class ReviewEntryPointTests(unittest.TestCase):
+    def test_small_diff_is_kept_without_truncation(self):
+        diff = "diff --git a/main.py b/main.py\n@@ -1 +1 @@\n-old()\n+new()\n"
+        self.assertEqual(pr_review.prepare_diff(diff), {"diff": diff, "diff_truncated": False})
+
+    def test_large_diff_prioritizes_core_files_and_late_key_changes(self):
+        def patch_text(path, additions):
+            return (
+                f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
+                f"@@ -0,0 +1,{len(additions)} @@\n"
+                + "".join("+" + line + "\n" for line in additions)
+            )
+
+        docs = patch_text("docs/guide.md", ["guide paragraph " * 4] * 410)
+        core = patch_text("scripts/core.py", ["ordinary_line = 1 " * 3] * 440 + ["raise ValueError('boundary check')"])
+        second_core = patch_text("scripts/worker.py", ["worker_started = True"])
+        result = pr_review.prepare_diff(docs + core + second_core)
+        self.assertTrue(result["diff_truncated"])
+        self.assertLessEqual(len(result["diff"]), pr_review.DIFF_LIMIT)
+        self.assertIn("+raise ValueError('boundary check')", result["diff"])
+        self.assertIn("+worker_started = True", result["diff"])
+        self.assertIn("原始 Diff 第", result["diff"])
+        omissions = {entry["file"]: entry for entry in result["diff_omissions"]}
+        self.assertTrue(omissions["docs/guide.md"]["original_diff_lines"])
+        self.assertEqual(omissions["scripts/core.py"]["scope"], "部分行段")
+        self.assertTrue(omissions["scripts/core.py"]["original_diff_lines"])
+
+    def test_omitted_file_lists_its_original_diff_range(self):
+        skipped = "diff --git a/asset.js b/asset.js\n--- a/asset.js\n+++ b/asset.js\n@@ -0,0 +1 @@\n+" + "x" * 17000 + "\n"
+        retained = "diff --git a/main.py b/main.py\n--- a/main.py\n+++ b/main.py\n@@ -0,0 +1 @@\n+return False\n"
+        result = pr_review.prepare_diff(skipped + retained)
+        self.assertIn("+return False", result["diff"])
+        self.assertEqual(result["diff_omissions"], [{
+            "file": "asset.js", "scope": "整文件", "original_diff_lines": ["1–5"], "additional_ranges": 0,
+        }])
+
+    def test_authorized_credential_context_survives_redaction(self):
+        source = "\n".join([
+            '+api_key = os.environ.get("GEMINI_API_KEY", "").strip()',
+            "+token = os.environ['REVIEW_TOKEN']",
+            '+headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}',
+        ])
+        self.assertEqual(pr_review.sanitize_text(source, preserve_lines=True), source)
+        self.assertNotIn("synthetic-literal", pr_review.sanitize_text(
+            '+api_key = os.environ.get("GEMINI_API_KEY", "synthetic-literal")', preserve_lines=True))
+
+    def test_both_review_stages_require_visible_evidence_for_blocking(self):
+        response = {"choices": [{"message": {"content": "审核结论：放行"}}]}
+        for provider, supplemental in (("qwen", False), ("deepseek", True)):
+            with self.subTest(provider=provider):
+                with patch.object(pr_review.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(response).encode())) as http:
+                    pr_review.call_provider(provider, "mock-key", "rules", PR, "diff", supplemental=supplemental)
+                prompt = json.loads(http.call_args.args[0].data)["messages"][0]["content"]
+                for phrase in ("os.environ", "正常鉴权", "写入响应体", "未校验 URL", "待补充 diff 核实", "有可见证据的红线"):
+                    self.assertIn(phrase, prompt)
+
     def test_sanitization_preserves_secret_references_and_redacts_real_values(self):
         references = [
             "+          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}",
@@ -126,7 +181,8 @@ class ReviewEntryPointTests(unittest.TestCase):
         messages = json.loads(http.call_args.args[0].data)["messages"]
         outbound = json.loads(messages[1]["content"])
         self.assertTrue(outbound["diff_truncated"])
-        self.assertEqual(len(outbound["diff"]), 16000)
+        self.assertLessEqual(len(outbound["diff"]), pr_review.DIFF_LIMIT)
+        self.assertEqual(outbound["diff_omissions"][0]["original_diff_lines"], ["5"])
         self.assertIn("+ public context", outbound["diff"])
         serialized = json.dumps(outbound, ensure_ascii=False)
         for secret in ("title-secret", "order-secret", "body-secret", "private.json", "diff-secret", "github-test"):
