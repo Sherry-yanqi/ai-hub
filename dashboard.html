@@ -22,15 +22,17 @@
   nav,.sub-tabs{display:flex;gap:.5rem;margin-bottom:1rem;flex-wrap:wrap}
   nav button.active,.sub-tabs button.active{background:#2563eb;border-color:#60a5fa;font-weight:600}
   section{background:#172033;border:1px solid #334155;border-radius:.7rem;padding:1.2rem;min-height:18rem}
-  .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:.8rem;margin-bottom:1.1rem}
+  .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:.8rem;margin-bottom:1.1rem}
   .kpi{background:#0f172a;border:1px solid #283652;border-radius:.6rem;padding:.85rem 1rem}
   .kpi-label{font-size:.8rem;color:#94a3b8;display:flex;justify-content:space-between;align-items:center}
-  .kpi-val{font-size:1.14rem;font-weight:700;margin:.3rem 0 .2rem;color:#f8fafc}
+  .kpi-val{font-size:1.12rem;font-weight:700;margin:.3rem 0 .2rem;color:#f8fafc}
   .kpi-sub{font-size:.79rem;color:#cbd5e1}
   .pill{padding:.12rem .48rem;border-radius:999px;font-size:.74rem;font-weight:600}
-  .pill.ok,.pill.above{background:#064e3b;color:#6ee7b7;border:1px solid #10b981}
-  .pill.stale,.pill.warn{background:#78350f;color:#fde68a;border:1px solid #f59e0b}
-  .pill.error,.pill.missing,.pill.block,.pill.below{background:#7f1d1d;color:#fecaca;border:1px solid #ef4444}
+  .pill.ok,.pill.above,.pill.done{background:#064e3b;color:#6ee7b7;border:1px solid #10b981}
+  .pill.stale,.pill.warn,.pill.P1{background:#78350f;color:#fde68a;border:1px solid #f59e0b}
+  .pill.error,.pill.missing,.pill.block,.pill.below,.pill.P0{background:#7f1d1d;color:#fecaca;border:1px solid #ef4444}
+  .pill.P2,.pill.todo{background:#1e3a8a;color:#bfdbfe;border:1px solid #3b82f6}
+  .pill.P3{background:#334155;color:#cbd5e1;border:1px solid #64748b}
   .panel-box{background:#0f172a;border:1px solid #263349;border-radius:.65rem;padding:1rem 1.1rem;margin-bottom:1rem}
   .panel-title{margin:0 0 .7rem;font-size:.98rem;color:#93c5fd;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem}
   .mermaid-wrap{overflow-x:auto;background:#0b1222;border:1px solid #1e293b;border-radius:.5rem;padding:.9rem;text-align:center}
@@ -38,9 +40,10 @@
   .controls{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem}
   .controls input{flex:1;min-width:200px}
   .card{background:#0f172a;border:1px solid #263349;border-radius:.65rem;padding:1rem 1.15rem;margin-bottom:.9rem}
-  .card.dimmed{opacity:.5}
+  .card.dimmed{opacity:.55}
   .card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.7rem;flex-wrap:wrap;margin-bottom:.6rem}
   .card-title{color:#60a5fa;text-decoration:none;font-weight:600;font-size:1.05rem}
+  .card-title.done-txt{text-decoration:line-through;color:#94a3b8}
   .card-sub{color:#94a3b8;font-size:.81rem;margin-top:.15rem}
   .card-tags{display:flex;gap:.35rem;flex-wrap:wrap;font-size:.77rem}
   .tag{background:#1e293b;border:1px solid #334155;padding:.15rem .48rem;border-radius:.35rem}
@@ -74,10 +77,11 @@
   <button id="demo-toggle">🎭 演示模式：关闭</button>
   <button id="refresh" class="primary">刷新最新数据</button>
 </header>
-<div id="demo-banner" class="demo-banner">🎭 当前处于【一键脱敏演示模式】：所有指标、量化信号与项目卡片均已替换为仿真数据，可直接用于自媒体录屏/截图分享。</div>
+<div id="demo-banner" class="demo-banner">🎭 当前处于【一键脱敏演示模式】：所有指标、任务路线图、量化信号与项目卡片均已替换为仿真数据，可直接用于自媒体录屏/截图分享。</div>
 <main>
   <nav>
     <button data-tab="arch_status" class="active">全局架构与状态</button>
+    <button data-tab="roadmap">任务清单与路线图</button>
     <button data-tab="quant">金融量化信号</button>
     <button data-tab="radar">AI 工程雷达</button>
     <button data-tab="docs">简报与架构档案</button>
@@ -101,6 +105,26 @@
       <h3 class="panel-title"><span>4. 后台定时任务最近执行日志</span></h3>
       <div id="log-tail" class="log-box"></div>
     </div>
+  </section>
+
+  <section id="roadmap" hidden>
+    <div id="roadmap-overview" class="overview"></div>
+    <div class="controls">
+      <input id="r-search" type="search" placeholder="搜索任务标题、业务域或目标仓库...">
+      <select id="r-prio">
+        <option value="">全部优先级</option>
+        <option value="P0">🔴 P0 立刻收尾</option>
+        <option value="P1">🟡 P1 核心主线</option>
+        <option value="P2">🔵 P2 增长变现</option>
+        <option value="P3">⚪ P3 长期演进</option>
+      </select>
+      <select id="r-status">
+        <option value="">全部状态</option>
+        <option value="todo">待推进</option>
+        <option value="done">已完成</option>
+      </select>
+    </div>
+    <div id="roadmap-list"></div>
   </section>
 
   <section id="quant" hidden>
@@ -148,6 +172,8 @@
 
 <script>
 const MARKS_KEY = 'ai_hub_item_marks_v1';
+const DONE_TASKS_KEY = 'ai_hub_done_tasks_v1';
+
 const DEMO_DATA = {
   sysStatus: {
     pipeline_status: 'ok',
@@ -156,10 +182,21 @@ const DEMO_DATA = {
     artifacts: {
       curated_candidates: { path: 'outputs/curated_candidates.json', status: 'ok', updated_at: '2026-11-30T08:05:00Z', age_hours: 1.2, size_bytes: 18420 },
       quant_signals: { path: 'outputs/quant_signals.json', status: 'ok', updated_at: '2026-11-30T08:10:00Z', age_hours: 1.1, size_bytes: 4120 },
+      roadmap_tasks: { path: 'outputs/roadmap_tasks.json', status: 'ok', updated_at: '2026-11-30T08:12:00Z', age_hours: 1.0, size_bytes: 3890 },
       wechat_digest: { path: 'outputs/wechat_digest.txt', status: 'ok', updated_at: '2026-11-30T08:06:00Z', age_hours: 1.2, size_bytes: 3250 },
       architecture_doc: { path: 'context/my_architecture.md', status: 'ok', updated_at: '2026-11-30T07:30:00Z', age_hours: 1.8, size_bytes: 5410 }
     },
     log_tail: '[2026-11-30 08:00:01 UTC] INFO ai_radar fetched 42 candidates\n[2026-11-30 08:04:52 UTC] INFO qwen_curate ok: 8 deep-dived items exported\n[2026-11-30 08:10:03 UTC] INFO quant_signals synced to vault/outputs/'
+  },
+  roadmap: {
+    updated_at: '2026-11-30T08:12:00Z',
+    overview: '【演示仿真】个人 OS 演进路线图：底座自动部署与驾驶舱已竣工，当前推进量化信号总线、本地财务参谋与自媒体商机雷达。',
+    tasks: [
+      { id: 'D01', priority: 'P0', domain: '底座收尾', title: '清理历史遗留仓库并完成全量门禁校验', detail: '将旧仓库的离线守卫与可复用技能迁入主仓并跑通全套单元测试。', target_repo: 'ai-hub', status: 'done', prompt: '运行 python3 -m unittest discover -s tests -v 验证门禁通过。' },
+      { id: 'D02', priority: 'P1', domain: '金融量化', title: '打通量化信号总线（quant_signals.json）', detail: '将 MA10 趋势、动量与估值护栏计算结果标准化导出至数据总线。', target_repo: 'investment-research-system', status: 'todo', prompt: '请编写量化信号导出脚本并写入 outputs/quant_signals.json。' },
+      { id: 'D03', priority: 'P1', domain: '个人财务', title: '落地本地 SQLite 记账与消费前 AI 参谋', detail: '本地存储账单明细，仅向外部大模型发送脱敏汇总特征进行消费前评估。', target_repo: 'ai-hub', status: 'todo', prompt: '请创建本地 SQLite 财务账本与脱敏消费评估脚本。' },
+      { id: 'D04', priority: 'P2', domain: '自媒体增长', title: '初始化独立自媒体选题与商机雷达仓库', detail: '按标准建仓技能创建独立仓库，每日抓取热门选题钩子与高匹配需求。', target_repo: 'social-media-radar', status: 'todo', prompt: '请按建仓技能初始化 social-media-radar 仓库与 AGENTS.md。' }
+    ]
   },
   quant: {
     updated_at: '2026-11-30T08:10:00Z',
@@ -176,8 +213,8 @@ const DEMO_DATA = {
     curated_at: '2026-11-30T08:05:00Z', raw_count: 42, dedup_skipped: 18, count: 2, model: 'qwen-plus',
     weekly_overview: '【演示仿真】本周开源社区聚焦轻量级 Agent 记忆压缩与本地 SQLite 向量检索，与个人单机低依赖架构高度契合。',
     candidates: [
-      { title: 'demo-org/sqlite-graph-memory', cn_title: '单文件 SQLite 轻量记忆图谱引擎', source: 'GitHub Trending', score: 1280, category: 'Agent 记忆与检索', deep_dive: '强烈建议深研', arch_fit: '建议纳入体系', arch_target: 'vault/personal_os.db', what_it_does: '用纯 Python + SQLite 实现实体关系与时间线记忆检索，无需外挂向量数据库。', innovation_point: '将图遍历与 BM25 融合进单条 SQL 查询，冷启动低于 15ms。', engineering_point: '零第三方重型依赖，单文件可直接随 vault 目录迁移。', arch_empowerment: '可直接融入个人记账与自媒体选题库，实现跨时间关联检索。', url: '[https://github.com/example/sqlite-graph-memory](https://github.com/example/sqlite-graph-memory)' },
-      { title: 'demo-org/mcp-quant-bridge', cn_title: '标准化金融因子 MCP 协议适配器', source: 'Hacker News', score: 640, category: '金融量化工具', deep_dive: '强烈建议深研', arch_fit: '局部借鉴思路', arch_target: 'investment-research-system', what_it_does: '将行情与估值分位计算封装为标准 MCP 只读工具供大模型调用。', innovation_point: '内置只读沙箱与数值校验，杜绝大模型幻觉编造财务指标。', engineering_point: 'JSON Schema 契约输出，天然适配驾驶舱前端渲染。', arch_empowerment: '可借鉴其契约校验模式，规范化量化库到驾驶舱的信号导出。', url: '[https://github.com/example/mcp-quant-bridge](https://github.com/example/mcp-quant-bridge)' }
+      { title: 'demo-org/sqlite-graph-memory', cn_title: '单文件 SQLite 轻量记忆图谱引擎', source: 'GitHub Trending', score: 1280, category: 'Agent 记忆与检索', deep_dive: '强烈建议深研', arch_fit: '建议纳入体系', arch_target: 'vault/personal_os.db', what_it_does: '用纯 Python + SQLite 实现实体关系与时间线记忆检索，无需外挂向量数据库。', innovation_point: '将图遍历与 BM25 融合进单条 SQL 查询，冷启动低于 15ms。', engineering_point: '零第三方重型依赖，单文件可直接随 vault 目录迁移。', arch_empowerment: '可直接融入个人记账与自媒体选题库，实现跨时间关联检索。', url: 'https://github.com/example/sqlite-graph-memory' },
+      { title: 'demo-org/mcp-quant-bridge', cn_title: '标准化金融因子 MCP 协议适配器', source: 'Hacker News', score: 640, category: '金融量化工具', deep_dive: '强烈建议深研', arch_fit: '局部借鉴思路', arch_target: 'investment-research-system', what_it_does: '将行情与估值分位计算封装为标准 MCP 只读工具供大模型调用。', innovation_point: '内置只读沙箱与数值校验，杜绝大模型幻觉编造财务指标。', engineering_point: 'JSON Schema 契约输出，天然适配驾驶舱前端渲染。', arch_empowerment: '可借鉴其契约校验模式，规范化量化库到驾驶舱的信号导出。', url: 'https://github.com/example/mcp-quant-bridge' }
     ]
   },
   arch: '# 个人 OS 五层协同架构（脱敏演示版）\n\n```mermaid\nflowchart LR\n    A["手机 Codex / Gemini"] --> B["GitHub 单一真源"]\n    B -->|"Webhook 自动部署"| C["ECS 自动化引擎"]\n    C --> D["Vault 数据总线"]\n    D --> E["统一驾驶舱 & 微信助手"]\n```'
@@ -185,18 +222,25 @@ const DEMO_DATA = {
 
 const state = {
   demo: false, mode: 'curated', docTab: 'arch',
-  live: { curated: null, raw: null, quant: null, sysStatus: null, report: '', arch: '' },
-  visibleItems: [], marks: JSON.parse(localStorage.getItem(MARKS_KEY) || '{}')
+  live: { curated: null, raw: null, quant: null, roadmap: null, sysStatus: null, report: '', arch: '' },
+  visibleItems: [],
+  marks: JSON.parse(localStorage.getItem(MARKS_KEY) || '{}'),
+  doneTasks: JSON.parse(localStorage.getItem(DONE_TASKS_KEY) || '{}')
 };
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '#';
 const fmtTime = iso => { if (!iso) return '未生成'; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString('zh-CN', { hour12: false }); };
-const badge = (st, label) => `<span class="pill ${esc(st)}">${esc(label || ({ok:'正常',stale:'超期',error:'异常',missing:'未接入',above:'站上 MA10',below:'跌破 MA10',warn:'护栏预警',block:'护栏拦截'}[st] || st))}</span>`;
+const badge = (st, label) => `<span class="pill ${esc(st)}">${esc(label || ({ok:'正常',stale:'超期',error:'异常',missing:'未接入',above:'站上 MA10',below:'跌破 MA10',warn:'护栏预警',block:'护栏拦截',done:'已完成',todo:'待推进'}[st] || st))}</span>`;
 
 function viewData() {
   if (state.demo) return { ...DEMO_DATA, raw: DEMO_DATA.curated, report: '【演示仿真】完整周报内容在演示模式下已脱敏隐藏。' };
   return state.live;
+}
+
+function isTaskDone(t) {
+  if (Object.prototype.hasOwnProperty.call(state.doneTasks, t.id)) return !!state.doneTasks[t.id];
+  return t.status === 'done';
 }
 
 async function renderMermaid(id, code) {
@@ -222,9 +266,12 @@ async function renderArchStatus() {
   }
   const m = s.metrics || {}, arts = s.artifacts || {};
   const qOk = !!d.quant && Array.isArray(d.quant.signals);
+  const tasks = (d.roadmap && Array.isArray(d.roadmap.tasks)) ? d.roadmap.tasks : [];
+  const doneCnt = tasks.filter(isTaskDone).length;
 
   document.getElementById('kpi-grid').innerHTML = `
     <div class="kpi"><div class="kpi-label"><span>调度与自动部署</span>${badge(s.cron?.active ? 'ok' : 'error')}</div><div class="kpi-val">${s.cron?.active ? '每周一 08:00 UTC' : '未挂载'}</div><div class="kpi-sub">下次运行：${esc(fmtTime(s.cron?.next_run_utc))}</div></div>
+    <div class="kpi"><div class="kpi-label"><span>下一阶段演进路线</span><span class="pill todo">${doneCnt} / ${tasks.length} 完成</span></div><div class="kpi-val">剩余 ${Math.max(0, tasks.length - doneCnt)} 项待推进</div><div class="kpi-sub">优先推进 P0 收尾与 P1 量化/财务</div></div>
     <div class="kpi"><div class="kpi-label"><span>AI 工程雷达流水线</span>${badge(s.pipeline_status)}</div><div class="kpi-val">${esc(m.curated_count || 0)} 精选 / ${esc(m.raw_count || 0)} 原始</div><div class="kpi-sub">模型 ${esc(m.model || 'qwen-plus')} · 去重跳过 ${esc(m.dedup_skipped || 0)} 条</div></div>
     <div class="kpi"><div class="kpi-label"><span>金融量化信号总线</span>${badge(qOk ? 'ok' : 'stale', qOk ? '已接入' : '待导出')}</div><div class="kpi-val">${qOk ? d.quant.signals.length + ' 个监控标的' : '等待量化库输出'}</div><div class="kpi-sub">框架：MA10趋势 + 动量 + 估值护栏</div></div>
     <div class="kpi"><div class="kpi-label"><span>知识沉淀与去重库</span><span class="pill ok">运行中</span></div><div class="kpi-val">⭐ ${starCnt} 待深研 · ✅ ${adoptCnt} 已纳入</div><div class="kpi-sub">45天历史去重池已收录 ${esc(m.history_pool_count || 0)} 项</div></div>
@@ -267,12 +314,60 @@ flowchart TB
   document.getElementById('log-tail').textContent = s.log_tail || '';
 }
 
+function renderRoadmap() {
+  const rm = viewData().roadmap;
+  const ov = document.getElementById('roadmap-overview');
+  const listEl = document.getElementById('roadmap-list');
+  if (!rm || !Array.isArray(rm.tasks)) {
+    ov.innerHTML = '暂无任务路线图数据（等待 <code>outputs/roadmap_tasks.json</code>）。';
+    listEl.innerHTML = '';
+    return;
+  }
+  const doneCnt = rm.tasks.filter(isTaskDone).length;
+  ov.innerHTML = `<strong>演进总览（已完成 ${doneCnt} / ${rm.tasks.length} · 更新：${esc(fmtTime(rm.updated_at))}）</strong>${esc(rm.overview || '')}`;
+
+  const kw = document.getElementById('r-search').value.trim().toLowerCase();
+  const pr = document.getElementById('r-prio').value;
+  const st = document.getElementById('r-status').value;
+
+  const filtered = rm.tasks.filter(t => {
+    const done = isTaskDone(t);
+    if (pr && t.priority !== pr) return false;
+    if (st === 'done' && !done) return false;
+    if (st === 'todo' && done) return false;
+    return !kw || `${t.id} ${t.domain} ${t.title} ${t.detail} ${t.target_repo}`.toLowerCase().includes(kw);
+  });
+
+  listEl.innerHTML = filtered.map(t => {
+    const done = isTaskDone(t);
+    return `
+      <article class="card ${done ? 'dimmed' : ''}">
+        <div class="card-head">
+          <div>
+            <span class="card-title ${done ? 'done-txt' : ''}">[${esc(t.id)}] ${esc(t.title)}</span>
+            <div class="card-sub">业务域：${esc(t.domain)} · 目标仓库：<code>${esc(t.target_repo)}</code></div>
+          </div>
+          <div class="card-tags">
+            ${badge(t.priority, t.priority)}
+            ${badge(done ? 'done' : 'todo')}
+          </div>
+        </div>
+        <div class="deep-row">${esc(t.detail)}</div>
+        <div class="card-actions">
+          <button data-tact="toggle" data-tid="${esc(t.id)}" class="${done ? 'on-adopt' : ''}">${done ? '✅ 已完成（点击恢复待办）' : '⬜ 标记为已完成'}</button>
+          <button data-tact="copy" data-prompt="${esc(t.prompt || '')}" class="copy-btn">📋 复制 Codex / 助手派活指令</button>
+        </div>
+      </article>
+    `;
+  }).join('') || '<p class="hint">没有匹配当前筛选条件的任务。</p>';
+}
+
 function renderQuant() {
   const q = viewData().quant;
   const ov = document.getElementById('quant-overview');
   const listEl = document.getElementById('quant-list');
   if (!q || !Array.isArray(q.signals)) {
-    ov.innerHTML = '<strong>策略框架锚点：MA10 趋势过滤 + 动量排序 + 估值护栏</strong>尚未检测到 <code>outputs/quant_signals.json</code>。可点击顶部<b>「🎭 演示模式」</b>预览效果，或让 Codex 在量化仓库中按 <code>AGENTS.md</code> 契约导出信号。';
+    ov.innerHTML = '<strong>策略框架锚点：MA10 趋势过滤 + 动量排序 + 估值护栏</strong>尚未检测到 <code>outputs/quant_signals.json</code>。可点击顶部<b>「🎭 演示模式」</b>预览效果，或执行路线图中的 <b>T03</b> 任务接入量化仓库导出。';
     listEl.innerHTML = '';
     return;
   }
@@ -367,6 +462,7 @@ async function renderAll() {
   document.getElementById('demo-toggle').classList.toggle('demo-on', state.demo);
   document.getElementById('demo-banner').classList.toggle('show', state.demo);
   await renderArchStatus();
+  renderRoadmap();
   renderQuant();
   renderRadar();
   renderDocs();
@@ -374,10 +470,11 @@ async function renderAll() {
 
 async function loadRemote() {
   try {
-    const [rCur, rRaw, rQuant, rSys, rRep, rArch] = await Promise.all([
+    const [rCur, rRaw, rQuant, rRoad, rSys, rRep, rArch] = await Promise.all([
       fetch('./outputs/curated_candidates.json', { cache: 'no-store' }),
       fetch('./archives/latest_candidates.json', { cache: 'no-store' }),
       fetch('./outputs/quant_signals.json', { cache: 'no-store' }),
+      fetch('./outputs/roadmap_tasks.json', { cache: 'no-store' }),
       fetch('./outputs/system_status.json', { cache: 'no-store' }),
       fetch('./outputs/latest_report.md', { cache: 'no-store' }),
       fetch('./context/my_architecture.md', { cache: 'no-store' })
@@ -385,6 +482,7 @@ async function loadRemote() {
     state.live.curated = rCur.ok ? await rCur.json() : null;
     state.live.raw = rRaw.ok ? await rRaw.json() : null;
     state.live.quant = rQuant.ok ? await rQuant.json() : null;
+    state.live.roadmap = rRoad.ok ? await rRoad.json() : null;
     state.live.sysStatus = rSys.ok ? await rSys.json() : null;
     state.live.report = rRep.ok ? await rRep.text() : '';
     state.live.arch = rArch.ok ? await rArch.text() : '';
@@ -394,6 +492,9 @@ async function loadRemote() {
 
 document.getElementById('demo-toggle').addEventListener('click', () => { state.demo = !state.demo; renderAll(); });
 document.getElementById('refresh').addEventListener('click', loadRemote);
+document.getElementById('r-search').addEventListener('input', renderRoadmap);
+document.getElementById('r-prio').addEventListener('change', renderRoadmap);
+document.getElementById('r-status').addEventListener('change', renderRoadmap);
 document.getElementById('q-search').addEventListener('input', renderQuant);
 document.getElementById('q-filter').addEventListener('change', renderQuant);
 document.getElementById('search').addEventListener('input', renderRadar);
@@ -403,6 +504,25 @@ document.getElementById('mode-curated').addEventListener('click', () => { state.
 document.getElementById('mode-raw').addEventListener('click', () => { state.mode = 'raw'; renderRadar(); });
 document.getElementById('doc-arch').addEventListener('click', () => { state.docTab = 'arch'; renderDocs(); });
 document.getElementById('doc-report').addEventListener('click', () => { state.docTab = 'report'; renderDocs(); });
+
+document.getElementById('roadmap-list').addEventListener('click', async e => {
+  const btn = e.target.closest('button[data-tact]');
+  if (!btn) return;
+  if (btn.dataset.tact === 'toggle') {
+    const tid = btn.dataset.tid;
+    const tasks = (viewData().roadmap && viewData().roadmap.tasks) || [];
+    const cur = tasks.find(x => x.id === tid);
+    const nextDone = cur ? !isTaskDone(cur) : true;
+    state.doneTasks[tid] = nextDone;
+    localStorage.setItem(DONE_TASKS_KEY, JSON.stringify(state.doneTasks));
+    renderRoadmap();
+    renderArchStatus();
+  } else if (btn.dataset.tact === 'copy') {
+    await navigator.clipboard.writeText(btn.dataset.prompt || '');
+    btn.textContent = '✅ 已复制派活指令';
+    setTimeout(() => { btn.textContent = '📋 复制 Codex / 助手派活指令'; }, 2000);
+  }
+});
 
 document.getElementById('quant-list').addEventListener('click', async e => {
   const btn = e.target.closest('button[data-qprompt]');

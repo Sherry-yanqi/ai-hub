@@ -48,6 +48,7 @@ def main() -> int:
         "raw_candidates": file_meta("archives/latest_candidates.json", 192),
         "curated_candidates": file_meta("outputs/curated_candidates.json", 192),
         "quant_signals": file_meta("outputs/quant_signals.json", 192),
+        "roadmap_tasks": file_meta("outputs/roadmap_tasks.json", 720),
         "wechat_digest": file_meta("outputs/wechat_digest.txt", 192),
         "latest_report": file_meta("outputs/latest_report.md", 192),
         "architecture_doc": file_meta("context/my_architecture.md", 720),
