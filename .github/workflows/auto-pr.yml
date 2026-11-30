@@ -9,6 +9,10 @@ permissions:
   contents: read
   pull-requests: write
 
+concurrency:
+  group: auto-pr-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   auto-pr:
     runs-on: ubuntu-latest
@@ -16,26 +20,31 @@ jobs:
       - name: Checkout branch
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          persist-credentials: false
 
-      - name: Open Pull Request if not exists
+      - name: Get or create draft pull request
+        id: pr
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HEAD_BRANCH: ${{ github.ref_name }}
         run: |
-          existing=$(gh pr list --repo "${{ github.repository }}" --head "$HEAD_BRANCH" --state open --json number --jq 'length')
-          if [ "$existing" -gt 0 ]; then
-            echo "PR already exists for $HEAD_BRANCH"
-            exit 0
+          PR_NUM=$(gh pr list --repo "$GITHUB_REPOSITORY" --base main --head "$HEAD_BRANCH" --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [[ -z "$PR_NUM" ]]; then
+            title=$(git log -1 --pretty=%s)
+            body=$(git log -1 --pretty=%b)
+            if [[ -z "$body" ]]; then
+              body="由 Codex 云端分支 「$HEAD_BRANCH」自动发起的变更，请审阅后合并触发 ECS 自动部署。"
+            fi
+            pr_url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$HEAD_BRANCH" --draft --title "$title" --body "$body")
+            PR_NUM=$(gh pr view "$pr_url" --json number --jq '.number')
           fi
-          title=$(git log -1 --pretty=%s)
-          body=$(git log -1 --pretty=%b)
-          if [ -z "$body" ]; then
-            body="由 Codex 云端分支 \`$HEAD_BRANCH\` 自动发起的变更，请审阅后合并触发 ECS 自动部署。"
-          fi
-          gh pr create \
-            --repo "${{ github.repository }}" \
-            --base main \
-            --head "$HEAD_BRANCH" \
-            --title "$title" \
-            --body "$body"
+          [[ "$PR_NUM" =~ ^[1-9][0-9]*$ ]]
+          echo "number=$PR_NUM" >> "$GITHUB_OUTPUT"
+
+      - name: Run automatic PR review
+        env:
+          PR_NUM: ${{ steps.pr.outputs.number }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: python3 .github/scripts/pr_review.py --pr "$PR_NUM" --provider auto
