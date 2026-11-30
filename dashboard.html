@@ -70,47 +70,97 @@
   .log-box{background:#090d16;border:1px solid #1e293b;border-radius:.45rem;padding:.75rem;font-family:ui-monospace,monospace;font-size:.79rem;max-height:220px;overflow:auto;white-space:pre-wrap}
   pre{white-space:pre-wrap;word-break:break-word;margin:0;font-family:inherit}
   .hint{color:#94a3b8}
+
+  /* Shell and visual hierarchy */
+  :root{--page:#0c1418;--surface:#142126;--raised:#18292f;--border:#2a3d43;--ink:#edf5f3;--muted:#a6b9bb;--accent:#83e1cb}
+  body{background:var(--page);color:var(--ink)}
+  header{max-width:1440px;margin:auto;padding:1.15rem clamp(1rem,4vw,3.5rem);background:transparent;border-bottom:1px solid var(--border)}
+  h1{font-size:1.05rem;font-weight:650;letter-spacing:.025em}
+  .brand-mark{display:grid;place-items:center;width:2rem;height:2rem;border-radius:.55rem;background:var(--accent);color:#10342c;font-size:.78rem;font-weight:800}
+  button,input,select{min-height:2.5rem;background:var(--surface);border-color:var(--border);font:inherit;font-size:.86rem}
+  button:hover{border-color:var(--accent)}
+  button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+  button.primary{color:#10342c;background:var(--accent);border-color:var(--accent)}
+  main{display:grid;grid-template-columns:11rem minmax(0,1fr);align-items:start;gap:clamp(1rem,3vw,2.5rem);max-width:1440px;margin:0 auto;padding:2rem clamp(1rem,4vw,3.5rem) 3rem}
+  nav{display:flex;flex-direction:column;gap:.4rem;margin:0;position:sticky;top:1rem}
+  nav button{text-align:left;background:transparent;color:var(--muted);border-color:transparent;padding:.6rem .85rem}
+  nav button.active,.sub-tabs button.active{background:#1a3535;border-color:#315652;color:var(--accent)}
+  main>section{min-width:0;padding:0;border:0;background:transparent}
+  .page-heading{margin:0 0 1.15rem}
+  .page-heading h2{margin:0;font-size:clamp(1.75rem,4vw,2.55rem);line-height:1.2;letter-spacing:-.035em}
+  .probe-status{margin:.55rem 0 0;color:var(--muted);font-variant-numeric:tabular-nums}
+  .kpi-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:.75rem;margin-bottom:1.25rem}
+  .kpi,.panel-box,.card,.overview{background:var(--surface);border:1px solid var(--border);border-radius:.8rem}
+  .kpi{min-width:0;padding:1rem}
+  .kpi-label{gap:.35rem;flex-wrap:wrap;color:var(--muted)}
+  .kpi-val{margin:.45rem 0 .2rem;font-size:1.45rem;line-height:1.3;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+  .kpi-sub,.hint,.card-sub{color:var(--muted)}
+  .panel-title,.card-title,.copy-btn,.deep-row b{color:var(--accent)}
+  .panel-title{font-size:1rem}
+  .panel-box>summary{cursor:pointer;font-weight:650;color:var(--accent)}
+  .panel-box[open]>summary{margin-bottom:.75rem}
+  .mermaid-wrap,.deep-row,.q-box,.log-box{background:var(--page);border-color:var(--border)}
+  .section-link{display:inline-block;margin-top:.65rem;color:var(--accent);font-size:.8rem;text-decoration:none}
+  .section-link:hover{text-decoration:underline}
+  .controls input{min-width:min(200px,100%)}
+  th,td{border-color:var(--border)}
+  @media (max-width:760px){
+    header{padding-block:.75rem}
+    main{grid-template-columns:minmax(0,1fr);gap:1.15rem;padding-top:1rem}
+    nav{position:static;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
+    nav button{text-align:center;padding:.4rem .2rem;background:var(--surface)}
+    .card-actions .copy-btn{margin-left:0}
+  }
+  @media (prefers-reduced-motion:reduce){button{transition:none}}
 </style>
 </head>
 <body>
 <header>
-  <h1>个人 OS 多域决策驾驶舱</h1>
+  <span class="brand-mark" aria-hidden="true">OS</span>
+  <h1>个人驾驶舱</h1>
   <button id="demo-toggle">🎭 演示模式：关闭</button>
   <button id="refresh" class="primary">刷新最新数据</button>
 </header>
-<div id="demo-banner" class="demo-banner">🎭 当前处于【一键脱敏演示模式】：所有指标、任务路线图、量化信号与项目卡片均已替换为仿真数据，可直接用于自媒体录屏/截图分享。</div>
+<div id="demo-banner" class="demo-banner">演示模式已开启 · 当前展示仿真数据</div>
 <main>
-  <nav>
-    <button data-tab="arch_status" class="active">全局架构与状态</button>
-    <button data-tab="roadmap">任务清单与路线图</button>
-    <button data-tab="quant">金融量化信号</button>
+  <nav aria-label="驾驶舱导航">
+    <button data-tab="arch_status" class="active">总览</button>
+    <button data-tab="roadmap">任务路线图</button>
+    <button data-tab="quant">量化信号</button>
     <button data-tab="radar">AI 工程雷达</button>
-    <button data-tab="ops">服务器与运维</button>
-    <button data-tab="docs">简报与架构档案</button>
+    <button data-tab="ops">服务器运维</button>
+    <button data-tab="docs">简报与文档</button>
   </nav>
 
   <section id="arch_status">
-    <p id="probe-status" class="probe-status">最近状态探针采集时间：未生成</p>
+    <div class="page-heading">
+      <h2>系统总览</h2>
+      <p id="probe-status" class="probe-status" aria-live="polite">最近状态探针采集时间：未生成</p>
+    </div>
     <div id="kpi-grid" class="kpi-grid"></div>
     <div class="panel-box">
-      <h3 class="panel-title"><span>1. 五层自动化闭环实时健康拓扑（按运行状态自动着色）</span><span class="hint">引擎：Mermaid.js</span></h3>
+      <h3 class="panel-title">数据产物状态</h3>
+      <div style="overflow-x:auto"><table><thead><tr><th>产物路径</th><th>状态</th><th>更新时间</th><th>距今时长</th><th>大小</th></tr></thead><tbody id="artifact-tbody"></tbody></table></div>
+    </div>
+    <details class="panel-box" id="topology-details">
+      <summary>系统架构与数据流</summary>
+      <h3 class="panel-title">运行拓扑</h3>
       <div id="live-flow-diagram" class="mermaid-wrap"></div>
-    </div>
-    <div class="panel-box">
-      <h3 class="panel-title"><span>2. 个人四位一体技术体系全景图（自动解析 my_architecture.md）</span><span class="hint">单源同步</span></h3>
+      <h3 class="panel-title">整体架构</h3>
       <div id="arch-diagram" class="mermaid-wrap"></div>
-    </div>
-    <div class="panel-box">
-      <h3 class="panel-title"><span>3. 核心数据总线与产物新鲜度</span></h3>
-      <div style="overflow-x:auto"><table><thead><tr><th>总线产物路径</th><th>健康状态</th><th>最近更新时间</th><th>距今时长</th><th>大小</th></tr></thead><tbody id="artifact-tbody"></tbody></table></div>
-    </div>
-    <div class="panel-box">
-      <h3 class="panel-title"><span>4. 后台定时任务最近执行日志</span></h3>
+    </details>
+    <details class="panel-box">
+      <summary>雷达与知识库指标</summary>
+      <p id="radar-metrics" class="hint"></p>
+    </details>
+    <details class="panel-box">
+      <summary>最近执行日志</summary>
       <div id="log-tail" class="log-box"></div>
-    </div>
+    </details>
   </section>
 
   <section id="roadmap" hidden>
+    <div class="page-heading"><h2>任务路线图</h2></div>
     <div id="roadmap-overview" class="overview"></div>
     <div class="controls">
       <input id="r-search" type="search" placeholder="搜索任务标题、业务域或目标仓库...">
@@ -131,6 +181,7 @@
   </section>
 
   <section id="quant" hidden>
+    <div class="page-heading"><h2>量化信号</h2></div>
     <div id="quant-overview" class="overview"></div>
     <div class="controls">
       <input id="q-search" type="search" placeholder="搜索标的资产名称或建议...">
@@ -145,6 +196,7 @@
   </section>
 
   <section id="radar" hidden>
+    <div class="page-heading"><h2>AI 工程雷达</h2></div>
     <div class="sub-tabs">
       <button id="mode-curated" class="active">千问深度拆解</button>
       <button id="mode-raw">原始抓取全集</button>
@@ -165,6 +217,7 @@
   </section>
 
   <section id="ops" hidden>
+    <div class="page-heading"><h2>服务器运维</h2></div>
     <div id="ops-kpi" class="kpi-grid"></div>
     <div class="panel-box">
       <h3 class="panel-title"><span>1. 核心后台服务与端口健康探针（回环隔离检测）</span><span class="hint">对齐 AGENTS.md 第 7 节</span></h3>
@@ -186,6 +239,7 @@
   </section>
 
   <section id="docs" hidden>
+    <div class="page-heading"><h2>简报与文档</h2></div>
     <div class="sub-tabs">
       <button id="doc-arch" class="active">my_architecture.md 原文</button>
       <button id="doc-report">AI 深度周报原文</button>
@@ -306,28 +360,34 @@ async function renderArchStatus() {
   const probeStatus = document.getElementById('probe-status');
   probeStatus.hidden = state.demo;
   probeStatus.textContent = '最近状态探针采集时间：' + formatProbeTime(s?.generated_at);
-  const markVals = Object.values(state.marks);
-  const starCnt = markVals.filter(v => v === 'star').length;
-  const adoptCnt = markVals.filter(v => v === 'adopt').length;
-
-  if (!s) {
-    document.getElementById('kpi-grid').innerHTML = '<p class="hint">正在等待系统状态探针数据...</p>';
-    return;
-  }
-  const m = s.metrics || {}, arts = s.artifacts || {};
-  const qOk = !!d.quant && Array.isArray(d.quant.signals);
-  const tasks = (d.roadmap && Array.isArray(d.roadmap.tasks)) ? d.roadmap.tasks : [];
-  const doneCnt = tasks.filter(isTaskDone).length;
+  const m = s?.metrics || {}, arts = s?.artifacts || {};
+  const artifacts = Object.values(arts);
+  const flagged = artifacts.filter(artifact => ['error', 'stale', 'warn', 'missing', 'block'].includes(artifact.status));
+  const flaggedFirst = [...flagged, ...artifacts.filter(artifact => !flagged.includes(artifact))];
+  const tasks = Array.isArray(d.roadmap?.tasks) ? d.roadmap.tasks : null;
+  const pending = tasks?.filter(task => !isTaskDone(task));
+  const qOk = Array.isArray(d.quant?.signals);
 
   document.getElementById('kpi-grid').innerHTML = `
-    <div class="kpi"><div class="kpi-label"><span>调度与自动部署</span>${badge(s.cron?.active ? 'ok' : 'error')}</div><div class="kpi-val">${s.cron?.active ? '每周一 08:00 UTC' : '未挂载'}</div><div class="kpi-sub">下次运行：${esc(fmtTime(s.cron?.next_run_utc))}</div></div>
-    <div class="kpi"><div class="kpi-label"><span>下一阶段演进路线</span><span class="pill todo">${doneCnt} / ${tasks.length} 完成</span></div><div class="kpi-val">剩余 ${Math.max(0, tasks.length - doneCnt)} 项待推进</div><div class="kpi-sub">优先推进 P0 收尾与 P1 量化/财务</div></div>
-    <div class="kpi"><div class="kpi-label"><span>AI 工程雷达流水线</span>${badge(s.pipeline_status)}</div><div class="kpi-val">${esc(m.curated_count || 0)} 精选 / ${esc(m.raw_count || 0)} 原始</div><div class="kpi-sub">模型 ${esc(m.model || 'qwen-plus')} · 去重跳过 ${esc(m.dedup_skipped || 0)} 条</div></div>
-    <div class="kpi"><div class="kpi-label"><span>金融量化信号总线</span>${badge(qOk ? 'ok' : 'stale', qOk ? '已接入' : '待导出')}</div><div class="kpi-val">${qOk ? d.quant.signals.length + ' 个监控标的' : '等待量化库输出'}</div><div class="kpi-sub">框架：MA10趋势 + 动量 + 估值护栏</div></div>
-    <div class="kpi"><div class="kpi-label"><span>知识沉淀与去重库</span><span class="pill ok">运行中</span></div><div class="kpi-val">⭐ ${starCnt} 待深研 · ✅ ${adoptCnt} 已纳入</div><div class="kpi-sub">45天历史去重池已收录 ${esc(m.history_pool_count || 0)} 项</div></div>
-    ${s.host ? `<div class="kpi"><div class="kpi-label"><span>ECS 宿主机资源</span>${badge(s.host.status, s.host.status === 'ok' ? '余量充足' : '偏紧')}</div><div class="kpi-val">可用内存 ${esc(s.host.mem_avail_mb)} MB</div><div class="kpi-sub">磁盘剩余 ${esc(s.host.disk_free_gb)} GB (已用 ${esc(s.host.disk_used_pct)}%)</div></div>` : ''}
+    <div class="kpi"><div class="kpi-label">雷达流水线</div><div class="kpi-val">${s?.pipeline_status ? badge(s.pipeline_status) : '未接入'}</div><div class="kpi-sub">${m.curated_count == null ? '暂无精选统计' : esc(m.curated_count) + ' 条精选'}</div><a class="section-link" href="#radar" data-open-tab="radar">查看工程雷达 →</a></div>
+    <div class="kpi"><div class="kpi-label">需关注的产物</div><div class="kpi-val">${artifacts.length ? flagged.length + ' 项' : '暂无数据'}</div><div class="kpi-sub">${artifacts.length ? '共 ' + artifacts.length + ' 项产物' : '等待系统状态探针'}</div></div>
+    <div class="kpi"><div class="kpi-label">待办任务</div><div class="kpi-val">${pending ? pending.length + ' 项' : '暂无数据'}</div><div class="kpi-sub">${pending ? '其中 P0 ' + pending.filter(task => task.priority === 'P0').length + ' 项' : '等待读取任务路线图'}</div><a class="section-link" href="#roadmap" data-open-tab="roadmap">查看任务 →</a></div>
+    <div class="kpi"><div class="kpi-label">量化标的</div><div class="kpi-val">${qOk ? d.quant.signals.length + ' 个' : '未接入'}</div><div class="kpi-sub">${qOk ? '护栏拦截 ' + d.quant.signals.filter(signal => signal.guardrail_status === 'block').length + ' 个' : '等待量化信号'}</div><a class="section-link" href="#quant" data-open-tab="quant">查看量化信号 →</a></div>
+    <div class="kpi"><div class="kpi-label">定时任务</div><div class="kpi-val">${s?.cron?.active == null ? '暂无数据' : s.cron.active ? '已启用' : '未启用'}</div><div class="kpi-sub">下次运行：${esc(fmtTime(s?.cron?.next_run_utc))}</div></div>
+    <div class="kpi"><div class="kpi-label">ECS 可用内存</div><div class="kpi-val">${s?.host?.mem_avail_mb == null ? '暂无数据' : esc(s.host.mem_avail_mb) + ' MB'}</div><div class="kpi-sub">${s?.host?.disk_free_gb == null ? '暂无磁盘数据' : '磁盘剩余 ' + esc(s.host.disk_free_gb) + ' GB'}</div><a class="section-link" href="#ops" data-open-tab="ops">查看服务器运维 →</a></div>
   `;
+  document.getElementById('artifact-tbody').innerHTML = flaggedFirst.map(r => `
+    <tr><td><code>${esc(r.path)}</code></td><td>${badge(r.status)}</td><td>${esc(fmtTime(r.updated_at))}</td><td>${r.age_hours != null ? esc(r.age_hours) + ' 小时前' : '—'}</td><td>${r.size_bytes != null ? (r.size_bytes/1024).toFixed(1)+' KB' : '—'}</td></tr>
+  `).join('') || '<tr><td colspan="5" class="hint">暂无产物状态，等待系统状态探针。</td></tr>';
+  document.getElementById('log-tail').textContent = s?.log_tail || '暂无执行日志。';
+  const marks = Object.values(state.marks);
+  document.getElementById('radar-metrics').textContent = [
+    ['原始候选', m.raw_count], ['去重跳过', m.dedup_skipped], ['历史去重池', m.history_pool_count],
+    ['雷达模型', m.model], ['待深研', marks.filter(mark => mark === 'star').length],
+    ['已纳入', marks.filter(mark => mark === 'adopt').length]
+  ].map(([label, value]) => label + ' ' + (value ?? '未记录')).join(' · ');
 
+  if (!document.getElementById('topology-details').open) return;
   const cAi = arts.curated_candidates?.status === 'ok' ? 'okNode' : 'warnNode';
   const cFin = qOk ? 'okNode' : 'warnNode';
   const liveFlow = `
@@ -359,10 +419,7 @@ flowchart TB
   `;
   await renderMermaid('arch-diagram', (mmd && mmd[1].trim()) ? mmd[1].trim() : fallbackArch);
 
-  document.getElementById('artifact-tbody').innerHTML = Object.values(arts).map(r => `
-    <tr><td><code>${esc(r.path)}</code></td><td>${badge(r.status)}</td><td>${esc(fmtTime(r.updated_at))}</td><td>${r.age_hours !== null ? esc(r.age_hours) + ' 小时前' : '-'}</td><td>${r.size_bytes ? (r.size_bytes/1024).toFixed(1)+' KB' : '-'}</td></tr>
-  `).join('');
-  document.getElementById('log-tail').textContent = s.log_tail || '';
+
 }
 
 function renderRoadmap() {
@@ -673,14 +730,33 @@ document.getElementById('ops-assets-list').addEventListener('click', async e => 
 
 document.querySelectorAll('[data-opsdoc]').forEach(btn => btn.addEventListener('click', () => loadOpsDoc(btn.dataset.opsdoc)));
 
-document.querySelectorAll('nav button').forEach(btn => btn.addEventListener('click', () => {
-  document.querySelectorAll('nav button').forEach(x => x.classList.remove('active'));
-  document.querySelectorAll('main > section').forEach(x => x.hidden = true);
-  btn.classList.add('active');
-  document.getElementById(btn.dataset.tab).hidden = false;
-  if (btn.dataset.tab === 'arch_status') renderArchStatus();
-}));
+function showPage(id) {
+  document.querySelectorAll('nav button').forEach(button => {
+    const active = button.dataset.tab === id;
+    button.classList.toggle('active', active);
+    if (active) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
+  document.querySelectorAll('main > section').forEach(section => { section.hidden = section.id !== id; });
+  if (id === 'arch_status') renderArchStatus();
+}
 
+document.querySelectorAll('nav button').forEach(button => {
+  button.addEventListener('click', () => showPage(button.dataset.tab));
+});
+document.getElementById('kpi-grid').addEventListener('click', event => {
+  const link = event.target.closest('[data-open-tab]');
+  if (!link) return;
+  event.preventDefault();
+  showPage(link.dataset.openTab);
+  const heading = document.querySelector(`#${link.dataset.openTab} h2`);
+  heading.tabIndex = -1;
+  heading.focus();
+});
+document.getElementById('topology-details').addEventListener('toggle', event => {
+  if (event.target.open) renderArchStatus();
+});
+showPage('arch_status');
 loadRemote();
 </script>
 </body>
