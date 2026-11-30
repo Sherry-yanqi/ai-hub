@@ -3,263 +3,413 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI 情报与体系决策驾驶舱</title>
+<title>个人 OS 与多域决策驾驶舱</title>
+<script src="./assets/mermaid.min.js"></script>
 <style>
   :root{color-scheme:dark;font-family:system-ui,-apple-system,sans-serif}
   *{box-sizing:border-box}
   body{margin:0;background:#0f172a;color:#e5e7eb;line-height:1.6}
-  header{padding:1rem 5vw;background:#172554;display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;border-bottom:1px solid #1e3a8a}
-  h1{margin:0;font-size:1.25rem;margin-right:auto}
-  button,input,select{padding:.48rem .72rem;border-radius:.45rem;border:1px solid #475569;background:#1e293b;color:inherit;font-size:.88rem}
-  button{cursor:pointer;transition:border-color .15s,background .15s}
+  header{padding:.9rem 5vw;background:#172554;display:flex;gap:.65rem;align-items:center;flex-wrap:wrap;border-bottom:1px solid #1e3a8a}
+  h1{margin:0;font-size:1.2rem;margin-right:auto}
+  button,input,select{padding:.45rem .7rem;border-radius:.45rem;border:1px solid #475569;background:#1e293b;color:inherit;font-size:.86rem}
+  button{cursor:pointer;transition:.15s}
   button:hover{border-color:#60a5fa}
   button.primary{background:#2563eb;border-color:#3b82f6;font-weight:600}
-  main{max-width:1140px;margin:1.5rem auto;padding:0 5vw 3rem}
+  button.demo-on{background:#78350f;border-color:#f59e0b;color:#fde68a;font-weight:600}
+  .demo-banner{background:#451a03;border-bottom:1px solid #b45309;color:#fde68a;padding:.45rem 5vw;font-size:.84rem;display:none}
+  .demo-banner.show{display:block}
+  main{max-width:1180px;margin:1.3rem auto;padding:0 5vw 3rem}
   nav,.sub-tabs{display:flex;gap:.5rem;margin-bottom:1rem;flex-wrap:wrap}
   nav button.active,.sub-tabs button.active{background:#2563eb;border-color:#60a5fa;font-weight:600}
-  section{background:#172033;border:1px solid #334155;border-radius:.7rem;padding:1.15rem;min-height:18rem}
-  .meta-bar{display:flex;gap:.55rem;flex-wrap:wrap;margin-bottom:1rem;font-size:.83rem}
-  .badge{background:#0f172a;border:1px solid #334155;padding:.25rem .6rem;border-radius:999px;color:#cbd5e1}
-  .overview{background:#0f172a;border-left:4px solid #3b82f6;border-radius:.5rem;padding:.85rem 1rem;margin-bottom:1rem;color:#e2e8f0;font-size:.93rem}
-  .overview strong{color:#93c5fd;display:block;margin-bottom:.3rem}
-  .controls{display:flex;gap:.55rem;flex-wrap:wrap;margin-bottom:1rem}
-  .controls input{flex:1;min-width:210px}
-  .card{background:#0f172a;border:1px solid #263349;border-radius:.65rem;padding:1.1rem 1.2rem;margin-bottom:1rem}
+  section{background:#172033;border:1px solid #334155;border-radius:.7rem;padding:1.2rem;min-height:18rem}
+  .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:.8rem;margin-bottom:1.1rem}
+  .kpi{background:#0f172a;border:1px solid #283652;border-radius:.6rem;padding:.85rem 1rem}
+  .kpi-label{font-size:.8rem;color:#94a3b8;display:flex;justify-content:space-between;align-items:center}
+  .kpi-val{font-size:1.14rem;font-weight:700;margin:.3rem 0 .2rem;color:#f8fafc}
+  .kpi-sub{font-size:.79rem;color:#cbd5e1}
+  .pill{padding:.12rem .48rem;border-radius:999px;font-size:.74rem;font-weight:600}
+  .pill.ok,.pill.above{background:#064e3b;color:#6ee7b7;border:1px solid #10b981}
+  .pill.stale,.pill.warn{background:#78350f;color:#fde68a;border:1px solid #f59e0b}
+  .pill.error,.pill.missing,.pill.block,.pill.below{background:#7f1d1d;color:#fecaca;border:1px solid #ef4444}
+  .panel-box{background:#0f172a;border:1px solid #263349;border-radius:.65rem;padding:1rem 1.1rem;margin-bottom:1rem}
+  .panel-title{margin:0 0 .7rem;font-size:.98rem;color:#93c5fd;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem}
+  .mermaid-wrap{overflow-x:auto;background:#0b1222;border:1px solid #1e293b;border-radius:.5rem;padding:.9rem;text-align:center}
+  .overview{background:#0f172a;border-left:4px solid #3b82f6;border-radius:.5rem;padding:.8rem 1rem;margin-bottom:1rem;font-size:.92rem}
+  .controls{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem}
+  .controls input{flex:1;min-width:200px}
+  .card{background:#0f172a;border:1px solid #263349;border-radius:.65rem;padding:1rem 1.15rem;margin-bottom:.9rem}
   .card.dimmed{opacity:.5}
-  .card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap;margin-bottom:.65rem}
-  .card-title{color:#60a5fa;text-decoration:none;font-weight:600;font-size:1.08rem;word-break:break-word}
-  .card-title:hover{text-decoration:underline}
-  .card-sub{color:#94a3b8;font-size:.82rem;margin-top:.2rem}
-  .card-tags{display:flex;gap:.4rem;flex-shrink:0;font-size:.78rem;flex-wrap:wrap}
-  .tag{background:#1e293b;border:1px solid #334155;padding:.16rem .5rem;border-radius:.35rem;color:#cbd5e1}
-  .tag.cat{background:#1e3a8a;border-color:#3b82f6;color:#dbeafe;font-weight:600}
-  .tag.fit-yes{background:#064e3b;border-color:#10b981;color:#a7f3d0;font-weight:600}
-  .tag.fit-ref{background:#1e3a8a;border-color:#60a5fa;color:#bfdbfe}
-  .tag.dive-yes{background:#78350f;border-color:#f59e0b;color:#fde68a;font-weight:600}
-  .deep-grid{display:grid;gap:.55rem;margin-top:.5rem;font-size:.91rem}
-  .deep-row{background:#131c31;border:1px solid #25334d;border-radius:.45rem;padding:.6rem .8rem}
-  .deep-row b{color:#93c5fd;display:inline-block;margin-right:.35rem}
+  .card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.7rem;flex-wrap:wrap;margin-bottom:.6rem}
+  .card-title{color:#60a5fa;text-decoration:none;font-weight:600;font-size:1.05rem}
+  .card-sub{color:#94a3b8;font-size:.81rem;margin-top:.15rem}
+  .card-tags{display:flex;gap:.35rem;flex-wrap:wrap;font-size:.77rem}
+  .tag{background:#1e293b;border:1px solid #334155;padding:.15rem .48rem;border-radius:.35rem}
+  .tag.cat{background:#1e3a8a;border-color:#3b82f6;color:#dbeafe}
+  .deep-grid{display:grid;gap:.5rem;font-size:.9rem}
+  .deep-row{background:#131c31;border:1px solid #25334d;border-radius:.45rem;padding:.55rem .75rem}
+  .deep-row b{color:#93c5fd;margin-right:.3rem}
   .deep-row.emp{border-left:3px solid #10b981}
   .deep-row.emp b{color:#6ee7b7}
-  .card-actions{margin-top:.8rem;padding-top:.65rem;border-top:1px dashed #263349;display:flex;gap:.45rem;flex-wrap:wrap;align-items:center}
-  .card-actions button{font-size:.8rem;padding:.34rem .62rem}
-  .card-actions button.on-star{background:#78350f;border-color:#f59e0b;color:#fde68a}
-  .card-actions button.on-adopt{background:#064e3b;border-color:#10b981;color:#a7f3d0}
-  .card-actions button.on-hide{background:#334155;border-color:#64748b;color:#cbd5e1}
-  .card-actions .copy-btn{margin-left:auto;border-color:#3b82f6;color:#93c5fd}
-  pre{white-space:pre-wrap;word-break:break-word;line-height:1.65;margin:0;font-family:inherit}
+  .card-actions{margin-top:.75rem;padding-top:.6rem;border-top:1px dashed #263349;display:flex;gap:.45rem;flex-wrap:wrap;align-items:center}
+  .card-actions button{font-size:.79rem;padding:.32rem .58rem}
+  .on-star{background:#78350f;border-color:#f59e0b;color:#fde68a}
+  .on-adopt{background:#064e3b;border-color:#10b981;color:#a7f3d0}
+  .on-hide{background:#334155;border-color:#64748b}
+  .copy-btn{margin-left:auto;border-color:#3b82f6;color:#93c5fd}
+  .q-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:.6rem;margin:.65rem 0}
+  .q-box{background:#131c31;border:1px solid #25334d;border-radius:.45rem;padding:.55rem .75rem;font-size:.85rem}
+  .bar-bg{height:6px;background:#1e293b;border-radius:999px;margin-top:.35rem;overflow:hidden}
+  .bar-fill{height:100%;background:#3b82f6;border-radius:999px}
+  table{width:100%;border-collapse:collapse;font-size:.85rem}
+  th,td{text-align:left;padding:.52rem .6rem;border-bottom:1px solid #1e293b}
+  th{color:#94a3b8}
+  .log-box{background:#090d16;border:1px solid #1e293b;border-radius:.45rem;padding:.75rem;font-family:ui-monospace,monospace;font-size:.79rem;max-height:220px;overflow:auto;white-space:pre-wrap}
+  pre{white-space:pre-wrap;word-break:break-word;margin:0;font-family:inherit}
   .hint{color:#94a3b8}
-  .err{color:#fca5a5}
 </style>
 </head>
 <body>
 <header>
-  <h1>AI 情报与体系决策驾驶舱</h1>
+  <h1>个人 OS 多域决策驾驶舱</h1>
+  <button id="demo-toggle">🎭 演示模式：关闭</button>
   <button id="refresh" class="primary">刷新最新数据</button>
-  <input id="files" type="file" multiple accept=".json,.md" title="本地离线导入">
-  <button id="clear">清空视图</button>
 </header>
+<div id="demo-banner" class="demo-banner">🎭 当前处于【一键脱敏演示模式】：所有指标、量化信号与项目卡片均已替换为仿真数据，可直接用于自媒体录屏/截图分享。</div>
 <main>
   <nav>
-    <button data-tab="radar" class="active">README 深度拆解与赋能</button>
-    <button data-tab="report">完整深度简报</button>
-    <button data-tab="arch">个人共享体系架构</button>
+    <button data-tab="arch_status" class="active">全局架构与状态</button>
+    <button data-tab="quant">金融量化信号</button>
+    <button data-tab="radar">AI 工程雷达</button>
+    <button data-tab="docs">简报与架构档案</button>
   </nav>
 
-  <section id="radar">
+  <section id="arch_status">
+    <div id="kpi-grid" class="kpi-grid"></div>
+    <div class="panel-box">
+      <h3 class="panel-title"><span>1. 五层自动化闭环实时健康拓扑（按运行状态自动着色）</span><span class="hint">引擎：Mermaid.js</span></h3>
+      <div id="live-flow-diagram" class="mermaid-wrap"></div>
+    </div>
+    <div class="panel-box">
+      <h3 class="panel-title"><span>2. 个人四位一体技术体系全景图（自动解析 my_architecture.md）</span><span class="hint">单源同步</span></h3>
+      <div id="arch-diagram" class="mermaid-wrap"></div>
+    </div>
+    <div class="panel-box">
+      <h3 class="panel-title"><span>3. 核心数据总线与产物新鲜度</span></h3>
+      <div style="overflow-x:auto"><table><thead><tr><th>总线产物路径</th><th>健康状态</th><th>最近更新时间</th><th>距今时长</th><th>大小</th></tr></thead><tbody id="artifact-tbody"></tbody></table></div>
+    </div>
+    <div class="panel-box">
+      <h3 class="panel-title"><span>4. 后台定时任务最近执行日志</span></h3>
+      <div id="log-tail" class="log-box"></div>
+    </div>
+  </section>
+
+  <section id="quant" hidden>
+    <div id="quant-overview" class="overview"></div>
+    <div class="controls">
+      <input id="q-search" type="search" placeholder="搜索标的资产名称或建议...">
+      <select id="q-filter">
+        <option value="">全部护栏状态</option>
+        <option value="ok">🟢 正常配置 (ok)</option>
+        <option value="warn">🟡 谨慎观察 (warn)</option>
+        <option value="block">🔴 护栏拦截 (block)</option>
+      </select>
+    </div>
+    <div id="quant-list"></div>
+  </section>
+
+  <section id="radar" hidden>
     <div class="sub-tabs">
       <button id="mode-curated" class="active">千问深度拆解</button>
       <button id="mode-raw">原始抓取全集</button>
     </div>
-    <div id="radar-meta" class="meta-bar"></div>
-    <div id="radar-overview"></div>
+    <div id="radar-overview" class="overview"></div>
     <div class="controls">
-      <input id="search" type="search" placeholder="搜索机理、创新点、工程点或体系赋能模块...">
+      <input id="search" type="search" placeholder="搜索机理、创新点、工程点或赋能模块...">
       <select id="cat-filter"><option value="">全部分类</option></select>
-      <select id="decision-filter">
-        <option value="">全部研判结论</option>
-        <option value="adopt">建议纳入体系</option>
-        <option value="deep">强烈建议深研</option>
-        <option value="ref">局部借鉴思路</option>
-      </select>
       <select id="mark-filter">
         <option value="">全部处理进度</option>
         <option value="unmarked">未处理</option>
         <option value="star">⭐ 待深研</option>
-        <option value="adopt">✅ 已纳入体系</option>
+        <option value="adopt">✅ 已纳入</option>
         <option value="hide">🙈 已忽略</option>
       </select>
     </div>
-    <div id="radar-list"><p class="hint">正在加载最新深度情报...</p></div>
+    <div id="radar-list"></div>
   </section>
 
-  <section id="report" hidden>
-    <div id="report-body"><p class="hint">正在加载完整简报...</p></div>
-  </section>
-
-  <section id="arch" hidden>
-    <div id="arch-body"><p class="hint">正在加载个人体系架构档案...</p></div>
+  <section id="docs" hidden>
+    <div class="sub-tabs">
+      <button id="doc-arch" class="active">my_architecture.md 原文</button>
+      <button id="doc-report">AI 深度周报原文</button>
+    </div>
+    <div class="panel-box"><pre id="doc-content"></pre></div>
   </section>
 </main>
 
 <script>
 const MARKS_KEY = 'ai_hub_item_marks_v1';
+const DEMO_DATA = {
+  sysStatus: {
+    pipeline_status: 'ok',
+    cron: { active: true, next_run_utc: '2026-12-07T08:00:00Z' },
+    metrics: { raw_count: 42, dedup_skipped: 18, curated_count: 8, model: 'qwen-plus', history_pool_count: 156 },
+    artifacts: {
+      curated_candidates: { path: 'outputs/curated_candidates.json', status: 'ok', updated_at: '2026-11-30T08:05:00Z', age_hours: 1.2, size_bytes: 18420 },
+      quant_signals: { path: 'outputs/quant_signals.json', status: 'ok', updated_at: '2026-11-30T08:10:00Z', age_hours: 1.1, size_bytes: 4120 },
+      wechat_digest: { path: 'outputs/wechat_digest.txt', status: 'ok', updated_at: '2026-11-30T08:06:00Z', age_hours: 1.2, size_bytes: 3250 },
+      architecture_doc: { path: 'context/my_architecture.md', status: 'ok', updated_at: '2026-11-30T07:30:00Z', age_hours: 1.8, size_bytes: 5410 }
+    },
+    log_tail: '[2026-11-30 08:00:01 UTC] INFO ai_radar fetched 42 candidates\n[2026-11-30 08:04:52 UTC] INFO qwen_curate ok: 8 deep-dived items exported\n[2026-11-30 08:10:03 UTC] INFO quant_signals synced to vault/outputs/'
+  },
+  quant: {
+    updated_at: '2026-11-30T08:10:00Z',
+    strategy_framework: 'MA10趋势 + 动量 + 估值护栏',
+    market_regime: '【演示仿真】宽基结构分化：价值红利处于 MA10 上方且估值安全；高弹性成长板块动量占优但接近估值警戒区。',
+    signals: [
+      { asset: '示例标的 A（中证红利指数）', ma10_trend: 'above', momentum_rank: 78, valuation_percentile: 28.5, guardrail_status: 'ok', action_hint: '站稳 MA10 且估值处于历史 30% 分位以下，维持标准底仓配置。' },
+      { asset: '示例标的 B（沪深300宽基）', ma10_trend: 'above', momentum_rank: 65, valuation_percentile: 46.0, guardrail_status: 'ok', action_hint: '趋势向上、估值中性，按月度定投节奏正常执行。' },
+      { asset: '示例标的 C（科创成长ETF）', ma10_trend: 'above', momentum_rank: 92, valuation_percentile: 81.4, guardrail_status: 'warn', action_hint: '动量排名靠前但估值分位突破 80%，触发估值护栏预警，暂停新增追高。' },
+      { asset: '示例标的 D（周期资源ETF）', ma10_trend: 'below', momentum_rank: 31, valuation_percentile: 54.0, guardrail_status: 'block', action_hint: '月线跌破 MA10 趋势过滤线，触发风控拦截，保持空仓观望。' }
+    ]
+  },
+  curated: {
+    curated_at: '2026-11-30T08:05:00Z', raw_count: 42, dedup_skipped: 18, count: 2, model: 'qwen-plus',
+    weekly_overview: '【演示仿真】本周开源社区聚焦轻量级 Agent 记忆压缩与本地 SQLite 向量检索，与个人单机低依赖架构高度契合。',
+    candidates: [
+      { title: 'demo-org/sqlite-graph-memory', cn_title: '单文件 SQLite 轻量记忆图谱引擎', source: 'GitHub Trending', score: 1280, category: 'Agent 记忆与检索', deep_dive: '强烈建议深研', arch_fit: '建议纳入体系', arch_target: 'vault/personal_os.db', what_it_does: '用纯 Python + SQLite 实现实体关系与时间线记忆检索，无需外挂向量数据库。', innovation_point: '将图遍历与 BM25 融合进单条 SQL 查询，冷启动低于 15ms。', engineering_point: '零第三方重型依赖，单文件可直接随 vault 目录迁移。', arch_empowerment: '可直接融入个人记账与自媒体选题库，实现跨时间关联检索。', url: '[https://github.com/example/sqlite-graph-memory](https://github.com/example/sqlite-graph-memory)' },
+      { title: 'demo-org/mcp-quant-bridge', cn_title: '标准化金融因子 MCP 协议适配器', source: 'Hacker News', score: 640, category: '金融量化工具', deep_dive: '强烈建议深研', arch_fit: '局部借鉴思路', arch_target: 'investment-research-system', what_it_does: '将行情与估值分位计算封装为标准 MCP 只读工具供大模型调用。', innovation_point: '内置只读沙箱与数值校验，杜绝大模型幻觉编造财务指标。', engineering_point: 'JSON Schema 契约输出，天然适配驾驶舱前端渲染。', arch_empowerment: '可借鉴其契约校验模式，规范化量化库到驾驶舱的信号导出。', url: '[https://github.com/example/mcp-quant-bridge](https://github.com/example/mcp-quant-bridge)' }
+    ]
+  },
+  arch: '# 个人 OS 五层协同架构（脱敏演示版）\n\n```mermaid\nflowchart LR\n    A["手机 Codex / Gemini"] --> B["GitHub 单一真源"]\n    B -->|"Webhook 自动部署"| C["ECS 自动化引擎"]\n    C --> D["Vault 数据总线"]\n    D --> E["统一驾驶舱 & 微信助手"]\n```'
+};
+
 const state = {
-  mode: 'curated',
-  curated: null,
-  raw: null,
-  report: '',
-  arch: '',
-  visibleItems: [],
-  marks: JSON.parse(localStorage.getItem(MARKS_KEY) || '{}')
+  demo: false, mode: 'curated', docTab: 'arch',
+  live: { curated: null, raw: null, quant: null, sysStatus: null, report: '', arch: '' },
+  visibleItems: [], marks: JSON.parse(localStorage.getItem(MARKS_KEY) || '{}')
 };
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '#';
+const fmtTime = iso => { if (!iso) return '未生成'; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString('zh-CN', { hour12: false }); };
+const badge = (st, label) => `<span class="pill ${esc(st)}">${esc(label || ({ok:'正常',stale:'超期',error:'异常',missing:'未接入',above:'站上 MA10',below:'跌破 MA10',warn:'护栏预警',block:'护栏拦截'}[st] || st))}</span>`;
 
-function saveMarks() { localStorage.setItem(MARKS_KEY, JSON.stringify(state.marks)); }
-function fmtTime(iso) {
-  if (!iso) return '未知';
-  const d = new Date(iso);
-  return isNaN(d) ? iso : d.toLocaleString('zh-CN', { hour12: false });
-}
-function activeDataset() { return (state.mode === 'curated' && state.curated) ? state.curated : state.raw; }
-
-function updateFilterOptions() {
-  const sel = document.getElementById('cat-filter');
-  const prev = sel.value;
-  const ds = activeDataset();
-  const list = ds?.candidates || [];
-  const isCurated = state.mode === 'curated' && !!state.curated;
-  const keys = [...new Set(list.map(c => isCurated ? c.category : c.source).filter(Boolean))];
-  sel.innerHTML = `<option value="">${isCurated ? '全部分类' : '全部来源'} (${list.length})</option>` +
-    keys.map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('');
-  if (keys.includes(prev)) sel.value = prev;
+function viewData() {
+  if (state.demo) return { ...DEMO_DATA, raw: DEMO_DATA.curated, report: '【演示仿真】完整周报内容在演示模式下已脱敏隐藏。' };
+  return state.live;
 }
 
-function buildDeepDivePrompt(item) {
-  return [
-    `请先拉取我的最新体系架构档案（https://123.57.102.35/ai-hub/context/my_architecture.md），然后结合我的真实架构深度拆解项目「${item.cn_title || item.title}」（${item.title}）：`,
-    `仓库地址：${item.url}`,
-    `已知初步拆解：`,
-    `- 在干什么：${item.what_it_does || ''}`,
-    `- 创新点：${item.innovation_point || ''}`,
-    `- 工程点：${item.engineering_point || ''}`,
-    `- 初步赋能评估：${item.arch_fit || ''}（${item.arch_target || ''}）— ${item.arch_empowerment || ''}`,
-    `请结合我的架构给出：1) 核心源码/机制拆解；2) 接入我现有系统的具体改动点与最小验证方案；3) 潜在坑点与替代方案对比。`
-  ].join('\n');
+async function renderMermaid(id, code) {
+  const el = document.getElementById(id);
+  if (!window.mermaid) { el.innerHTML = `<pre style="text-align:left">${esc(code)}</pre>`; return; }
+  try {
+    mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'loose' });
+    const { svg } = await mermaid.render('m_' + id + '_' + Math.random().toString(36).slice(2, 7), code);
+    el.innerHTML = svg;
+  } catch (e) { el.innerHTML = `<pre style="text-align:left">${esc(code)}</pre>`; }
+}
+
+async function renderArchStatus() {
+  const d = viewData();
+  const s = d.sysStatus;
+  const markVals = Object.values(state.marks);
+  const starCnt = markVals.filter(v => v === 'star').length;
+  const adoptCnt = markVals.filter(v => v === 'adopt').length;
+
+  if (!s) {
+    document.getElementById('kpi-grid').innerHTML = '<p class="hint">正在等待系统状态探针数据...</p>';
+    return;
+  }
+  const m = s.metrics || {}, arts = s.artifacts || {};
+  const qOk = !!d.quant && Array.isArray(d.quant.signals);
+
+  document.getElementById('kpi-grid').innerHTML = `
+    <div class="kpi"><div class="kpi-label"><span>调度与自动部署</span>${badge(s.cron?.active ? 'ok' : 'error')}</div><div class="kpi-val">${s.cron?.active ? '每周一 08:00 UTC' : '未挂载'}</div><div class="kpi-sub">下次运行：${esc(fmtTime(s.cron?.next_run_utc))}</div></div>
+    <div class="kpi"><div class="kpi-label"><span>AI 工程雷达流水线</span>${badge(s.pipeline_status)}</div><div class="kpi-val">${esc(m.curated_count || 0)} 精选 / ${esc(m.raw_count || 0)} 原始</div><div class="kpi-sub">模型 ${esc(m.model || 'qwen-plus')} · 去重跳过 ${esc(m.dedup_skipped || 0)} 条</div></div>
+    <div class="kpi"><div class="kpi-label"><span>金融量化信号总线</span>${badge(qOk ? 'ok' : 'stale', qOk ? '已接入' : '待导出')}</div><div class="kpi-val">${qOk ? d.quant.signals.length + ' 个监控标的' : '等待量化库输出'}</div><div class="kpi-sub">框架：MA10趋势 + 动量 + 估值护栏</div></div>
+    <div class="kpi"><div class="kpi-label"><span>知识沉淀与去重库</span><span class="pill ok">运行中</span></div><div class="kpi-val">⭐ ${starCnt} 待深研 · ✅ ${adoptCnt} 已纳入</div><div class="kpi-sub">45天历史去重池已收录 ${esc(m.history_pool_count || 0)} 项</div></div>
+  `;
+
+  const cAi = arts.curated_candidates?.status === 'ok' ? 'okNode' : 'warnNode';
+  const cFin = qOk ? 'okNode' : 'warnNode';
+  const liveFlow = `
+flowchart LR
+    M["手机 Codex / Gemini<br/>需求拆解与提 PR"]:::okNode -->|"Merge 事件"| W["GitHub Webhook<br/>ECS 秒级自动拉取"]:::okNode
+    W --> HUB["ai-hub 引擎<br/>AI雷达 (${m.curated_count || 0}条) + 财务参谋"]:::${cAi}
+    W --> FIN["investment-research-system<br/>MA10/动量/估值护栏"]:::${cFin}
+    HUB & FIN --> BUS["vault/outputs/<br/>标准化 JSON 数据总线"]:::okNode
+    BUS --> UI["统一多域驾驶舱<br/>${state.demo ? '演示脱敏模式' : '实时生产模式'}"]:::okNode
+    BUS --> WX["微信端 Grok Bot<br/>定时简报与架构追问"]:::okNode
+    classDef okNode fill:#064e3b,stroke:#10b981,color:#ecfdf5,stroke-width:2px;
+    classDef warnNode fill:#78350f,stroke:#f59e0b,color:#fef3c7,stroke-width:2px;
+  `;
+  await renderMermaid('live-flow-diagram', liveFlow);
+
+  const mmd = (d.arch || '').match(/```mermaid\s*([\s\S]*?)```/i);
+  const fallbackArch = `
+flowchart TB
+    subgraph L1["1. 手机控制层"]
+      CDX["ChatGPT Codex (改仓提PR)"] --- GEM["Gemini App (架构拆解)"]
+    end
+    subgraph L2["2. GitHub 单一真源"]
+      R1["ai-hub (中枢与驾驶舱)"] --- R2["investment-research-system (量化)"] --- R3["social-media-radar (自媒体)"]
+    end
+    subgraph L3["3. ECS 自动化与 Vault 隔离层"]
+      EXE["Python 标准库 + 百炼千问"] --> VLT["/vault/ (SQLite + JSON 总线)"]
+    end
+    L1 --> L2 -->|"Webhook 自动部署"| L3
+  `;
+  await renderMermaid('arch-diagram', (mmd && mmd[1].trim()) ? mmd[1].trim() : fallbackArch);
+
+  document.getElementById('artifact-tbody').innerHTML = Object.values(arts).map(r => `
+    <tr><td><code>${esc(r.path)}</code></td><td>${badge(r.status)}</td><td>${esc(fmtTime(r.updated_at))}</td><td>${r.age_hours !== null ? esc(r.age_hours) + ' 小时前' : '-'}</td><td>${r.size_bytes ? (r.size_bytes/1024).toFixed(1)+' KB' : '-'}</td></tr>
+  `).join('');
+  document.getElementById('log-tail').textContent = s.log_tail || '';
+}
+
+function renderQuant() {
+  const q = viewData().quant;
+  const ov = document.getElementById('quant-overview');
+  const listEl = document.getElementById('quant-list');
+  if (!q || !Array.isArray(q.signals)) {
+    ov.innerHTML = '<strong>策略框架锚点：MA10 趋势过滤 + 动量排序 + 估值护栏</strong>尚未检测到 <code>outputs/quant_signals.json</code>。可点击顶部<b>「🎭 演示模式」</b>预览效果，或让 Codex 在量化仓库中按 <code>AGENTS.md</code> 契约导出信号。';
+    listEl.innerHTML = '';
+    return;
+  }
+  ov.innerHTML = `<strong>策略锚点：${esc(q.strategy_framework || 'MA10趋势 + 动量 + 估值护栏')}（更新：${esc(fmtTime(q.updated_at))}）</strong>${esc(q.market_regime || '')}`;
+  const kw = document.getElementById('q-search').value.trim().toLowerCase();
+  const flt = document.getElementById('q-filter').value;
+  const rows = q.signals.filter(x => (!flt || x.guardrail_status === flt) && (!kw || `${x.asset} ${x.action_hint}`.toLowerCase().includes(kw)));
+  listEl.innerHTML = rows.length ? rows.map(item => `
+    <article class="card">
+      <div class="card-head">
+        <div><span class="card-title">${esc(item.asset)}</span></div>
+        <div class="card-tags">${badge(item.ma10_trend)} ${badge(item.guardrail_status)}</div>
+      </div>
+      <div class="q-metrics">
+        <div class="q-box"><div>动量排名分位：<b>${esc(item.momentum_rank ?? '-')} / 100</b></div><div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100, Math.max(0, Number(item.momentum_rank)||0))}%"></div></div></div>
+        <div class="q-box"><div>历史估值分位：<b>${esc(item.valuation_percentile ?? '-')}%</b></div><div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100, Math.max(0, Number(item.valuation_percentile)||0))}%;background:${Number(item.valuation_percentile)>75?'#f59e0b':'#10b981'}"></div></div></div>
+      </div>
+      <div class="deep-row emp"><b>🧭 策略与护栏建议：</b>${esc(item.action_hint || '')}</div>
+      <div class="card-actions">
+        <button class="copy-btn" data-qprompt="${esc(`结合我的量化框架（MA10趋势 + 动量 + 估值护栏），帮我深度复盘标的「${item.asset}」：当前 MA10=${item.ma10_trend}，动量分位=${item.momentum_rank}，估值分位=${item.valuation_percentile}%，请分析潜在回撤风险与仓位调整建议。`)}">📋 复制量化复盘追问词</button>
+      </div>
+    </article>
+  `).join('') : '<p class="hint">没有匹配当前筛选条件的量化标的。</p>';
 }
 
 function renderRadar() {
-  const metaEl = document.getElementById('radar-meta');
-  const ovEl = document.getElementById('radar-overview');
-  const listEl = document.getElementById('radar-list');
-  const isCurated = state.mode === 'curated' && !!state.curated;
-  const ds = activeDataset();
-
+  const d = viewData();
+  const isCur = state.mode === 'curated' && !!d.curated;
+  const ds = isCur ? d.curated : d.raw;
   document.getElementById('mode-curated').classList.toggle('active', state.mode === 'curated');
   document.getElementById('mode-raw').classList.toggle('active', state.mode === 'raw');
-  document.getElementById('decision-filter').hidden = !isCurated;
-  document.getElementById('mark-filter').hidden = !isCurated;
+  const ov = document.getElementById('radar-overview');
+  const listEl = document.getElementById('radar-list');
+  if (!ds || !Array.isArray(ds.candidates)) { ov.innerHTML = '暂无 AI 工程雷达数据。'; listEl.innerHTML = ''; return; }
 
-  if (!ds || !Array.isArray(ds.candidates)) {
-    metaEl.innerHTML = ''; ovEl.innerHTML = '';
-    listEl.innerHTML = '<p class="hint">暂无情报数据。请点击“刷新最新数据”或导入 JSON 文件。</p>';
-    return;
-  }
+  const cats = [...new Set(ds.candidates.map(c => isCur ? c.category : c.source).filter(Boolean))];
+  const sel = document.getElementById('cat-filter');
+  const prev = sel.value;
+  sel.innerHTML = `<option value="">全部分类 (${ds.candidates.length})</option>` + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  if (cats.includes(prev)) sel.value = prev;
 
-  if (isCurated) {
-    metaEl.innerHTML = [
-      `<span class="badge">精选时间：${esc(fmtTime(ds.curated_at))}</span>`,
-      `<span class="badge">筛选漏斗：原始 ${esc(ds.raw_count)} → 去重跳过 ${esc(ds.dedup_skipped ?? 0)} → README深拆 ${esc(ds.count)}</span>`,
-      ds.model ? `<span class="badge">模型：${esc(ds.model)}</span>` : ''
-    ].join('');
-    ovEl.innerHTML = ds.weekly_overview
-      ? `<div class="overview"><strong>本周技术风向与体系启发</strong>${esc(ds.weekly_overview)}</div>`
-      : '';
-  } else {
-    metaEl.innerHTML = [
-      `<span class="badge">抓取时间：${esc(fmtTime(ds.fetched_at))}</span>`,
-      `<span class="badge">原始候选：${esc(ds.count ?? ds.candidates.length)} 条</span>`
-    ].join('');
-    ovEl.innerHTML = '';
-  }
+  ov.innerHTML = isCur
+    ? `<strong>本周技术风向（精选 ${esc(ds.count)} / 原始 ${esc(ds.raw_count)} · ${esc(fmtTime(ds.curated_at))}）</strong>${esc(ds.weekly_overview || '')}`
+    : `<strong>原始候选全集（共 ${esc(ds.candidates.length)} 条）</strong>`;
 
   const kw = document.getElementById('search').value.trim().toLowerCase();
-  const filterVal = document.getElementById('cat-filter').value;
-  const decVal = document.getElementById('decision-filter').value;
+  const catVal = sel.value;
   const markVal = document.getElementById('mark-filter').value;
-
   const items = ds.candidates.filter(item => {
-    const tag = isCurated ? item.category : item.source;
-    if (filterVal && tag !== filterVal) return false;
-    if (isCurated) {
-      if (decVal === 'adopt' && item.arch_fit !== '建议纳入体系') return false;
-      if (decVal === 'deep' && item.deep_dive !== '强烈建议深研') return false;
-      if (decVal === 'ref' && item.arch_fit !== '局部借鉴思路') return false;
-      const m = state.marks[item.url] || '';
-      if (markVal === 'unmarked' && m) return false;
-      if (markVal && markVal !== 'unmarked' && m !== markVal) return false;
-    }
-    if (!kw) return true;
-    const hay = [
-      item.cn_title, item.title, item.what_it_does, item.innovation_point,
-      item.engineering_point, item.arch_fit, item.arch_target, item.arch_empowerment, item.summary
-    ].join(' ').toLowerCase();
-    return hay.includes(kw);
+    if (catVal && (isCur ? item.category : item.source) !== catVal) return false;
+    const m = state.marks[item.url] || '';
+    if (markVal === 'unmarked' && m) return false;
+    if (markVal && markVal !== 'unmarked' && m !== markVal) return false;
+    return !kw || JSON.stringify(item).toLowerCase().includes(kw);
   });
-
   state.visibleItems = items;
-  if (!items.length) { listEl.innerHTML = '<p class="hint">没有匹配当前筛选条件的项目。</p>'; return; }
 
-  if (isCurated) {
-    listEl.innerHTML = items.map((item, idx) => {
-      const m = state.marks[item.url] || '';
-      const fitCls = item.arch_fit === '建议纳入体系' ? 'fit-yes' : (item.arch_fit === '局部借鉴思路' ? 'fit-ref' : '');
-      const diveCls = item.deep_dive === '强烈建议深研' ? 'dive-yes' : '';
-      return `
-        <article class="card ${m === 'hide' ? 'dimmed' : ''}">
-          <div class="card-head">
-            <div>
-              <a class="card-title" href="${esc(safeUrl(item.url))}" target="_blank" rel="noopener noreferrer">#${idx + 1} ${esc(item.cn_title)}</a>
-              <div class="card-sub">${esc(item.title)} · ${esc(item.source)} · 原热度 ${esc(item.score)}</div>
-            </div>
-            <div class="card-tags">
-              ${item.category ? `<span class="tag cat">${esc(item.category)}</span>` : ''}
-              ${item.deep_dive ? `<span class="tag ${diveCls}">${esc(item.deep_dive)}</span>` : ''}
-              ${item.arch_fit ? `<span class="tag ${fitCls}">${esc(item.arch_fit)}</span>` : ''}
-            </div>
-          </div>
-          <div class="deep-grid">
-            <div class="deep-row"><b>📌 它在干什么：</b>${esc(item.what_it_does || item.core_value || '')}</div>
-            <div class="deep-row"><b>💡 核心创新点：</b>${esc(item.innovation_point || '暂无')}</div>
-            <div class="deep-row"><b>⚙️ 关键工程点：</b>${esc(item.engineering_point || '暂无')}</div>
-            <div class="deep-row emp"><b>🧩 体系赋能（${esc(item.arch_target || '未指定')}）：</b>${esc(item.arch_empowerment || item.arch_reason || '')}（深研建议：${esc(item.deep_dive || '')} — ${esc(item.deep_dive_reason || '')}）</div>
-          </div>
-          <div class="card-actions">
-            <button data-act="mark" data-val="star" data-idx="${idx}" class="${m === 'star' ? 'on-star' : ''}">⭐ 待深研</button>
-            <button data-act="mark" data-val="adopt" data-idx="${idx}" class="${m === 'adopt' ? 'on-adopt' : ''}">✅ 已纳入</button>
-            <button data-act="mark" data-val="hide" data-idx="${idx}" class="${m === 'hide' ? 'on-hide' : ''}">🙈 忽略</button>
-            <button data-act="copy" data-idx="${idx}" class="copy-btn">📋 复制带架构上下文的追问词</button>
-          </div>
-        </article>
-      `;
-    }).join('');
-  } else {
-    listEl.innerHTML = items.map((item, idx) => `
-      <article class="card">
+  listEl.innerHTML = items.map((item, idx) => {
+    const m = state.marks[item.url] || '';
+    if (!isCur) return `<article class="card"><a class="card-title" href="${esc(safeUrl(item.url))}" target="_blank">#${idx+1} ${esc(item.title)}</a><p>${esc(item.summary || '')}</p></article>`;
+    return `
+      <article class="card ${m === 'hide' ? 'dimmed' : ''}">
         <div class="card-head">
-          <a class="card-title" href="${esc(safeUrl(item.url))}" target="_blank" rel="noopener noreferrer">#${idx + 1} ${esc(item.title)}</a>
-          <div class="card-tags">
-            ${item.source ? `<span class="tag">${esc(item.source)}</span>` : ''}
-            ${item.score !== undefined ? `<span class="tag">Score: ${esc(item.score)}</span>` : ''}
-          </div>
+          <div><a class="card-title" href="${esc(safeUrl(item.url))}" target="_blank">#${idx+1} ${esc(item.cn_title)}</a><div class="card-sub">${esc(item.title)} · ${esc(item.source)}</div></div>
+          <div class="card-tags">${item.category ? `<span class="tag cat">${esc(item.category)}</span>` : ''}${item.arch_fit ? `<span class="tag">${esc(item.arch_fit)}</span>` : ''}</div>
         </div>
-        ${item.summary ? `<p style="margin:.5rem 0 0">${esc(item.summary)}</p>` : ''}
-      </article>
-    `).join('');
-  }
+        <div class="deep-grid">
+          <div class="deep-row"><b>📌 在干什么：</b>${esc(item.what_it_does || '')}</div>
+          <div class="deep-row"><b>💡 创新点：</b>${esc(item.innovation_point || '')}</div>
+          <div class="deep-row"><b>⚙️ 工程点：</b>${esc(item.engineering_point || '')}</div>
+          <div class="deep-row emp"><b>🧩 体系赋能（${esc(item.arch_target || '')}）：</b>${esc(item.arch_empowerment || '')}</div>
+        </div>
+        <div class="card-actions">
+          <button data-act="mark" data-val="star" data-idx="${idx}" class="${m==='star'?'on-star':''}">⭐ 待深研</button>
+          <button data-act="mark" data-val="adopt" data-idx="${idx}" class="${m==='adopt'?'on-adopt':''}">✅ 已纳入</button>
+          <button data-act="mark" data-val="hide" data-idx="${idx}" class="${m==='hide'?'on-hide':''}">🙈 忽略</button>
+          <button data-act="copy" data-idx="${idx}" class="copy-btn">📋 复制架构追问词</button>
+        </div>
+      </article>`;
+  }).join('') || '<p class="hint">没有匹配条件的项目。</p>';
 }
+
+function renderDocs() {
+  const d = viewData();
+  document.getElementById('doc-arch').classList.toggle('active', state.docTab === 'arch');
+  document.getElementById('doc-report').classList.toggle('active', state.docTab === 'report');
+  document.getElementById('doc-content').textContent = state.docTab === 'arch' ? (d.arch || '暂无架构文档') : (d.report || '暂无周报内容');
+}
+
+async function renderAll() {
+  document.getElementById('demo-toggle').textContent = state.demo ? '🎭 演示模式：开启中' : '🎭 演示模式：关闭';
+  document.getElementById('demo-toggle').classList.toggle('demo-on', state.demo);
+  document.getElementById('demo-banner').classList.toggle('show', state.demo);
+  await renderArchStatus();
+  renderQuant();
+  renderRadar();
+  renderDocs();
+}
+
+async function loadRemote() {
+  try {
+    const [rCur, rRaw, rQuant, rSys, rRep, rArch] = await Promise.all([
+      fetch('./outputs/curated_candidates.json', { cache: 'no-store' }),
+      fetch('./archives/latest_candidates.json', { cache: 'no-store' }),
+      fetch('./outputs/quant_signals.json', { cache: 'no-store' }),
+      fetch('./outputs/system_status.json', { cache: 'no-store' }),
+      fetch('./outputs/latest_report.md', { cache: 'no-store' }),
+      fetch('./context/my_architecture.md', { cache: 'no-store' })
+    ]);
+    state.live.curated = rCur.ok ? await rCur.json() : null;
+    state.live.raw = rRaw.ok ? await rRaw.json() : null;
+    state.live.quant = rQuant.ok ? await rQuant.json() : null;
+    state.live.sysStatus = rSys.ok ? await rSys.json() : null;
+    state.live.report = rRep.ok ? await rRep.text() : '';
+    state.live.arch = rArch.ok ? await rArch.text() : '';
+  } catch (e) {}
+  await renderAll();
+}
+
+document.getElementById('demo-toggle').addEventListener('click', () => { state.demo = !state.demo; renderAll(); });
+document.getElementById('refresh').addEventListener('click', loadRemote);
+document.getElementById('q-search').addEventListener('input', renderQuant);
+document.getElementById('q-filter').addEventListener('change', renderQuant);
+document.getElementById('search').addEventListener('input', renderRadar);
+document.getElementById('cat-filter').addEventListener('change', renderRadar);
+document.getElementById('mark-filter').addEventListener('change', renderRadar);
+document.getElementById('mode-curated').addEventListener('click', () => { state.mode = 'curated'; renderRadar(); });
+document.getElementById('mode-raw').addEventListener('click', () => { state.mode = 'raw'; renderRadar(); });
+document.getElementById('doc-arch').addEventListener('click', () => { state.docTab = 'arch'; renderDocs(); });
+document.getElementById('doc-report').addEventListener('click', () => { state.docTab = 'report'; renderDocs(); });
+
+document.getElementById('quant-list').addEventListener('click', async e => {
+  const btn = e.target.closest('button[data-qprompt]');
+  if (!btn) return;
+  await navigator.clipboard.writeText(btn.dataset.qprompt);
+  btn.textContent = '✅ 已复制追问词'; setTimeout(() => { btn.textContent = '📋 复制量化复盘追问词'; }, 2000);
+});
 
 document.getElementById('radar-list').addEventListener('click', async e => {
   const btn = e.target.closest('button[data-act]');
@@ -267,66 +417,14 @@ document.getElementById('radar-list').addEventListener('click', async e => {
   const item = state.visibleItems[Number(btn.dataset.idx)];
   if (!item) return;
   if (btn.dataset.act === 'mark') {
-    const val = btn.dataset.val;
-    if (state.marks[item.url] === val) delete state.marks[item.url];
-    else state.marks[item.url] = val;
-    saveMarks(); renderRadar();
+    state.marks[item.url] = state.marks[item.url] === btn.dataset.val ? '' : btn.dataset.val;
+    localStorage.setItem(MARKS_KEY, JSON.stringify(state.marks));
+    renderRadar(); renderArchStatus();
   } else if (btn.dataset.act === 'copy') {
-    const promptText = buildDeepDivePrompt(item);
-    try {
-      await navigator.clipboard.writeText(promptText);
-      const orig = btn.textContent;
-      btn.textContent = '✅ 已复制，去微信粘贴追问';
-      setTimeout(() => { btn.textContent = orig; }, 2200);
-    } catch {
-      window.prompt('复制以下追问词发给微信机器人即可深挖：', promptText);
-    }
+    const txt = `请结合我的架构档案拆解项目「${item.cn_title}」（${item.url}）：${item.what_it_does}。如何接入 ${item.arch_target}？`;
+    await navigator.clipboard.writeText(txt);
+    btn.textContent = '✅ 已复制'; setTimeout(() => { btn.textContent = '📋 复制架构追问词'; }, 2000);
   }
-});
-
-function renderTextTabs() {
-  document.getElementById('report-body').innerHTML = state.report
-    ? `<pre>${esc(state.report)}</pre>`
-    : '<p class="hint">暂无完整简报内容。</p>';
-  document.getElementById('arch-body').innerHTML = state.arch
-    ? `<pre>${esc(state.arch)}</pre>`
-    : '<p class="hint">暂无架构档案内容。</p>';
-}
-
-async function loadRemote() {
-  if (!location.protocol.startsWith('http')) {
-    document.getElementById('radar-list').innerHTML = '<p class="hint">当前为本地 file:// 模式，请导入 JSON/MD，或通过 HTTPS 网址访问自动加载。</p>';
-    return;
-  }
-  try {
-    const [rCurated, rRaw, rMd, rArch] = await Promise.all([
-      fetch('./outputs/curated_candidates.json', { cache: 'no-store', credentials: 'same-origin' }),
-      fetch('./archives/latest_candidates.json', { cache: 'no-store', credentials: 'same-origin' }),
-      fetch('./outputs/latest_report.md', { cache: 'no-store', credentials: 'same-origin' }),
-      fetch('./context/my_architecture.md', { cache: 'no-store', credentials: 'same-origin' })
-    ]);
-    state.curated = rCurated.ok ? await rCurated.json() : null;
-    state.raw = rRaw.ok ? await rRaw.json() : null;
-    state.report = rMd.ok ? await rMd.text() : '';
-    state.arch = rArch.ok ? await rArch.text() : '';
-    updateFilterOptions();
-    renderRadar();
-    renderTextTabs();
-  } catch (err) {
-    document.getElementById('radar-list').innerHTML = `<p class="err">请求异常：${esc(err.message)}</p>`;
-  }
-}
-
-document.getElementById('mode-curated').addEventListener('click', () => { state.mode = 'curated'; document.getElementById('cat-filter').value = ''; updateFilterOptions(); renderRadar(); });
-document.getElementById('mode-raw').addEventListener('click', () => { state.mode = 'raw'; document.getElementById('cat-filter').value = ''; updateFilterOptions(); renderRadar(); });
-document.getElementById('refresh').addEventListener('click', loadRemote);
-document.getElementById('search').addEventListener('input', renderRadar);
-document.getElementById('cat-filter').addEventListener('change', renderRadar);
-document.getElementById('decision-filter').addEventListener('change', renderRadar);
-document.getElementById('mark-filter').addEventListener('change', renderRadar);
-document.getElementById('clear').addEventListener('click', () => {
-  state.curated = null; state.raw = null; state.report = ''; state.arch = '';
-  renderRadar(); renderTextTabs();
 });
 
 document.querySelectorAll('nav button').forEach(btn => btn.addEventListener('click', () => {
@@ -334,6 +432,7 @@ document.querySelectorAll('nav button').forEach(btn => btn.addEventListener('cli
   document.querySelectorAll('main > section').forEach(x => x.hidden = true);
   btn.classList.add('active');
   document.getElementById(btn.dataset.tab).hidden = false;
+  if (btn.dataset.tab === 'arch_status') renderArchStatus();
 }));
 
 loadRemote();
