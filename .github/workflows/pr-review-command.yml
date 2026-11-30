@@ -7,6 +7,7 @@ on:
 permissions:
   contents: read
   pull-requests: write
+  issues: write
 
 concurrency:
   group: pr-review-command-${{ github.event.issue.number }}
@@ -36,7 +37,9 @@ jobs:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          case "${COMMENT_BODY,,}" in
+          # GitHub Actions startsWith is case-insensitive.
+          shopt -s nocasematch
+          case "$COMMENT_BODY" in
             '/review gemini'*) provider=gemini ;;
             '/review deepseek'*) provider=deepseek ;;
             '/review qwen'*) provider=qwen ;;
