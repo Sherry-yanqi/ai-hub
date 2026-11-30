@@ -16,7 +16,7 @@
 
 ## 驾驶舱实时数据服务
 
-- 使用 `python3 scripts/dashboard_api.py` 启动只读服务，默认监听 `127.0.0.1:8766`。运行账户需能读取已发布产物和 Vault 中驾驶舱原本使用的日志；用 `--vault` 可指定隔离测试目录。
+- 使用 `python3 scripts/dashboard_api.py` 启动只读服务，默认监听 `127.0.0.1:8766`。运行账户需能读取已发布产物和 Vault 中驾驶舱原本使用的日志；`--vault` 可指定当前工作目录下的相对测试目录。
 - 在现有受保护的驾驶舱站点内，把与 `dashboard.html` 同级的 `api/dashboard`、`api/dashboard/health` 路由反代到回环服务。若页面路径为 `/ai-hub/dashboard.html`，反代时去掉 `/ai-hub` 前缀。沿用现有访问控制，别将 API 或 Vault 目录单独公开。保留现有采集与外部业务导出调度。
 - 默认查询本项目公开的 GitHub 状态，可通过 `DASHBOARD_GITHUB_REPO` 切换仓库。可选用环境绑定注入具备 Actions、Pull requests 只读权限的 `DASHBOARD_GITHUB_TOKEN`；有凭证时 GitHub 内存 TTL 为 30 秒，匿名查询为 5 分钟。
 - 本地数据每次请求重新读取。产物与日志以最新已发布文件为准；Cron、Webhook、容器和仓库跟踪文件探针最多复用 30 秒。评测基线是门槛配置，GitHub Actions 提供真实运行结论。标签实测计数需由导出方写入可选的 `outputs/pr_review_status.json`。

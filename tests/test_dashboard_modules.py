@@ -14,13 +14,17 @@ NODE = shutil.which("node")
 @unittest.skipUnless(NODE, "Node is needed to run the browser's JavaScript parser")
 class DashboardModuleTests(unittest.TestCase):
     def parse(self, payload):
+        return self.evaluate("parseModules(input)", payload)
+
+    def evaluate(self, expression, payload=None):
         dashboard = (ROOT / "dashboard.html").read_text(encoding="utf-8")
         start = dashboard.index("const object =")
         end = dashboard.index("function selectItems(", start)
         parser = dashboard[start:end] + """
         const fs = require('node:fs');
+        const input = JSON.parse(fs.readFileSync(0, 'utf8'));
         try {
-          console.log(JSON.stringify(parseModules(JSON.parse(fs.readFileSync(0, 'utf8')))));
+          console.log(JSON.stringify(""" + expression + """));
         } catch (error) {
           console.log(JSON.stringify({error: error.message}));
         }
@@ -61,3 +65,32 @@ class DashboardModuleTests(unittest.TestCase):
 
     def test_corrupt_registry_shape_has_a_clear_error(self):
         self.assertEqual(self.parse({"items": []}), {"error": "注册表必须是数组"})
+
+    def test_https_only_and_native_paths_are_restricted(self):
+        self.assertEqual(self.evaluate("input.map(safeRemote)", [
+            "https://example.com/path", "http://example.com", "javascript:alert(1)",
+            "//example.com", "https://user:pass@example.com"
+        ]), ["https://example.com/path", "", "", "", ""])
+        self.assertEqual(self.evaluate("input.map(nativePath)", [
+            "archives/safe/result.json", "outputs/../secret.json", "/outputs/result.json",
+            "outputs/%2e%2e/private.json", "context/result.json"
+        ]), [True, False, False, False, False])
+
+    def test_metric_path_rejects_pollution_and_preserves_real_zero(self):
+        result = self.evaluate("""
+          (() => {
+            const metrics = Object.create({inherited:91});
+            metrics.zero = 0;
+            metrics.blank = null;
+            return [
+              metricValue({metrics},{path:'metrics.zero',format:'number'}),
+              metricValue({metrics},{path:'metrics.blank',format:'number'}),
+              metricValue({metrics},{path:'metrics.missing'}),
+              metricValue({metrics},{path:'metrics.inherited'}),
+              metricValue(JSON.parse('{"__proto__":{"nested":2}}'),{path:'__proto__.nested'}),
+              metricValue({constructor:{field:3}},{path:'constructor.field'}),
+              metricValue({prototype:{field:4}},{path:'prototype.field'})
+            ];
+          })()
+        """)
+        self.assertEqual(result, ["0", "—", "—", "—", "—", "—", "—"])

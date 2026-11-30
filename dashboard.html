@@ -109,6 +109,8 @@ pre{white-space:pre-wrap;margin:0}
 }
 @media(max-width:540px){.bento{grid-template-columns:minmax(0,1fr)}.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi,.panel-box,.card{padding:.68rem}.kpi-val{font-size:1.23rem}}
 @media(prefers-reduced-motion:reduce){.drawer[open]{animation:none}}
+.table-scroll{overflow:auto}
+.ops-script{margin-bottom:.55rem;display:flex;justify-content:space-between;align-items:center;gap:.7rem;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -286,14 +288,17 @@ const MARKS_KEY = 'ai_hub_item_marks_v1';
 const DONE_TASKS_KEY = 'ai_hub_done_tasks_v1';
 
 function storedRecord(key) {
-  try { const result = JSON.parse(localStorage.getItem(key)); return result && typeof result === 'object' && !Array.isArray(result) ? result : {}; }
-  catch { return {}; }
+  try {
+    const result = JSON.parse(localStorage.getItem(key));
+    if (result && typeof result === 'object' && !Array.isArray(result)) return Object.assign(Object.create(null),result);
+  } catch {}
+  return Object.create(null);
 }
 function store(key, value) { try { localStorage.setItem(key, value); } catch {} }
 
 const state = {
   page: 'arch_status', filter: 'all', details: new Map(), failures: {}, modules: [], rejected: [],
-  moduleData: {}, moduleErrors: {}, registryReady: false,
+  moduleData: Object.create(null), moduleErrors: Object.create(null), registryReady: false,
   reachable: false, lastUpdated: null, mode: 'curated', docTab: 'arch', opsDocTab: 'OPERATIONS.md',
   opsDocsCache: {},
   live: { curated: null, raw: null, quant: null, roadmap: null, sysStatus: null, report: '', arch: '' },
@@ -302,9 +307,36 @@ const state = {
   doneTasks: storedRecord(DONE_TASKS_KEY)
 };
 
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmtTime = iso => { if (!iso) return '未生成'; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString('zh-CN', { hour12: false }); };
-const badge = (st, label) => `<span class="pill ${esc(st)}">${esc(label || ({ok:'正常',stale:'超期',error:'异常',missing:'未接入',above:'站上 MA10',below:'跌破 MA10',warn:'护栏预警',block:'护栏拦截',done:'已完成',todo:'待推进'}[st] || st))}</span>`;
+const primitive = value => ['string','number','boolean'].includes(typeof value) ? String(value) : '';
+function el(tag, attrs, ...children) {
+  const element = document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs || {})) {
+    if (value != null) element.setAttribute(name, primitive(value));
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child instanceof Node) element.append(child);
+    else if (child != null) {
+      const text = document.createTextNode(primitive(child));
+      element.append(text);
+    }
+  }
+  return element;
+}
+const byId = id => document.getElementById(id);
+const fmtTime = iso => { if (!iso || typeof iso !== 'string') return '未生成'; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString('zh-CN', { hour12: false }); };
+const badge = (status, label) => el('span', {class:'pill ' + (/^[A-Za-z0-9_-]+$/.test(primitive(status)) ? status : 'unknown')},
+  label || statusLabel[status] || ({above:'站上 MA10',below:'跌破 MA10',done:'已完成',todo:'待推进'}[status]) || status);
+const panel = (title, children, {wide, page, link} = {}) => el('section', {class:'panel-box' + (wide ? ' bento-wide' : '')},
+  el('h3',{class:'panel-title'},title,page ? tabLink(page,link) : null), children);
+const tabLink = (page,label) => el('a',{class:'section-link',href:'#' + page,'data-open-tab':page},label);
+const remoteLink = (value,label) => {
+  const url = safeRemote(value);
+  return url ? el('a',{class:'section-link',href:url,target:'_blank',rel:'noopener noreferrer'},label) : null;
+};
+const kpi = (label,value,sub,time = false,indicator = null) => el('article',{class:'kpi'},
+  el('div',{class:'kpi-label'},label,indicator),el('div',{class:'kpi-val' + (time ? ' time' : '')},value),
+  sub ? el('div',{class:'kpi-sub'},sub) : null);
+const tableEmpty = (cols,message) => el('tr',null,el('td',{colspan:cols},message));
 
 const OPS_DOCS = ['OPERATIONS.md','BACKUP_RESTORE.md','SECURITY_AUDIT.md'];
 const ALERTS = ['error', 'stale', 'warn', 'missing', 'block', 'failed', 'failure'];
@@ -326,11 +358,19 @@ const records = value => Array.isArray(value) ? value.filter(object) : [];
 const text = value => typeof value === 'string' ? value.trim() : '';
 const statusLabel = {active:'活跃',beta:'试运行',paused:'暂停',ok:'正常',error:'异常',warn:'预警',stale:'超期',missing:'缺失',block:'拦截',failed:'失败',failure:'失败',success:'通过',passed:'通过',pending:'进行中',cancelled:'已取消',skipped:'已跳过',timed_out:'超时'};
 const safeRemote = value => {
+  if (!/^https:\/\//i.test(text(value))) return '';
   try {
     const url = new URL(text(value));
-    return /^(https?:)$/.test(url.protocol) && !url.username && !url.password ? url.href : '';
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
   } catch { return ''; }
 };
+
+
+const forbiddenMetricParts = new Set(['__proto__','constructor','prototype']);
+const nativePath = value => typeof value === 'string' && !value.includes('..') &&
+  /^(outputs|archives)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.json$/.test(value);
+const metricParts = path => typeof path === 'string' && /^[\w-]+(?:\.[\w-]+)*$/.test(path) &&
+  path.split('.').every(part => !forbiddenMetricParts.has(part)) ? path.split('.') : [];
 
 // Registry parsing is independent of the DOM and never fetches a rejected entry.
 function parseModules(payload) {
@@ -341,13 +381,12 @@ function parseModules(payload) {
     const source = text(item?.source);
     const type = item?.entry_type;
     const validSource = type === 'native_data'
-      ? /^(outputs|archives)\/(?:[\w-]+\/)*[\w.-]+\.json$/i.test(source)
-      : ['iframe', 'external_link'].includes(type) && safeRemote(source)?.startsWith('https://');
+      ? nativePath(source)
+      : ['iframe', 'external_link'].includes(type) && Boolean(safeRemote(source));
     const metrics = item?.metrics;
     const validMetrics = Array.isArray(metrics) && metrics.every(metric =>
       object(metric) && text(metric.label) &&
-      typeof metric.path === 'string' && /^[\w-]+(?:\.[\w-]+)*$/.test(metric.path) &&
-      !metric.path.split('.').some(key => ['__proto__', 'prototype', 'constructor'].includes(key)) &&
+      metricParts(metric.path).length > 0 &&
       (metric.format === undefined || ['number', 'datetime', 'text'].includes(metric.format)));
     if (!object(item) || !/^[a-z][a-z0-9-]*$/.test(id) || seen.has(id) ||
         !['name', 'category', 'icon', 'summary'].every(key => text(item[key])) ||
@@ -361,11 +400,17 @@ function parseModules(payload) {
   return {modules, rejected};
 }
 function metricValue(data, metric) {
-  const value = metric.path.split('.').reduce((current, key) =>
-    current && Object.hasOwn(current, key) ? current[key] : undefined, data);
-  if (metric.format === 'datetime') return value ? formatProbeTime(value) : '—';
+  const parts = metricParts(metric?.path);
+  if (!parts.length) return '—';
+  let value = data;
+  for (const key of parts) {
+    if (value == null || typeof value !== 'object' || !Object.prototype.hasOwnProperty.call(value,key)) return '—';
+    value = value[key];
+  }
+  if (value == null) return '—';
+  if (metric.format === 'datetime') return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? formatProbeTime(value) : '—';
   if (metric.format === 'number') return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('zh-CN') : '—';
-  return ['string', 'boolean', 'number'].includes(typeof value) ? String(value) : '—';
+  return ['string','boolean','number'].includes(typeof value) ? String(value) : '—';
 }
 
 function selectItems(items, options = {}) {
@@ -389,12 +434,12 @@ function selectItems(items, options = {}) {
   return selected;
 }
 
-const noMatch = '<p class="empty">没有符合当前筛选的条目。</p>';
-const empty = (message, source) => `<div class="empty">${esc(message)} <button type="button" data-retry="${esc(source)}">重试</button></div>`;
+const noMatch = () => el('p',{class:'empty'},'没有符合当前筛选的条目。');
+const empty = (message,source) => el('div',{class:'empty'},message,' ',el('button',{type:'button','data-retry':source},'重试'));
 function sourceMessage(key, fallback) {
   return state.failures[key] ? '本次未能读取 ' + state.failures[key] + (state.live[key] != null || key === 'modules' && state.registryReady ? '，显示上次数据。' : '。') : fallback;
 }
-const titleButton = (title, key) => `<button class="card-title" type="button" data-detail="${esc(key)}">${esc(title)}</button>`;
+const titleButton = (title,key) => el('button',{class:'card-title',type:'button','data-detail':key},title);
 function detail(key, title, body, meta = [], url = '', extra = {}) {
   state.details.set(key, {title, body, meta, url, ...extra});
   return key;
@@ -407,9 +452,9 @@ function openDetail(key, parentKey) {
   const item = state.details.get(key);
   if (!item) return;
   const dialog = document.getElementById('detail-drawer');
-  document.getElementById('detail-title').textContent = item.title;
+  document.getElementById('detail-title').textContent = primitive(item.title);
   const meta = document.getElementById('detail-meta');
-  meta.textContent = item.meta.filter(Boolean).join(' · ');
+  meta.textContent = item.meta.map(primitive).filter(Boolean).join(' · ');
   const body = document.getElementById('detail-body');
   body.replaceChildren();
   if (parentKey) {
@@ -420,7 +465,7 @@ function openDetail(key, parentKey) {
     body.append(back);
   }
   const article = document.createElement('pre');
-  article.textContent = item.body || '暂无详情。';
+  article.textContent = primitive(item.body) || '暂无详情。';
   body.append(article);
   if (item.items?.length) {
     const list = document.createElement('ul');
@@ -429,7 +474,7 @@ function openDetail(key, parentKey) {
       const button = document.createElement('button');
       const title = entry.title || entry.name || entry.asset || '条目 ' + (index + 1);
       button.className = 'card-title';
-      button.textContent = title;
+      button.textContent = primitive(title);
       const entryKey = radarDetail(entry, key + ':item:' + index);
       button.addEventListener('click', () => openDetail(entryKey, key));
       row.append(button);
@@ -442,21 +487,23 @@ function openDetail(key, parentKey) {
     data.textContent = JSON.stringify(item.extraData,null,2);
     body.append(data);
   }
-  if (item.iframe) {
+  const frameUrl = safeRemote(item.iframe);
+  if (frameUrl) {
     const frame = document.createElement('iframe');
-    frame.title = item.title;
+    frame.title = primitive(item.title);
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.referrerPolicy = 'no-referrer';
-    frame.src = item.iframe;
+    frame.src = frameUrl;
     body.append(frame);
   }
   const link = document.getElementById('drawer-link');
-  if (item.url) link.href = item.url; else link.removeAttribute('href');
-  link.hidden = !item.url;
+  const url = safeRemote(item.url);
+  if (url) link.href = url; else link.removeAttribute('href');
+  link.hidden = !url;
   const copy = document.getElementById('drawer-copy');
   copy.textContent = '复制详情';
   copy.onclick = () => copyText(copy, [
-    item.title, meta.textContent, item.body, item.extraData ? JSON.stringify(item.extraData, null, 2) : '', item.url
+    item.title, meta.textContent, item.body, item.extraData ? JSON.stringify(item.extraData, null, 2) : '', url
   ].filter(Boolean).join('\n\n'));
   if (!dialog.open) dialog.showModal();
   else document.getElementById('drawer-close').focus();
@@ -470,7 +517,7 @@ async function copyText(button, value) {
 }
 
 function moduleDetail(module) {
-  const data = state.moduleData[module.id];
+  const data = module.template ? undefined : state.moduleData[module.id];
   const native = module.entry_type === 'native_data';
   const url = !native && !module.template ? safeRemote(module.source) : '';
   const items = records(Array.isArray(data) ? data : data?.items || data?.opportunities || data?.signals);
@@ -483,39 +530,43 @@ function moduleDetail(module) {
      extraData: native && !items.length && object(data) ? data : null});
 }
 function moduleCards(limit, includeTemplates = true) {
-  if (!state.modules.length) return empty(sourceMessage('modules', '暂无已配置业务。'), 'modules');
+  if (!state.modules.length) return [empty(sourceMessage('modules','暂无已配置业务。'),'modules')];
   const entries = selectItems(state.modules.filter(module => includeTemplates || !module.template), {
     alert: module => Boolean(state.moduleErrors[module.id]), pending: module => module.status === 'beta',
     date: module => state.moduleData[module.id]?.updated_at,
     priority: module => module.template ? 3 : state.moduleErrors[module.id] ? 0 : 1
   });
-  return entries.slice(0, limit).map(module => {
+  return entries.length ? entries.slice(0,limit).map(module => {
     const data = state.moduleData[module.id];
-    const key = moduleDetail(module);
-    const metricHtml = module.metrics.map(metric =>
-      `<span>${esc(metric.label)} <strong>${esc(metricValue(data, metric))}</strong></span>`).join('');
-    return `<article class="card" data-row-detail="${esc(key)}"><div class="card-head">${titleButton(module.icon + ' ' + module.name, key)}${badge(module.status, statusLabel[module.status])}</div>
-      <p class="card-sub">${esc(module.category)}</p><p>${esc(module.summary)}</p>
-      <div class="module-metrics">${metricHtml}</div>
-      ${state.moduleErrors[module.id] ? empty(state.moduleErrors[module.id], 'module:' + module.id) : ''}
-      ${module.id === 'quant' && !module.template ? '<a class="section-link" data-open-tab="quant" href="#quant">打开量化看板 →</a>' : ''}</article>`;
-  }).join('') || noMatch;
+    const key = module.template ? null : moduleDetail(module);
+    return el('article',{class:'card','data-row-detail':key},
+      el('div',{class:'card-head'},key ? titleButton(module.icon + ' ' + module.name,key) : el('strong',null,module.name),
+         badge(module.status,module.template ? '模板' : statusLabel[module.status])),
+      el('p',{class:'card-sub'},module.category),el('p',null,module.summary),
+      !module.template ? el('div',{class:'module-metrics'},module.metrics.map(metric =>
+        el('span',null,metric.label,' ',el('strong',null,metricValue(data,metric))))) : null,
+      state.moduleErrors[module.id] && !module.template ? empty(state.moduleErrors[module.id],'module:' + module.id) : null,
+      module.id === 'quant' && !module.template ? tabLink('quant','打开量化看板 →') : null);
+  }) : [noMatch()];
 }
 
+let navSignature;
 function renderBusinessNav() {
-  const nav = document.getElementById('business-nav');
-  const entries = state.modules.filter(module => !module.template).map(module =>
-    `<button type="button" data-module="${esc(module.id)}">${esc(module.icon + ' ' + module.name)}</button>`).join('');
-  if (nav.innerHTML !== entries) nav.innerHTML = entries;
+  const entries = state.modules.filter(module => !module.template).map(({id,icon,name}) => [id,icon,name]);
+  const signature = JSON.stringify(entries);
+  if (navSignature === signature) return;
+  navSignature = signature;
+  byId('business-nav').replaceChildren(...entries.map(([id,icon,name]) =>
+    el('button',{type:'button','data-module':id},icon,' ',name)));
 }
 function renderBusiness() {
-  document.getElementById('business-grid').innerHTML = moduleCards(Infinity) +
-    (state.failures.modules && state.modules.length ? empty(sourceMessage('modules',''),'modules') : '') +
-    (state.rejected.length ? empty('已略过无效的第 ' + state.rejected.join('、') + ' 项配置。', 'modules') : '');
+  const cards = moduleCards(Infinity);
+  if (state.failures.modules && state.modules.length) cards.push(empty(sourceMessage('modules',''),'modules'));
+  if (state.rejected.length) cards.push(empty('已略过无效的第 ' + state.rejected.join('、') + ' 项配置。','modules'));
+  byId('business-grid').replaceChildren(...cards);
 }
-
-function digestRow(key, title, sub) {
-  return `<article class="card compact" data-row-detail="${esc(key)}">${titleButton(title, key)}<p class="card-sub">${esc(sub)}</p></article>`;
+function digestRow(key,title,sub) {
+  return el('article',{class:'card compact','data-row-detail':key},titleButton(title,key),el('p',{class:'card-sub'},sub));
 }
 function radarDetail(item, key) {
   const title = item.cn_title || item.title || item.name || '未命名条目';
@@ -547,24 +598,26 @@ function renderOverview(data) {
   if (typeof system?.ops?.security_clean === 'boolean') tracked.push({status:system.ops.security_clean ? 'ok' : 'error'});
   const alerts = tracked.filter(item => ALERTS.includes(item.status)).length;
   const gate = gateStatus(data);
-  document.getElementById('kpi-grid').innerHTML = [
-    ['全局异常', tracked.length ? alerts : '—', tracked.length ? '来自当前探针' : '暂无探针数据'],
-    ['活跃业务', active, '注册状态为活跃'],
-    ['最新同步', system?.generated_at ? formatProbeTime(system.generated_at) : '—', '系统状态探针'],
-    ['PR 门禁 / 评测', gate ? statusLabel[gate] || gate : '未接入', data.baseline ? '已读取评测基线' : '暂无评测基线']
-  ].map(([label,value,sub], index) => `<article class="kpi"><div class="kpi-label">${label}</div><div class="kpi-val ${index > 1 ? 'time' : ''}">${esc(value)}</div><div class="kpi-sub">${sub}</div></article>`).join('');
+  byId('kpi-grid').replaceChildren(...[
+    ['全局异常',tracked.length ? alerts : '—',tracked.length ? '来自当前探针' : '暂无探针数据'],
+    ['活跃业务',active,'注册状态为活跃'],
+    ['最新同步',system?.generated_at ? formatProbeTime(system.generated_at) : '—','系统状态探针'],
+    ['PR 门禁 / 评测',gate ? statusLabel[gate] || gate : '未接入',data.baseline ? '已读取评测基线' : '暂无评测基线']
+  ].map(([label,value,sub],index) => kpi(label,value,sub,index > 1)));
   const tasks = selectItems(records(data.roadmap?.tasks).filter(task => !isTaskDone(task)), {
     priority: item => ['P0','P1','P2','P3'].indexOf(item.priority), pending: () => true, alert: item => item.priority === 'P0'
-  }).slice(0, 3).map((item,index) => {
-    const key = detail('overview-task:' + index, item.title, [item.detail, item.prompt].filter(Boolean).join('\n\n'), [item.priority, item.target_repo]);
-    return digestRow(key, item.title, [item.priority, item.domain].filter(Boolean).join(' · '));
-  }).join('');
-  const radar = selectItems(records(data.curated?.candidates || data.raw?.candidates), {priority: item => -(Number(item.score) || 0)}).slice(0,3)
-    .map((item,index) => digestRow(radarDetail(item, 'overview-radar:' + index), item.cn_title || item.title, [item.score ?? '未评分', item.category || item.source].filter(Boolean).join(' · '))).join('');
-  document.getElementById('overview-bento').innerHTML = `
-    <section class="panel-box"><h3 class="panel-title">优先待办 <a class="section-link" data-open-tab="roadmap" href="#roadmap">全部任务 →</a></h3>${tasks || (data.roadmap ? noMatch : empty(sourceMessage('roadmap','暂无任务路线图。'),'roadmap'))}</section>
-    <section class="panel-box"><h3 class="panel-title">雷达动态 <a class="section-link" data-open-tab="radar" href="#radar">全部情报 →</a></h3>${radar || (data.curated || data.raw ? noMatch : empty('暂无雷达条目。','radar'))}</section>
-    <section class="panel-box bento-wide"><h3 class="panel-title">业务入口 <a class="section-link" data-open-tab="business" href="#business">业务中心 →</a></h3><div class="bento">${moduleCards(4, false)}</div></section>`;
+  }).slice(0,3).map((item,index) => {
+    const key = detail('overview-task:' + index,item.title,[item.detail,item.prompt].filter(Boolean).join('\n\n'),[item.priority,item.target_repo]);
+    return digestRow(key,item.title,[item.priority,item.domain].filter(Boolean).join(' · '));
+  });
+  const radar = selectItems(records(data.curated?.candidates || data.raw?.candidates), {priority:item => -(Number(item.score) || 0)}).slice(0,3)
+    .map((item,index) => digestRow(radarDetail(item,'overview-radar:' + index),item.cn_title || item.title,[item.score ?? '未评分',item.category || item.source].filter(Boolean).join(' · ')));
+  byId('overview-bento').replaceChildren(
+    panel('优先待办',tasks.length ? tasks : data.roadmap ? noMatch() : empty(sourceMessage('roadmap','暂无任务路线图。'),'roadmap'),
+      {page:'roadmap',link:'全部任务 →'}),
+    panel('雷达动态',radar.length ? radar : data.curated || data.raw ? noMatch() : empty('暂无雷达条目。','radar'),
+      {page:'radar',link:'全部情报 →'}),
+    panel('业务入口',el('div',{class:'bento'},moduleCards(4,false)),{wide:true,page:'business',link:'业务中心 →'}));
 }
 function renderEngineering() {
   const data = viewData();
@@ -590,21 +643,31 @@ function renderEngineering() {
     return run ? [{...run, title, workflow, status:run.status === 'completed' ? run.conclusion : 'pending'}] : [];
   }));
   const pulls = selectItems(records(github?.pulls), {pending:() => true});
-  document.getElementById('engineering-bento').innerHTML = `
-    <section class="panel-box"><h3 class="panel-title">自动化任务</h3>${tasks.map((item,index) =>
-      digestRow(detail('engineering:task:' + index,item.title,item.detail,[item.endpoint,item.value]),item.title,item.value)).join('') || noMatch}
-      ${!system ? empty(sourceMessage('sysStatus','暂无探针。'),'sysStatus') : ''}</section>
-    <section class="panel-box"><h3 class="panel-title">PR 审核流水线</h3>
-      ${workflows.map(run => digestRow(detail('run:' + run.workflow,run.title,'提交 ' + (run.head_sha?.slice(0,7) || '—'),[fmtTime(run.updated_at)],safeRemote(run.html_url)),run.title,statusLabel[run.status] || run.status)).join('')}
-      ${pulls.map(pr => digestRow(detail('pull:' + pr.number,pr.title,'更新时间：' + fmtTime(pr.updated_at),['PR #' + pr.number,pr.draft ? '草稿' : '待合并'],safeRemote(pr.html_url)),pr.title,'#' + pr.number + (pr.draft ? ' · 草稿' : ' · 待合并'))).join('')}
-      ${gate ? digestRow(gateKey,'最近发布的标签明细',fmtTime(gate.generated_at)) : ''}
-      ${!workflows.length && !pulls.length && !gate ? empty('暂无可用 GitHub 运行或 PR 数据。','github') : ''}
-      ${status ? `<p class="card-sub">门禁状态 · ${esc(statusLabel[status] || status)}</p>` : ''}</section>
-    <section class="panel-box bento-wide"><h3 class="panel-title">评测标签基线</h3>${baseline ?
-      `<div style="overflow:auto"><table><thead><tr><th>标签</th><th>基线</th><th>本次通过</th><th>状态</th></tr></thead><tbody>${evalRows.map((item,index) => {
-        const key = detail('eval:' + index,item.tag,'基线 ' + item.target + ' · 本次 ' + (item.current ?? '暂无运行结果'),[statusLabel[item.status]]);
-        return `<tr data-row-detail="${key}"><td>${titleButton(item.tag,key)}</td><td>${item.target}</td><td>${esc(item.current ?? '—')}</td><td>${badge(item.status,statusLabel[item.status] || '待运行')}</td></tr>`;
-      }).join('') || '<tr><td colspan="4">暂无符合条件的有效标签。</td></tr>'}</tbody></table></div>` : empty(sourceMessage('baseline','暂无评测基线。'),'baseline')}</section>`;
+  const taskCards = tasks.map((item,index) => digestRow(
+    detail('engineering:task:' + index,item.title,item.detail,[item.endpoint,item.value]),item.title,item.value));
+  const runCards = workflows.map(run => digestRow(
+    detail('run:' + run.workflow,run.title,'提交 ' + (text(run.head_sha).slice(0,7) || '—'),[fmtTime(run.updated_at)],safeRemote(run.html_url)),
+    run.title,statusLabel[run.status] || run.status));
+  const pullCards = pulls.map(pr => digestRow(
+    detail('pull:' + pr.number,pr.title,'更新时间：' + fmtTime(pr.updated_at),['PR #' + pr.number,pr.draft ? '草稿' : '待合并'],safeRemote(pr.html_url)),
+    pr.title,'#' + pr.number + (pr.draft ? ' · 草稿' : ' · 待合并')));
+  let evaluation = empty(sourceMessage('baseline','暂无评测基线。'),'baseline');
+  if (baseline) {
+    const rows = evalRows.map((item,index) => {
+      const key = detail('eval:' + index,item.tag,'基线 ' + item.target + ' · 本次 ' + (item.current ?? '暂无运行结果'),[statusLabel[item.status]]);
+      return el('tr',{'data-row-detail':key},el('td',null,titleButton(item.tag,key)),el('td',null,item.target),
+        el('td',null,item.current ?? '—'),el('td',null,badge(item.status,statusLabel[item.status] || '待运行')));
+    });
+    evaluation = el('div',{class:'table-scroll'},el('table',null,
+      el('thead',null,el('tr',null,['标签','基线','本次通过','状态'].map(label => el('th',null,label)))),
+      el('tbody',null,rows.length ? rows : tableEmpty(4,'暂无符合条件的有效标签。'))));
+  }
+  byId('engineering-bento').replaceChildren(
+    panel('自动化任务',[taskCards.length ? taskCards : noMatch(),!system ? empty(sourceMessage('sysStatus','暂无探针。'),'sysStatus') : null]),
+    panel('PR 审核流水线',[runCards,pullCards,gate ? digestRow(gateKey,'最近发布的标签明细',fmtTime(gate.generated_at)) : null,
+      !workflows.length && !pulls.length && !gate ? empty('暂无可用 GitHub 运行或 PR 数据。','github') : null,
+      status ? el('p',{class:'card-sub'},'门禁状态 · ',statusLabel[status] || status) : null]),
+    panel('评测标签基线',evaluation,{wide:true}));
 }
 
 function viewData() {
@@ -617,13 +680,19 @@ function isTaskDone(t) {
 }
 
 async function renderMermaid(id, code) {
-  const el = document.getElementById(id);
-  if (!window.mermaid) { el.innerHTML = `<pre style="text-align:left">${esc(code)}</pre>`; return; }
+  const target = byId(id);
+  const plain = () => target.replaceChildren(el('pre',null,code));
+  if (!window.mermaid) { plain(); return; }
   try {
-    mermaid.initialize({ startOnLoad: false, theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'default', securityLevel: 'strict' });
-    const { svg } = await mermaid.render('m_' + id + '_' + Math.random().toString(36).slice(2, 7), code);
-    el.innerHTML = svg;
-  } catch (e) { el.innerHTML = `<pre style="text-align:left">${esc(code)}</pre>`; }
+    // Called only for the built-in topology assembled from fixed labels and classes.
+    mermaid.initialize({startOnLoad:false,theme:document.documentElement.dataset.theme === 'dark' ? 'dark' : 'default',
+      securityLevel:'strict',flowchart:{htmlLabels:false}});
+    const {svg} = await mermaid.render('m_' + id + '_' + Math.random().toString(36).slice(2,7),code);
+    const parsed = new DOMParser().parseFromString(svg,'image/svg+xml');
+    const root = parsed.documentElement;
+    if (root.localName !== 'svg' || parsed.querySelector('parsererror')) { plain(); return; }
+    target.replaceChildren(document.importNode(root,true));
+  } catch { plain(); }
 }
 
 function formatProbeTime(value) {
@@ -647,15 +716,17 @@ async function renderArchStatus() {
   const rows = selectItems(Object.values(arts).filter(object), {
     priority: item => ALERTS.includes(item.status) ? 0 : 1
   });
-  document.getElementById('artifact-tbody').innerHTML = rows.map((r,index) => {
+  const artifactRows = rows.map((r,index) => {
     const key = detail('artifact:' + index,r.path,['更新时间：' + fmtTime(r.updated_at), '大小：' + (r.size_bytes ?? '未知') + ' bytes'].join('\n'),[statusLabel[r.status] || r.status]);
-    return `<tr data-row-detail="${key}"><td>${titleButton(r.path,key)}</td><td>${badge(r.status)}</td><td>${esc(fmtTime(r.updated_at))}</td><td>${r.age_hours != null ? esc(r.age_hours) + ' 小时前' : '—'}</td><td>${r.size_bytes != null ? (r.size_bytes/1024).toFixed(1)+' KB' : '—'}</td></tr>`;
-  }).join('') || `<tr><td colspan="5">${s ? noMatch : empty(sourceMessage('sysStatus','暂无产物状态。'),'sysStatus')}</td></tr>`;
-  document.getElementById('log-tail').textContent = s?.log_tail || '暂无执行日志。';
-  if (s?.log_stale) {
-    document.getElementById('log-tail').insertAdjacentHTML('beforeend',
-      empty(s.log_tail ? '当前日志无法读取，显示上次采集内容。' : '当前日志无法读取。','sysStatus'));
-  }
+    return el('tr',{'data-row-detail':key},el('td',null,titleButton(r.path,key)),el('td',null,badge(r.status)),
+      el('td',null,fmtTime(r.updated_at)),el('td',null,r.age_hours == null ? '—' : r.age_hours + ' 小时前'),
+      el('td',null,typeof r.size_bytes === 'number' ? (r.size_bytes / 1024).toFixed(1) + ' KB' : '—'));
+  });
+  byId('artifact-tbody').replaceChildren(...(artifactRows.length ? artifactRows :
+    [tableEmpty(5,s ? noMatch() : empty(sourceMessage('sysStatus','暂无产物状态。'),'sysStatus'))]));
+  const log = byId('log-tail');
+  log.textContent = primitive(s?.log_tail) || '暂无执行日志。';
+  if (s?.log_stale) log.append(empty(s.log_tail ? '当前日志无法读取，显示上次采集内容。' : '当前日志无法读取。','sysStatus'));
   const marks = Object.values(state.marks);
   document.getElementById('radar-metrics').textContent = [
     ['原始候选', m.raw_count], ['去重跳过', m.dedup_skipped], ['历史去重池', m.history_pool_count],
@@ -667,7 +738,7 @@ async function renderArchStatus() {
   const flow = document.getElementById('live-flow-diagram');
   if (s) {
     const node = status => status === 'ok' ? 'okNode' : status ? 'warnNode' : 'unknownNode';
-    const webhook = records(s.ops?.services).find(service => service.name?.includes('Webhook'));
+    const webhook = records(s.ops?.services).find(service => text(service.name).includes('Webhook'));
     const graph = `
 flowchart LR
     W["部署 Webhook"]:::${node(webhook?.status)} --> HUB["情报雷达"]:::${node(arts.curated_candidates?.status)}
@@ -680,11 +751,11 @@ flowchart LR
   `;
     await renderMermaid('live-flow-diagram', graph);
   } else {
-    flow.innerHTML = empty(sourceMessage('sysStatus','暂无探针状态。'),'sysStatus');
+    flow.replaceChildren(empty(sourceMessage('sysStatus','暂无探针状态。'),'sysStatus'));
   }
   const mmd = (d.arch || '').match(/```mermaid\s*([\s\S]*?)```/i);
-  if (mmd?.[1].trim()) await renderMermaid('arch-diagram',mmd[1].trim());
-  else document.getElementById('arch-diagram').innerHTML = empty(sourceMessage('arch','架构文档暂无 Mermaid 图。'),'arch');
+  byId('arch-diagram').replaceChildren(mmd?.[1].trim() ? el('pre',null,mmd[1].trim()) :
+    empty(sourceMessage('arch','架构文档暂无 Mermaid 图。'),'arch'));
 }
 
 
@@ -693,12 +764,13 @@ function renderRoadmap() {
   const ov = document.getElementById('roadmap-overview');
   const listEl = document.getElementById('roadmap-list');
   if (!rm || !Array.isArray(rm.tasks)) {
-    ov.innerHTML = empty(sourceMessage('roadmap','暂无任务路线图。'),'roadmap');
-    listEl.innerHTML = '';
+    ov.replaceChildren(empty(sourceMessage('roadmap','暂无任务路线图。'),'roadmap'));
+    listEl.replaceChildren();
     return;
   }
   const doneCnt = rm.tasks.filter(isTaskDone).length;
-  ov.innerHTML = `<strong>演进总览（已完成 ${doneCnt} / ${rm.tasks.length} · 更新：${esc(fmtTime(rm.updated_at))}）</strong>${esc(rm.overview || '')}`;
+  ov.replaceChildren(el('strong',null,'演进总览（已完成 ',doneCnt,' / ',rm.tasks.length,' · 更新：',fmtTime(rm.updated_at),'）'),
+    document.createTextNode(primitive(rm.overview)));
 
   const kw = document.getElementById('r-search').value.trim().toLowerCase();
   const pr = document.getElementById('r-prio').value;
@@ -713,29 +785,31 @@ function renderRoadmap() {
   }), {pending: task => !isTaskDone(task), alert: task => task.priority === 'P0' && !isTaskDone(task),
     priority: task => (isTaskDone(task) ? 10 : 0) + ({P0:0,P1:1,P2:2,P3:3}[task.priority] ?? 4)});
 
-  listEl.innerHTML = filtered.map((t,index) => {
+  const cards = filtered.map((t,index) => {
     const done = isTaskDone(t);
     const key = detail('roadmap:' + index,t.title,[t.detail,t.prompt].filter(Boolean).join('\n\n'),[t.priority,t.domain,t.target_repo,done ? '已完成' : '待办'],safeRemote(t.url));
-    return `
-      <article class="card ${done ? 'dimmed' : ''}" data-row-detail="${key}">
-        <div class="card-head">
-          <div>
-            ${titleButton(t.title,key)}
-            <div class="card-sub">业务域：${esc(t.domain)} · 目标仓库：<code>${esc(t.target_repo)}</code></div>
-          </div>
-          <div class="card-tags">
-            ${badge(t.priority, t.priority)}
-            ${badge(done ? 'done' : 'todo')}
-          </div>
-        </div>
-        <div class="deep-row">${esc(t.detail)}</div>
-        <div class="card-actions">
-          <button data-tact="toggle" data-tid="${esc(t.id)}" class="${done ? 'on-adopt' : ''}">${done ? '✅ 已完成（点击恢复待办）' : '⬜ 标记为已完成'}</button>
-          <button data-tact="copy" data-prompt="${esc(t.prompt || '')}" class="copy-btn">📋 复制 Codex / 助手派活指令</button>
-        </div>
-      </article>
-    `;
-  }).join('') || '<p class="hint">没有匹配当前筛选条件的任务。</p>';
+    return el('article',{class:done ? 'card dimmed' : 'card','data-row-detail':key},
+      el('div',{class:'card-head'},
+        el('div',null,titleButton(t.title,key),el('div',{class:'card-sub'},'业务域：',t.domain,' · 目标仓库：',el('code',null,t.target_repo))),
+        el('div',{class:'card-tags'},badge(t.priority,t.priority),badge(done ? 'done' : 'todo'))),
+      el('div',{class:'deep-row'},t.detail),
+      el('div',{class:'card-actions'},
+        el('button',{type:'button','data-tact':'toggle','data-tid':t.id,class:done ? 'on-adopt' : ''},done ? '已完成（点击恢复待办）' : '标记为已完成'),
+        el('button',{type:'button','data-tact':'copy','data-prompt':t.prompt || '',class:'copy-btn'},'复制 Codex / 助手派活指令')));
+  });
+  listEl.replaceChildren(...(cards.length ? cards : [noMatch()]));
+}
+
+function quantMetric(label,value,suffix,valuation = false) {
+  const available = typeof value === 'number' && Number.isFinite(value);
+  const result = el('div',{class:'q-box'},el('div',null,label,el('b',null,available ? value + suffix : '—')));
+  if (available) {
+    const bar = el('div',{class:'bar-fill'});
+    bar.style.width = Math.min(100,Math.max(0,value)) + '%';
+    if (valuation && value > 75) bar.style.backgroundColor = '#f59e0b';
+    result.append(el('div',{class:'bar-bg'},bar));
+  }
+  return result;
 }
 
 function renderQuant() {
@@ -743,32 +817,26 @@ function renderQuant() {
   const ov = document.getElementById('quant-overview');
   const listEl = document.getElementById('quant-list');
   if (!q || !Array.isArray(q.signals)) {
-    ov.innerHTML = empty(sourceMessage('quant','暂无量化信号。'),'quant');
-    listEl.innerHTML = '';
+    ov.replaceChildren(empty(sourceMessage('quant','暂无量化信号。'),'quant'));
+    listEl.replaceChildren();
     return;
   }
-  ov.innerHTML = `<strong>策略锚点：${esc(q.strategy_framework || 'MA10趋势 + 动量 + 估值护栏')}（更新：${esc(fmtTime(q.updated_at))}）</strong>${esc(q.market_regime || '')}`;
+  ov.replaceChildren(el('strong',null,'策略锚点：',q.strategy_framework || 'MA10趋势 + 动量 + 估值护栏','（更新：',fmtTime(q.updated_at),'）'),
+    document.createTextNode(primitive(q.market_regime)));
   const kw = document.getElementById('q-search').value.trim().toLowerCase();
   const flt = document.getElementById('q-filter').value;
   const rows = selectItems(records(q.signals).filter(x => (!flt || x.guardrail_status === flt) && (!kw || `${x.asset} ${x.action_hint}`.toLowerCase().includes(kw))),
     {alert:item => ALERTS.includes(item.guardrail_status), priority:item => ({block:0,warn:1,ok:2}[item.guardrail_status] ?? 3)});
-  listEl.innerHTML = rows.length ? rows.map((item,index) => {
+  const cards = rows.map((item,index) => {
     const key = detail('signal:' + index,item.asset,item.action_hint,[item.ma10_trend,item.guardrail_status,'动量 ' + (item.momentum_rank ?? '—'),'估值 ' + (item.valuation_percentile ?? '—')],safeRemote(item.url));
-    return `<article class="card" data-row-detail="${key}">
-      <div class="card-head">
-        <div>${titleButton(item.asset,key)}</div>
-        <div class="card-tags">${badge(item.ma10_trend)} ${badge(item.guardrail_status)}</div>
-      </div>
-      <div class="q-metrics">
-        <div class="q-box"><div>动量排名分位：<b>${esc(item.momentum_rank ?? '-')} / 100</b></div><div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100, Math.max(0, Number(item.momentum_rank)||0))}%"></div></div></div>
-        <div class="q-box"><div>历史估值分位：<b>${esc(item.valuation_percentile ?? '-')}%</b></div><div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100, Math.max(0, Number(item.valuation_percentile)||0))}%;background:${Number(item.valuation_percentile)>75?'#f59e0b':'#10b981'}"></div></div></div>
-      </div>
-      <div class="deep-row emp"><b>🧭 策略与护栏建议：</b>${esc(item.action_hint || '')}</div>
-      <div class="card-actions">
-        <button class="copy-btn" data-qprompt="${esc(`结合我的量化框架（MA10趋势 + 动量 + 估值护栏），帮我深度复盘标的「${item.asset}」：当前 MA10=${item.ma10_trend}，动量分位=${item.momentum_rank}，估值分位=${item.valuation_percentile}%，请分析潜在回撤风险与仓位调整建议。`)}">📋 复制量化复盘追问词</button>
-      </div>
-    </article>
-  `; }).join('') : '<p class="hint">没有匹配当前筛选条件的量化标的。</p>';
+    const prompt = `结合我的量化框架（MA10趋势 + 动量 + 估值护栏），帮我深度复盘标的「${primitive(item.asset)}」：当前 MA10=${primitive(item.ma10_trend)}，动量分位=${item.momentum_rank ?? '—'}，估值分位=${item.valuation_percentile ?? '—'}%，请分析潜在回撤风险与仓位调整建议。`;
+    return el('article',{class:'card','data-row-detail':key},
+      el('div',{class:'card-head'},titleButton(item.asset,key),el('div',{class:'card-tags'},badge(item.ma10_trend),badge(item.guardrail_status))),
+      el('div',{class:'q-metrics'},quantMetric('动量排名分位：',item.momentum_rank,' / 100'),quantMetric('历史估值分位：',item.valuation_percentile,'%',true)),
+      el('div',{class:'deep-row emp'},el('b',null,'策略与护栏建议：'),item.action_hint),
+      el('div',{class:'card-actions'},el('button',{type:'button',class:'copy-btn','data-qprompt':prompt},'复制量化复盘追问词')));
+  });
+  listEl.replaceChildren(...(cards.length ? cards : [noMatch()]));
 }
 
 function renderRadar() {
@@ -785,15 +853,13 @@ function renderRadar() {
     button.setAttribute('aria-pressed', String(state.mode === mode));
   }
   const overview = document.getElementById('radar-overview');
-  overview.innerHTML = isCurated && source
-    ? `<strong>本周技术风向 · ${esc(fmtTime(source.curated_at))}</strong><p>${esc(source.weekly_overview || '')}</p>`
-    : `<strong>${isReport ? '研报' : '技术情报'}</strong><span class="card-sub"> · ${all.length} 条</span>`;
+  if (isCurated && source) overview.replaceChildren(el('strong',null,'本周技术风向 · ',fmtTime(source.curated_at)),el('p',null,source.weekly_overview));
+  else overview.replaceChildren(el('strong',null,isReport ? '研报' : '技术情报'),el('span',{class:'card-sub'},' · ',all.length,' 条'));
 
-  const select = document.getElementById('cat-filter');
+  const select = byId('cat-filter');
   const previous = select.value;
-  const categories = [...new Set(all.map(item => item.category || item.source).filter(Boolean))];
-  select.innerHTML = '<option value="">全部分类</option>' +
-    categories.map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join('');
+  const categories = [...new Set(all.map(item => text(item.category || item.source)).filter(Boolean))];
+  select.replaceChildren(el('option',{value:''},'全部分类'),...categories.map(value => el('option',{value},value)));
   if (categories.includes(previous)) select.value = previous;
 
   const keyword = document.getElementById('search').value.trim().toLowerCase();
@@ -809,24 +875,24 @@ function renderRadar() {
     date: item => item.published_at || item.updated_at || source?.curated_at
   });
   state.visibleItems = items;
-  document.getElementById('radar-list').innerHTML = items.map((item,index) => {
-    const key = radarDetail(item, 'radar:' + index);
+  const cards = items.map((item,index) => {
+    const key = radarDetail(item,'radar:' + index);
     const title = item.cn_title || item.title || item.name || '未命名条目';
-    const url = safeRemote(item.url || item.link);
-    const conclusion = sentences([item.what_it_does || item.conclusion || item.summary || item.body, item.innovation_point].filter(Boolean).join('。'));
+    const conclusion = sentences([item.what_it_does || item.conclusion || item.summary || item.body,item.innovation_point].filter(Boolean).join('。'));
     const action = summary(item.action || item.action_hint || item.arch_empowerment);
     const mark = state.marks[radarMarkKey(item)];
-    return `<article class="card ${mark === 'hide' ? 'dimmed' : ''}" data-row-detail="${key}">
-      <div class="card-head">${titleButton(title,key)}<span class="tag">${item.score == null ? '未评分' : '评分 ' + esc(item.score)}</span></div>
-      <p class="digest">${esc(conclusion || '暂无内容摘要。')}</p>
-      ${action ? `<p class="card-sub"><strong>行动</strong> ${esc(action)}</p>` : ''}
-      <div class="card-actions">
-        ${url ? `<a class="section-link" target="_blank" rel="noopener noreferrer" href="${esc(url)}">原文 ↗</a>` : ''}
-        ${[['star','待深研'],['adopt','纳入'],['hide','忽略']].map(([value,label]) =>
-          `<button type="button" class="${mark === value ? 'on-' + value : ''}" aria-pressed="${mark === value}" data-act="mark" data-val="${value}" data-idx="${index}">${label}</button>`).join('')}
-        <button type="button" data-act="copy" data-idx="${index}">复制追问</button>
-      </div></article>`;
-  }).join('') || (all.length ? noMatch : empty('暂无该类情报，请检查数据同步。','radar'));
+    return el('article',{class:mark === 'hide' ? 'card dimmed' : 'card','data-row-detail':key},
+      el('div',{class:'card-head'},titleButton(title,key),el('span',{class:'tag'},item.score == null ? '未评分' : '评分 ' + primitive(item.score))),
+      el('p',{class:'digest'},conclusion || '暂无内容摘要。'),
+      action ? el('p',{class:'card-sub'},el('strong',null,'行动'),' ',action) : null,
+      el('div',{class:'card-actions'},
+        remoteLink(item.url || item.link,'原文 ↗'),
+        [['star','待深研'],['adopt','纳入'],['hide','忽略']].map(([value,label]) =>
+          el('button',{type:'button',class:mark === value ? 'on-' + value : '', 'aria-pressed':mark === value,
+            'data-act':'mark','data-val':value,'data-idx':index},label)),
+        el('button',{type:'button','data-act':'copy','data-idx':index},'复制追问')));
+  });
+  byId('radar-list').replaceChildren(...(cards.length ? cards : [all.length ? noMatch() : empty('暂无该类情报，请检查数据同步。','radar')]));
 }
 const radarMarkKey = item => item.url || item.link || 'title:' + (item.cn_title || item.title || item.name || '');
 
@@ -844,7 +910,7 @@ function renderOpsDoc() {
   const box = document.getElementById('ops-doc-content');
   box.textContent = state.opsDocsCache[name] || '';
   if (!state.opsDocsCache[name] || state.failures['doc:' + name]) {
-    box.insertAdjacentHTML('beforeend',empty(state.opsDocsCache[name] ? '本次同步失败，显示上次文档。' : '运维文档暂不可用。','opsDoc'));
+    box.append(empty(state.opsDocsCache[name] ? '本次同步失败，显示上次文档。' : '运维文档暂不可用。','opsDoc'));
   }
 }
 
@@ -854,8 +920,8 @@ function renderOps() {
   const tbody = document.getElementById('ops-services-tbody');
   const assetsEl = document.getElementById('ops-assets-list');
   if (!s || !s.ops) {
-    kpiEl.innerHTML = empty(sourceMessage('sysStatus','暂无运维状态探针。'),'sysStatus');
-    tbody.innerHTML = '<tr><td colspan="4">暂无服务状态。</td></tr>';
+    kpiEl.replaceChildren(empty(sourceMessage('sysStatus','暂无运维状态探针。'),'sysStatus'));
+    tbody.replaceChildren(tableEmpty(4,'暂无服务状态。'));
     assetsEl.textContent = '暂无纳管资产。';
     renderOpsDoc();
     return;
@@ -865,30 +931,32 @@ function renderOps() {
   const shownServices = selectItems(svcs);
   const okSvc = svcs.filter(x => x.status === 'ok').length;
 
-  kpiEl.innerHTML = `
-    <div class="kpi"><div class="kpi-label"><span>主机可用内存</span>${badge(h.status, h.status === 'ok' ? '余量充足' : '偏紧')}</div><div class="kpi-val">${esc(h.mem_avail_mb || '-')} / ${esc(h.mem_total_mb || '-')} MB</div><div class="kpi-sub">小规格 ECS (2C/1.8G) 部署前必检项</div></div>
-    <div class="kpi"><div class="kpi-label"><span>根分区磁盘余量</span>${h.disk_used_pct == null ? badge('unknown','暂无探针') : badge(h.disk_used_pct < 85 ? 'ok' : 'warn')}</div><div class="kpi-val">${esc(h.disk_free_gb ?? '—')} GB 可用</div><div class="kpi-sub">当前已用 ${esc(h.disk_used_pct ?? '—')}%</div></div>
-    <div class="kpi"><div class="kpi-label"><span>核心守护与探针</span>${badge(okSvc === svcs.length ? 'ok' : 'warn')}</div><div class="kpi-val">${okSvc} / ${svcs.length} 项正常</div><div class="kpi-sub">Webhook · Caddy · Cron · 安全基线</div></div>
-    <div class="kpi"><div class="kpi-label"><span>仓库跟踪文件检查</span>${ops.security_clean == null ? badge('unknown','尚未确认') : badge(ops.security_clean ? 'ok' : 'error', ops.security_clean ? '已通过' : '发现风险')}</div><div class="kpi-val">${(Array.isArray(ops.scripts) ? ops.scripts.length : 0)} 脚本 · ${(Array.isArray(ops.templates) ? ops.templates.length : 0)} 模板</div></div>
-  `;
-
-  tbody.innerHTML = shownServices.map((x,index) => {
-    const key = detail('service:' + index, x.name, x.detail, [x.endpoint, statusLabel[x.status] || x.status]);
-    return `<tr data-row-detail="${key}"><td>${titleButton(x.name,key)}</td><td><code>${esc(x.endpoint)}</code></td><td>${badge(x.status)}</td><td>${esc(x.detail)}</td></tr>`;
-  }).join('') || '<tr><td colspan="4">暂无匹配的服务状态。</td></tr>';
-
-  const scriptCards = (Array.isArray(ops.scripts) ? ops.scripts : []).filter(name => typeof name === "string").map(sc => {
-    const info = SCRIPT_DESC[sc] || { desc: '运维自动化脚本', cmd: 'bash ops/scripts/' + sc };
-    return `
-      <div class="deep-row" style="margin-bottom:.55rem;display:flex;justify-content:space-between;align-items:center;gap:.7rem;flex-wrap:wrap">
-        <div><b>ops/scripts/${esc(sc)}</b>：${esc(info.desc)}<div class="card-sub"><code>${esc(info.cmd)}</code></div></div>
-        <button data-opscmd="${esc(info.cmd)}" style="font-size:.79rem;border-color:#3b82f6;color:#93c5fd">📋 复制执行命令</button>
-      </div>
-    `;
-  }).join('');
-
-  const tplList = (Array.isArray(ops.templates) ? ops.templates : []).map(t => `<span class="tag" style="margin:.2rem .3rem .2rem 0"><code>${esc(t)}</code></span>`).join('');
-  assetsEl.innerHTML = scriptCards + `<div class="deep-row emp" style="margin-top:.6rem"><b>🧩 已纳管脱敏配置模板：</b><div style="margin-top:.35rem">${tplList || '暂无模板'}</div></div>`;
+  kpiEl.replaceChildren(
+    kpi('主机可用内存', (h.mem_avail_mb ?? '—') + ' / ' + (h.mem_total_mb ?? '—') + ' MB',null,false,
+      h.mem_avail_mb == null ? badge('unknown','暂无探针') : badge(h.status,h.status === 'ok' ? '余量充足' : '偏紧')),
+    kpi('根分区磁盘余量',(h.disk_free_gb ?? '—') + ' GB 可用','当前已用 ' + (h.disk_used_pct ?? '—') + '%',false,
+      h.disk_used_pct == null ? badge('unknown','暂无探针') : badge(h.disk_used_pct < 85 ? 'ok' : 'warn')),
+    kpi('核心守护与探针',svcs.length ? okSvc + ' / ' + svcs.length + ' 项正常' : '—',null,false,
+      svcs.length ? badge(okSvc === svcs.length ? 'ok' : 'warn') : badge('unknown','暂无探针')),
+    kpi('仓库跟踪文件检查', (Array.isArray(ops.scripts) ? ops.scripts.length : '—') + ' 脚本 · ' + (Array.isArray(ops.templates) ? ops.templates.length : '—') + ' 模板',null,false,
+      ops.security_clean == null ? badge('unknown','尚未确认') : badge(ops.security_clean ? 'ok' : 'error',ops.security_clean ? '已通过' : '发现风险')));
+  const rows = shownServices.map((service,index) => {
+    const key = detail('service:' + index,service.name,service.detail,[service.endpoint,statusLabel[service.status] || service.status]);
+    return el('tr',{'data-row-detail':key},el('td',null,titleButton(service.name,key)),el('td',null,el('code',null,service.endpoint)),
+      el('td',null,badge(service.status)),el('td',null,service.detail));
+  });
+  tbody.replaceChildren(...(rows.length ? rows : [tableEmpty(4,'暂无匹配的服务状态。')]));
+  const scripts = (Array.isArray(ops.scripts) ? ops.scripts : []).filter(name =>
+    typeof name === 'string' && /^[A-Za-z0-9_-]+\.sh$/.test(name)).map(name => {
+    const info = SCRIPT_DESC[name] || {desc:'运维自动化脚本',cmd:'cat ops/scripts/' + name};
+    return el('div',{class:'deep-row ops-script'},
+      el('div',null,el('b',null,'ops/scripts/',name),'：',info.desc,el('div',{class:'card-sub'},el('code',null,info.cmd))),
+      el('button',{type:'button','data-opscmd':info.cmd},'复制命令'));
+  });
+  const templates = (Array.isArray(ops.templates) ? ops.templates : []).filter(item => typeof item === 'string')
+    .map(item => el('span',{class:'tag'},el('code',null,item)));
+  assetsEl.replaceChildren(...scripts,el('div',{class:'deep-row emp'},el('b',null,'已纳管脱敏配置模板：'),
+    el('div',{class:'card-tags'},templates.length ? templates : '暂无模板')));
   renderOpsDoc();
 }
 
@@ -900,9 +968,9 @@ function renderDocs() {
   const content = d[key];
   const title = key === 'arch' ? '架构档案' : 'AI 深度周报';
   const container = document.getElementById('doc-content');
-  if (!content) container.innerHTML = empty(sourceMessage(key, '暂无' + title + '。'),key);
-  else if (!selectItems([{title, content}]).length) container.innerHTML = noMatch;
-  else container.innerHTML = titleButton(title,detail('document:' + key,title,content)) + '<pre>' + esc(content) + '</pre>';
+  if (!content) container.replaceChildren(empty(sourceMessage(key,'暂无' + title + '。'),key));
+  else if (!selectItems([{title,content}]).length) container.replaceChildren(noMatch());
+  else container.replaceChildren(titleButton(title,detail('document:' + key,title,content)),el('pre',null,content));
 }
 
 class SourceError extends Error {
@@ -954,7 +1022,7 @@ async function loadSource(key) {
   }
 }
 async function loadModule(module) {
-  if (module.template || module.entry_type !== 'native_data') return false;
+  if (module.template === true || module.entry_type !== 'native_data' || !nativePath(module.source)) return false;
   try {
     if (module.source === SOURCES.quant[0]) {
       if (state.failures.quant || !state.live.quant) throw new Error('量化源未就绪');
@@ -1006,7 +1074,7 @@ function renderSync() {
   const clock = document.getElementById('sync-time');
   clock.textContent = state.lastUpdated
     ? state.lastUpdated.toLocaleTimeString('zh-CN', {hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '—';
-  document.getElementById('sync-indicator').innerHTML = badge(status,label);
+  byId('sync-indicator').replaceChildren(badge(status,label));
 }
 function renderAfterSync() {
   const x = window.scrollX, y = window.scrollY;
@@ -1026,7 +1094,7 @@ function renderSourceWarnings() {
   const warning = document.getElementById('source-warnings');
   const failures = pageSources[state.page].filter(key => state.failures[key]);
   warning.hidden = !failures.length;
-  warning.innerHTML = failures.map(key => empty(sourceMessage(key,''),key)).join('');
+  warning.replaceChildren(...failures.map(key => empty(sourceMessage(key,''),key)));
 }
 async function refreshSources(source, silent = false) {
   if (inFlight) {

@@ -4,6 +4,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -13,7 +14,7 @@ from threading import Lock
 from time import monotonic
 from urllib.parse import parse_qs, urlsplit
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 if __package__:
     from .collect_status import host_metrics, ops_status, read_cron_state
@@ -23,6 +24,7 @@ else:
 ROOT = Path(__file__).resolve().parents[1]
 VAULT = Path("/home/lixianrui/vault")
 CACHE_CONTROL = "no-store, max-age=0"
+BIND_ADDRESS = "127.0.0.1"
 JSON_FILES = {
     "config/dashboard_modules.json", "evals/baseline.json", "archives/latest_candidates.json",
     *(f"outputs/{name}.json" for name in (
@@ -48,31 +50,83 @@ ARTIFACTS = {
 }
 
 
+def relative_path(value):
+    """Reject ambiguous input before pathlib can normalise it."""
+    return (isinstance(value, str) and not re.match(r"^[A-Za-z]:", value)
+            and "\\" not in value and "\x00" not in value
+            and all(part not in ("", ".", "..") for part in value.split("/")))
+
+
+def vault_argument(value):
+    if not relative_path(value):
+        raise argparse.ArgumentTypeError("--vault must be a relative directory without dot segments")
+    base = Path.cwd().resolve()
+    try:
+        path = (base / value).resolve()
+    except (OSError, RuntimeError):
+        raise argparse.ArgumentTypeError("--vault could not be resolved") from None
+    if path == base or not path.is_relative_to(base) or not path.is_dir():
+        raise argparse.ArgumentTypeError("--vault must name a directory strictly inside the working directory")
+    return path
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class GithubRequestError(OSError):
+    def __init__(self, retry_delay=0):
+        super().__init__("GitHub request unavailable")
+        self.retry_delay = retry_delay
+
+
 class GithubStatus:
     def __init__(self, repository, token="", ttl=None):
         self.repository = repository
-        self.token = token
+        self._authorization = "Bearer " + token if token else ""
         self.ttl = ttl if ttl is not None else 30 if token else 300
         self.lock = Lock()
         self.expires = 0
         self.data = {}
+        self.opener = build_opener(NoRedirect())
 
     def request(self, endpoint):
         headers = {"Accept": "application/vnd.github+json", "User-Agent": "ai-hub-dashboard"}
-        if self.token:
-            headers["Authorization"] = "Bearer " + self.token
         request = Request(f"https://api.github.com/repos/{self.repository}/{endpoint}", headers=headers)
-        with urlopen(request, timeout=5) as response:
-            return json.load(response)
+        if self._authorization:
+            request.add_unredirected_header("Authorization", self._authorization)
+        try:
+            with self.opener.open(request, timeout=5) as response:
+                return json.load(response)
+        except HTTPError as error:
+            retry = error.headers.get("Retry-After", "") if error.headers else ""
+            reset = error.headers.get("X-RateLimit-Reset", "") if error.headers else ""
+            exhausted = error.headers and error.headers.get("X-RateLimit-Remaining") == "0"
+            delay = int(retry) if re.fullmatch(r"[0-9]{1,10}", retry or "") else 0
+            if exhausted and re.fullmatch(r"[0-9]{1,12}", reset or ""):
+                delay = max(delay, int(reset) - datetime.now(timezone.utc).timestamp())
+            raise GithubRequestError(delay) from None
+        except (OSError, ValueError, HTTPException):
+            raise GithubRequestError() from None
+
+    def fields(self, item, names):
+        credential = self._authorization.removeprefix("Bearer ")
+        result = {}
+        for name in names:
+            value = item.get(name)
+            if isinstance(value, str) and credential and credential in value:
+                value = "[redacted]"
+            result[name] = value if isinstance(value, (str, int, bool)) else None
+        return result
 
     def _read(self, key):
         if key == "pulls":
             pulls = self.request("pulls?state=open&sort=updated&direction=desc&per_page=5")
-            return [{field: item.get(field) for field in ("number", "title", "html_url", "draft", "updated_at")}
+            return [self.fields(item, ("number", "title", "html_url", "draft", "updated_at"))
                     for item in pulls]
         runs = self.request(f"actions/workflows/{key}/runs?per_page=1")["workflow_runs"]
-        return {field: runs[0].get(field) for field in
-                ("status", "conclusion", "html_url", "updated_at", "head_sha")} if runs else None
+        return self.fields(runs[0], ("status", "conclusion", "html_url", "updated_at", "head_sha")) if runs else None
 
     def latest(self):
         if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", self.repository or ""):
@@ -96,13 +150,8 @@ class GithubStatus:
                         errors.append(key)
                         if key in self.data:
                             payload[key] = self.data[key]
-                        if isinstance(error, HTTPError) and error.headers:
-                            retry = error.headers.get("Retry-After", "")
-                            reset = error.headers.get("X-RateLimit-Reset", "")
-                            if retry.isdigit():
-                                ttl = max(ttl, int(retry))
-                            if error.headers.get("X-RateLimit-Remaining") == "0" and reset.isdigit():
-                                ttl = max(ttl, int(reset) - datetime.now(timezone.utc).timestamp())
+                        if isinstance(error, GithubRequestError):
+                            ttl = max(ttl, error.retry_delay)
             payload["errors"] = errors
             self.data = payload
             self.expires = monotonic() + ttl
@@ -131,12 +180,14 @@ class DashboardData:
             return self.probe
 
     def _published_file(self, source):
+        if not relative_path(source):
+            raise FileNotFoundError("source_missing")
         runtime = source.split("/", 1)[0] in RUNTIME_ROOTS
         roots = (self.vault, self.root) if runtime else (self.root,)
         choices = []
         for root in roots:
             path = (root / source).resolve()
-            if not any(path == allowed / source for allowed in roots):
+            if not any(path != allowed and path.is_relative_to(allowed) and path == allowed / source for allowed in roots):
                 continue
             try:
                 modified = path.stat().st_mtime_ns
@@ -149,7 +200,7 @@ class DashboardData:
         return max(choices, key=lambda pair: pair[0])[1]
 
     def _is_native(self, source):
-        if not NATIVE_PATH.fullmatch(source):
+        if not relative_path(source) or ".." in source or not NATIVE_PATH.fullmatch(source):
             return False
         config = self._read_file("config/dashboard_modules.json", False)
         return isinstance(config, list) and any(
@@ -259,11 +310,11 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8766)
-    parser.add_argument("--vault", type=Path, default=VAULT)
+    parser.add_argument("--vault", type=vault_argument, default=VAULT, help="relative override under the working directory")
     args = parser.parse_args()
     github = GithubStatus(os.environ.get("DASHBOARD_GITHUB_REPO", "Sherry-yanqi/ai-hub"),
                           os.environ.get("DASHBOARD_GITHUB_TOKEN", ""))
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+    with ThreadingHTTPServer((BIND_ADDRESS, args.port), Handler) as server:
         server.dashboard = DashboardData(ROOT, args.vault, github)
         print(f"Dashboard API listening on 127.0.0.1:{args.port}", flush=True)
         server.serve_forever()

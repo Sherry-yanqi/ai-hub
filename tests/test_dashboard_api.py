@@ -1,10 +1,12 @@
 import io
 import json
+from argparse import ArgumentTypeError
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 
 from scripts import dashboard_api
@@ -82,6 +84,53 @@ class DashboardApiTests(unittest.TestCase):
         self.fixture(source,'{"value":42}')
         self.assertEqual(self.request(source)[2],{"data":{"value":42}})
 
+    def test_registry_paths_with_dot_segments_absolute_paths_or_wrong_root_are_rejected(self):
+        self.fixture("outputs/example.json",'{"public":true}')
+        sources = ["outputs/../outputs/example.json", "/outputs/example.json",
+                   "archives/./example.json", "C:/outputs/example.json",
+                   "context/example.json", "outputs/..\\example.json"]
+        self.fixture("config/dashboard_modules.json",json.dumps([
+            {"entry_type":"native_data","source":source} for source in sources
+        ]))
+        for source in sources:
+            with self.subTest(source=source):
+                self.assertEqual(self.request(source)[0],404)
+
+    def test_registered_symlink_cannot_leave_publish_roots(self):
+        source = "archives/escaped.json"
+        external = self.fixture("private.json",'{"private":true}',root=self.vault.parent)
+        (self.root / "archives").mkdir()
+        (self.root / source).symlink_to(external)
+        self.fixture("config/dashboard_modules.json",json.dumps([
+            {"entry_type":"native_data","source":source}
+        ]))
+        self.assertEqual(self.request(source)[2],{"error":"source_missing"})
+
+    def test_vault_option_accepts_only_relative_contained_directories(self):
+        child = self.root / "sandbox"
+        child.mkdir()
+        (self.root / "escape").symlink_to(self.vault,target_is_directory=True)
+        with patch.object(Path,"cwd",return_value=self.root):
+            self.assertEqual(dashboard_api.vault_argument("sandbox"),child)
+            for value in (str(child),"../vault","sandbox/../sandbox","escape",".","missing"):
+                with self.subTest(value=value):
+                    with self.assertRaises(ArgumentTypeError):
+                        dashboard_api.vault_argument(value)
+        self.assertEqual(dashboard_api.BIND_ADDRESS,"127.0.0.1")
+
+    def test_template_and_missing_module_are_local_404s(self):
+        template = "outputs/example_business.json"
+        missing = "outputs/not-yet-published.json"
+        self.fixture(template,'{"value":"template should not be served"}')
+        self.fixture("config/dashboard_modules.json",json.dumps([
+            {"entry_type":"native_data","source":template,"template":True},
+            {"entry_type":"native_data","source":missing},
+        ]))
+        for source in (template,missing):
+            with self.subTest(source=source):
+                self.assertEqual(self.request(source)[0],404)
+        self.assertEqual(self.request()[0],200)
+
     def test_probe_reuses_snapshot_time_but_reads_current_log_and_host(self):
         self.fixture("outputs/system_status.json",'{"generated_at":"snapshot", "log_tail":"old"}')
         self.fixture("logs/cron_radar.log","first\nlatest\n",root=self.vault)
@@ -98,6 +147,32 @@ class DashboardApiTests(unittest.TestCase):
 
 
 class GithubStatusTests(unittest.TestCase):
+    def test_credential_is_in_outbound_authorization_and_not_projected(self):
+        marker = "DASHBOARD_SYNTHETIC_VALUE"
+        service = dashboard_api.GithubStatus("example/dashboard",marker)
+        body = json.dumps([{"number":7,"title":"reflected " + marker,
+                            "authorization":"Bearer " + marker}]).encode()
+        with patch.object(service.opener,"open",return_value=io.BytesIO(body)) as opener:
+            projected = service._read("pulls")
+        request = opener.call_args.args[0]
+        self.assertEqual(request.get_header("Authorization"),"Bearer " + marker)
+        self.assertNotIn(marker,request.full_url)
+        self.assertNotIn(marker,json.dumps(projected))
+        self.assertIsNone(dashboard_api.NoRedirect().redirect_request(
+            request,None,302,"moved",{},"https://example.org"))
+
+    def test_upstream_error_does_not_include_token_in_exception_or_public_status(self):
+        marker = "DASHBOARD_SYNTHETIC_VALUE"
+        service = dashboard_api.GithubStatus("example/dashboard",marker)
+        failure = HTTPError("https://api.github.com/repos/example/dashboard",403,marker,{},None)
+        with patch.object(service.opener,"open",side_effect=failure):
+            with self.assertRaisesRegex(dashboard_api.GithubRequestError,"GitHub request unavailable") as raised:
+                service.request("pulls")
+            public = service.latest()
+        self.assertTrue(raised.exception.__suppress_context__)
+        self.assertNotIn(marker,str(raised.exception))
+        self.assertNotIn(marker,json.dumps(public))
+        self.assertEqual(len(public["errors"]),4)
     def test_ttl_and_failed_refresh_preserve_only_the_failed_source(self):
         service = dashboard_api.GithubStatus("example/dashboard","test-token",ttl=30)
         def results(key):
