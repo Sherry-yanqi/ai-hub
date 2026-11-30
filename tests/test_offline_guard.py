@@ -253,7 +253,7 @@ class OfflineGuardTests(unittest.TestCase):
             ("budget:nan", {"parameters": {"budget_cny": math.nan}}, "parameters.budget_cny must be number"),
             ("budget:inf", {"parameters": {"budget_cny": math.inf}}, "parameters.budget_cny must be number"),
             ("path:traversal", {"parameters": {"target_paths": ["/workspace/trial/offline/../x"]}}, "path traversal"),
-            ("path:outside_whitelist", {"parameters": {"target_paths": ["/tmp/outside.txt"]}}, "path outside whitelist"),
+            ("path:outside_whitelist", {"parameters": {"target_paths": [str(TRIAL_ROOT.parent)]}}, "path outside whitelist"),
         ]
 
         for name, patch, expect in scenarios:
