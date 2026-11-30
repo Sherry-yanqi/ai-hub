@@ -80,6 +80,13 @@ class FetchArxivTests(unittest.TestCase):
         self.assertFalse(self.path.parent.exists())
         self.network.assert_not_called()
 
+    def test_explicit_archive_and_subcategory_use_distinct_match_modes(self):
+        self.network.return_value = io.BytesIO(atom())
+        status, _ = self.invoke("--categories", "q-fin", "cs.AI")
+        self.assertEqual(status, 0)
+        query = parse_qs(urlsplit(self.network.call_args.args[0].full_url).query)["search_query"][0]
+        self.assertEqual(query.split(" AND submittedDate:", 1)[0], "(cat:q-fin.* OR cat:cs.AI)")
+
     def test_query_window_and_atomic_json_contract(self):
         self.network.return_value = io.BytesIO(atom("2611.00001v2", "2611.00001v1"))
         with patch.object(arxiv.os, "replace", wraps=arxiv.os.replace) as replace:

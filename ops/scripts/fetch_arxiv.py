@@ -41,7 +41,11 @@ def category_name(value):
 
 def query_parameters(categories, days, maximum, now):
     start = now - timedelta(days=days)
-    category_query = " OR ".join("cat:" + name + (".*" if "." not in name else "") for name in categories)
+    # Archive names match all subcategories. Qualified categories match exactly.
+    category_query = " OR ".join(
+        f"cat:{name}" if "." in name else f"cat:{name}.*"
+        for name in categories
+    )
     return {
         "search_query": f"({category_query}) AND submittedDate:[{start:%Y%m%d%H%M} TO {now:%Y%m%d%H%M}]",
         "start": 0,
