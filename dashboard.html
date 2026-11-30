@@ -248,13 +248,13 @@ flowchart LR
   const mmd = (d.arch || '').match(/```mermaid\s*([\s\S]*?)```/i);
   const fallbackArch = `
 flowchart TB
-    subgraph L1["1. 手机控制层"]
+    subgraph L1["层级一：手机控制层"]
       CDX["ChatGPT Codex (改仓提PR)"] --- GEM["Gemini App (架构拆解)"]
     end
-    subgraph L2["2. GitHub 单一真源"]
+    subgraph L2["层级二：GitHub 单一真源"]
       R1["ai-hub (中枢与驾驶舱)"] --- R2["investment-research-system (量化)"] --- R3["social-media-radar (自媒体)"]
     end
-    subgraph L3["3. ECS 自动化与 Vault 隔离层"]
+    subgraph L3["层级三：ECS 自动化与 Vault 隔离层"]
       EXE["Python 标准库 + 百炼千问"] --> VLT["/vault/ (SQLite + JSON 总线)"]
     end
     L1 --> L2 -->|"Webhook 自动部署"| L3
