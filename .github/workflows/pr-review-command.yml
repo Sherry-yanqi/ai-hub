@@ -1,0 +1,45 @@
+name: PR Review Command
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: pr-review-command-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: >-
+      github.event.issue.pull_request && github.actor == github.repository_owner &&
+      (startsWith(github.event.comment.body, '/review gemini') ||
+       startsWith(github.event.comment.body, '/review deepseek') ||
+       startsWith(github.event.comment.body, '/review qwen'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Run requested PR review
+        env:
+          PR_NUM: ${{ github.event.issue.number }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          case "${COMMENT_BODY,,}" in
+            '/review gemini'*) provider=gemini ;;
+            '/review deepseek'*) provider=deepseek ;;
+            '/review qwen'*) provider=qwen ;;
+            *) exit 0 ;;
+          esac
+          python3 .github/scripts/pr_review.py --pr "$PR_NUM" --provider "$provider"
