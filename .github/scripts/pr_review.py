@@ -4,8 +4,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import urllib.request
 from pathlib import Path
+from urllib.error import HTTPError
 
 PROVIDERS = {
     "qwen": ("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", "qwen-plus", "DASHSCOPE_API_KEY"),
@@ -14,6 +16,26 @@ PROVIDERS = {
 }
 LABELS = {"qwen": "千问", "deepseek": "DeepSeek", "gemini": "Gemini"}
 LEGACY_MARKER = "<!-- qwen-pr-reviewer -->"
+SENSITIVE_TEXT = (
+    re.compile(r"(?is)-----BEGIN [^-]*PRIVATE KEY-----.*?(?:-----END [^-]*PRIVATE KEY-----|\Z)"),
+    re.compile(r"/home/lixianrui/vault(?:/[^\s<>\x60\"']*)?"),
+    re.compile(r"(?im)^[ +\-]*([^\r\n]*?\b(?:authorization|password|passwd|api[_-]?key|access[_-]?token|secret[_-]?key|[a-z0-9_]+_(?:key|token|secret|password))\b[\"']?\s*[:=])[^\r\n]*"),
+    re.compile(r"(?im)^([^\r\n]*?(?:银行卡号|证件号|身份证号|订单号|保单号|账户余额|card[_ -]?number|order[_ -]?id|policy[_ -]?number|account[_ -]?balance)\s*[\"']?\s*[:=：])[^\r\n]*"),
+    re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{35}|AKIA[A-Z0-9]{16})\b"),
+)
+
+
+class ReviewBudgetExceeded(Exception):
+    pass
+
+
+def sanitize_text(text, keys=()):
+    text = text or ""
+    for key in sorted(filter(None, keys), key=len, reverse=True):
+        text = text.replace(key, "[已脱敏]")
+    for pattern in SENSITIVE_TEXT:
+        text = pattern.sub("[已脱敏]", text)
+    return text
 
 
 def gh_api(url, token, method="GET", payload=None, accept="application/vnd.github+json"):
@@ -81,12 +103,24 @@ def call_provider(provider, api_key, rules, pr, diff, supplemental=False):
 
 
 def run_review(provider, keys, rules, pr, diff, changed_files):
+    sensitive_keys = keys.values()
+    clean_rules = sanitize_text(rules, sensitive_keys)
+    clean_pr = {field: sanitize_text(pr.get(field), sensitive_keys) for field in ("title", "body")}
+    clean_diff = sanitize_text(diff, sensitive_keys)
+
     def review(name, supplemental=False):
         if not keys[name]:
             print(f"未配置 {PROVIDERS[name][2]}，跳过 {LABELS[name]}。")
             return None
         try:
-            return call_provider(name, keys[name], rules, pr, diff, supplemental=supplemental)
+            result = call_provider(name, keys[name], clean_rules, clean_pr, clean_diff, supplemental=supplemental)
+            return sanitize_text(result, sensitive_keys)
+        except HTTPError as error:
+            print(f"{LABELS[name]} 审核请求失败（HTTP {error.code}）。")
+            if error.code in (402, 429):
+                print("模型服务报告额度或限流问题，停止本次跨模型路由。")
+                raise ReviewBudgetExceeded from None
+            return None
         except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
             print(f"{LABELS[name]} 审核失败（{type(error).__name__}）。")
             return None
@@ -164,7 +198,10 @@ def main(argv=None):
             if item.get("previous_filename"):
                 yield item["previous_filename"]
 
-    sections = run_review(args.provider, keys, rules, pr, diff, changed_files)
+    try:
+        sections = run_review(args.provider, {**keys, "_github": token}, rules, pr, diff, changed_files)
+    except ReviewBudgetExceeded:
+        return 0
     if not sections:
         print(f"PR #{pr_number} 未生成审核结果。")
         return 0

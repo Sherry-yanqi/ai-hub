@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import unittest
 from unittest.mock import call, patch
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 SCRIPT = Path(__file__).resolve().parents[1] / ".github/scripts/pr_review.py"
 SPEC = importlib.util.spec_from_file_location("pr_review", SCRIPT)
@@ -72,6 +72,50 @@ class ReviewRoutingTests(unittest.TestCase):
 
 
 class ReviewEntryPointTests(unittest.TestCase):
+    def test_outgoing_payload_redacts_sensitive_data_before_diff_truncation(self):
+        env = {"GITHUB_TOKEN": "github-test", "GITHUB_REPOSITORY": "example/ai-hub", "DASHSCOPE_API_KEY": "qwen-test"}
+        pr = {"title": "API_KEY = title-secret", "body": "订单号：order-secret\npassword: body-secret"}
+        diff = (
+            "+ path = '/home/lixianrui/vault/private.json'\n"
+            "+ API_KEY = diff-secret\n"
+            "+ token = 'github-test'\n"
+            "+ public context\n" + "x" * 17000
+        )
+        response = {"choices": [{"message": {"content": "审核结果"}}]}
+        with patch.dict(os.environ, env, clear=True):
+            with patch.object(pr_review, "gh_api", side_effect=[pr, diff, [], {}]):
+                with patch.object(pr_review.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(response).encode())) as http:
+                    self.assertEqual(pr_review.main(["--pr", "42"]), 0)
+        messages = json.loads(http.call_args.args[0].data)["messages"]
+        outbound = json.loads(messages[1]["content"])
+        self.assertTrue(outbound["diff_truncated"])
+        self.assertEqual(len(outbound["diff"]), 16000)
+        self.assertIn("+ public context", outbound["diff"])
+        serialized = json.dumps(outbound, ensure_ascii=False)
+        for secret in ("title-secret", "order-secret", "body-secret", "private.json", "diff-secret", "github-test"):
+            with self.subTest(secret=secret):
+                self.assertNotIn(secret, serialized)
+
+    def test_explicit_provider_without_key_exits_without_network(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with patch.object(pr_review.urllib.request, "urlopen") as http:
+                self.assertEqual(pr_review.main(["--pr", "42", "--provider", "gemini"]), 0)
+                http.assert_not_called()
+
+    def test_quota_error_stops_automatic_fallback(self):
+        env = {"GITHUB_TOKEN": "github-test", "GITHUB_REPOSITORY": "example/ai-hub",
+               "DASHSCOPE_API_KEY": "qwen-test", "DEEPSEEK_API_KEY": "deepseek-test"}
+        with patch.dict(os.environ, env, clear=True):
+            with patch.object(pr_review, "gh_api", side_effect=[PR, "diff"]) as github:
+                for status in (402, 429):
+                    with self.subTest(status=status):
+                        github.side_effect = [PR, "diff"]
+                        error = HTTPError("https://provider.example", status, "quota", {}, None)
+                        with patch.object(pr_review, "call_provider", side_effect=error) as model:
+                            self.assertEqual(pr_review.main(["--pr", "42"]), 0)
+                            model.assert_called_once()
+                            self.assertEqual(model.call_args.args[0], "qwen")
+
     def test_explicit_gemini_uses_the_configured_endpoint_and_updates_its_comment(self):
         env = {"GITHUB_TOKEN": "github-test", "GITHUB_REPOSITORY": "example/ai-hub", "GEMINI_API_KEY": "gemini-test"}
         comments = [
