@@ -5,7 +5,7 @@ repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$repo_dir"
 
 find scripts -type f -name '*.sh' -print0 | xargs -0 -n1 bash -n
-./scripts/validate-manifest.sh deploy/manifest.example.env >/dev/null
+./ops/scripts/validate-manifest.sh ops/templates/deploy/manifest.example.env >/dev/null
 
 for forbidden in '.env' '*.pem' '*.key' '*.p12' '*.pfx' '*.sqlite' '*.sqlite3' '*.db' '*.parquet' '*.log' '*.backup' '*.dump'; do
   if git ls-files --cached --others --exclude-standard -- "$forbidden" "**/$forbidden" | grep -q .; then
@@ -14,7 +14,7 @@ for forbidden in '.env' '*.pem' '*.key' '*.p12' '*.pfx' '*.sqlite' '*.sqlite3' '
   fi
 done
 
-scan_files=$(git ls-files --cached --others --exclude-standard | grep -v '^scripts/validate-repository\.sh$' || true)
+scan_files=$(git ls-files --cached --others --exclude-standard | grep -v '^ops/scripts/validate-repository\.sh$' || true)
 if [[ -n $scan_files ]]; then
   if printf '%s\n' "$scan_files" | xargs grep -IEn \
     '(-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{32,}|LITELLM_MASTER_KEY=[^[:space:]]+|API_KEY=[^[:space:]]+)' \
@@ -28,7 +28,7 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; 
   DEPLOY_ENV=staging \
   APP_IMAGE='ghcr.io/example/investment-app@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef' \
   APP_PORT=18080 APP_ENV_FILE=./app.env.example APP_DATA_DIR=/tmp/investment-data \
-    docker compose -f deploy/docker-compose.yml config --quiet
+    docker compose -f ops/templates/deploy/docker-compose.yml config --quiet
 fi
 
 echo "repository validation passed"
