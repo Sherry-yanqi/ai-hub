@@ -16,6 +16,7 @@ PROVIDERS = {
 }
 LABELS = {"qwen": "千问", "deepseek": "DeepSeek", "gemini": "Gemini"}
 LEGACY_MARKER = "<!-- qwen-pr-reviewer -->"
+MAX_GITHUB_PAGES = 50
 SENSITIVE_TEXT = (
     re.compile(r"(?is)-----BEGIN [^-]*PRIVATE KEY-----.*?(?:-----END [^-]*PRIVATE KEY-----|\Z)"),
     re.compile(r"/home/lixianrui/vault(?:/[^\s<>\x60\"']*)?"),
@@ -56,13 +57,12 @@ def gh_api(url, token, method="GET", payload=None, accept="application/vnd.githu
 
 
 def github_pages(url, token):
-    page = 1
-    while True:
+    for page in range(1, MAX_GITHUB_PAGES + 1):
         items = gh_api(f"{url}?per_page=100&page={page}", token)
         yield from items
         if len(items) < 100:
             return
-        page += 1
+    raise RuntimeError(f"GitHub pagination limit reached ({MAX_GITHUB_PAGES} pages)")
 
 
 def call_provider(provider, api_key, rules, pr, diff, supplemental=False):
@@ -102,8 +102,8 @@ def call_provider(provider, api_key, rules, pr, diff, supplemental=False):
     return content.strip()
 
 
-def run_review(provider, keys, rules, pr, diff, changed_files):
-    sensitive_keys = keys.values()
+def run_review(provider, keys, rules, pr, diff, changed_files, *, redaction_values=()):
+    sensitive_keys = (*keys.values(), *redaction_values)
     clean_rules = sanitize_text(rules, sensitive_keys)
     clean_pr = {field: sanitize_text(pr.get(field), sensitive_keys) for field in ("title", "body")}
     clean_diff = sanitize_text(diff, sensitive_keys)
@@ -152,10 +152,16 @@ def update_comment(repo_url, pr_number, token, provider, sections):
         f"### {heading}\n\n{content}" for heading, content in sections
     )
     comments_url = f"{repo_url}/issues/{pr_number}/comments"
+    author_login = os.environ.get("PR_REVIEW_COMMENT_AUTHOR", "").strip()
+    if not author_login:
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            author_login = "github-actions[bot]"
+        else:
+            author_login = gh_api("https://api.github.com/user", token)["login"]
     for comment in github_pages(comments_url, token):
         author = comment.get("user") or {}
-        first_line = (comment.get("body") or "").partition("\n")[0]
-        if author.get("login") == "github-actions[bot]" and first_line in markers:
+        marker_lines = (line.strip() for line in (comment.get("body") or "").splitlines())
+        if author.get("login") == author_login and any(line in markers for line in marker_lines):
             gh_api(f"{repo_url}/issues/comments/{comment['id']}", token, "PATCH", {"body": body})
             return
     gh_api(comments_url, token, "POST", {"body": body})
@@ -199,7 +205,7 @@ def main(argv=None):
                 yield item["previous_filename"]
 
     try:
-        sections = run_review(args.provider, {**keys, "_github": token}, rules, pr, diff, changed_files)
+        sections = run_review(args.provider, keys, rules, pr, diff, changed_files, redaction_values=(token,))
     except ReviewBudgetExceeded:
         return 0
     if not sections:

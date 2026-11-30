@@ -35,6 +35,7 @@ jobs:
             if [[ -z "$body" ]]; then
               body="由 Codex 云端分支 「$HEAD_BRANCH」自动发起的变更，请审阅后合并触发 ECS 自动部署。"
             fi
+            printf -v body '%s\n\n%s' "$body" '这是草稿 PR。请在人工审阅后标记为 Ready for review，再合并到 main。合并后由 ECS Webhook 自动部署。'
             pr_url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$HEAD_BRANCH" --draft --title "$title" --body "$body")
             PR_NUM=$(gh pr view "$pr_url" --json number --jq '.number')
           fi

@@ -73,7 +73,8 @@ class ReviewRoutingTests(unittest.TestCase):
 
 class ReviewEntryPointTests(unittest.TestCase):
     def test_outgoing_payload_redacts_sensitive_data_before_diff_truncation(self):
-        env = {"GITHUB_TOKEN": "github-test", "GITHUB_REPOSITORY": "example/ai-hub", "DASHSCOPE_API_KEY": "qwen-test"}
+        env = {"GITHUB_ACTIONS": "true", "GITHUB_TOKEN": "github-test",
+               "GITHUB_REPOSITORY": "example/ai-hub", "DASHSCOPE_API_KEY": "qwen-test"}
         pr = {"title": "API_KEY = title-secret", "body": "订单号：order-secret\npassword: body-secret"}
         diff = (
             "+ path = '/home/lixianrui/vault/private.json'\n"
@@ -117,7 +118,8 @@ class ReviewEntryPointTests(unittest.TestCase):
                             self.assertEqual(model.call_args.args[0], "qwen")
 
     def test_explicit_gemini_uses_the_configured_endpoint_and_updates_its_comment(self):
-        env = {"GITHUB_TOKEN": "github-test", "GITHUB_REPOSITORY": "example/ai-hub", "GEMINI_API_KEY": "gemini-test"}
+        env = {"GITHUB_ACTIONS": "true", "GITHUB_TOKEN": "github-test",
+               "GITHUB_REPOSITORY": "example/ai-hub", "GEMINI_API_KEY": "gemini-test"}
         comments = [
             {"id": 6, "body": "<!-- ai-pr-reviewer:auto -->", "user": {"login": "github-actions[bot]"}},
             {"id": 7, "body": "<!-- ai-pr-reviewer:gemini -->", "user": {"login": "other-user"}},
@@ -130,6 +132,7 @@ class ReviewEntryPointTests(unittest.TestCase):
                     self.assertEqual(pr_review.main(["--pr", "42", "--provider", "gemini"]), 0)
         request = http.call_args.args[0]
         self.assertEqual(request.full_url, "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")
+        self.assertEqual(request.get_header("Authorization"), "Bearer gemini-test")
         self.assertEqual(json.loads(request.data)["model"], "gemini-2.5-pro")
         url, _, method, payload = github.call_args.args
         self.assertEqual((url, method), (f"{REPO_URL}/issues/comments/8", "PATCH"))
@@ -137,12 +140,32 @@ class ReviewEntryPointTests(unittest.TestCase):
         self.assertIn("Gemini 审核结果", payload["body"])
 
     def test_auto_migrates_existing_qwen_comment(self):
-        existing = [{"id": 9, "body": pr_review.LEGACY_MARKER + "\nLegacy", "user": {"login": "github-actions[bot]"}}]
-        with patch.object(pr_review, "gh_api", side_effect=[existing, {}]) as github:
-            pr_review.update_comment(REPO_URL, 42, "token", "auto", [("千问", "审核结果")])
+        existing = [{"id": 9, "body": "\n旧审核\n  " + pr_review.LEGACY_MARKER + " \n", "user": {"login": "github-actions[bot]"}}]
+        with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}, clear=True):
+            with patch.object(pr_review, "gh_api", side_effect=[existing, {}]) as github:
+                pr_review.update_comment(REPO_URL, 42, "token", "auto", [("千问", "审核结果")])
         url, _, method, payload = github.call_args.args
         self.assertEqual((url, method), (f"{REPO_URL}/issues/comments/9", "PATCH"))
         self.assertTrue(payload["body"].startswith("<!-- ai-pr-reviewer:auto -->\n"))
+
+    def test_pat_updates_authenticated_users_review(self):
+        existing = [{"id": 11, "body": "\n<!-- ai-pr-reviewer:qwen -->", "user": {"login": "review-user"}}]
+        with patch.dict(os.environ, {}, clear=True):
+            with patch.object(pr_review, "gh_api", side_effect=[{"login": "review-user"}, existing, {}]) as github:
+                pr_review.update_comment(REPO_URL, 42, "pat", "qwen", [("千问", "审核结果")])
+        self.assertEqual(github.call_args_list[0], call("https://api.github.com/user", "pat"))
+        self.assertEqual(github.call_args.args[:3], (f"{REPO_URL}/issues/comments/11", "pat", "PATCH"))
+
+    def test_full_pages_at_limit_abort_without_creating_comment(self):
+        with patch.dict(os.environ, {"PR_REVIEW_COMMENT_AUTHOR": "custom-reviewer[bot]"}, clear=True):
+            with patch.object(pr_review, "MAX_GITHUB_PAGES", 2):
+                with patch.object(pr_review, "gh_api", return_value=[{}] * 100) as github:
+                    with self.assertRaisesRegex(RuntimeError, "pagination limit"):
+                        pr_review.update_comment(REPO_URL, 42, "token", "auto", [("千问", "审核结果")])
+        self.assertEqual(github.call_args_list, [
+            call(f"{REPO_URL}/issues/42/comments?per_page=100&page=1", "token"),
+            call(f"{REPO_URL}/issues/42/comments?per_page=100&page=2", "token"),
+        ])
 
 
 if __name__ == "__main__":
