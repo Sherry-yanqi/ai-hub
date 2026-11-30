@@ -25,6 +25,6 @@
 ## 11 个核心板块状态卡
 
 - 在业务中心打开模块即可查看核心、卫星板块及证据链。API 在运行文件缺失时读取 `config/sector_cards.seed.json`。
-- 用 `python3 ops/scripts/update_sector_card.py --init` 初始化运行文件 `outputs/sector_cards.json`。运行文件不入 Git，有 Vault 时默认写入 Vault。可用 `--data` 指定隔离测试文件。
+- 用 `python3 ops/scripts/update_sector_card.py --init` 初始化运行文件 `outputs/sector_cards.json`。设置 `SECTOR_VAULT_DIR` 可将运行文件写到 Vault，未设置时写入仓库的 `outputs/`。运行文件不入 Git，`--data` 可覆盖默认路径。
 - 用 `python3 ops/scripts/update_sector_card.py --report-file report.json` 提交公开或彻底脱敏的研报。JSON 提供 `text` 或 `summary`，以及 `title`、`source`、`date`（`YYYY-MM-DD`）、`url`（完整 HTTPS 链接），可选 `score`（0–100）。
-- 也可用 `--text` 与 `--title`、`--source`、`--date`、`--url` 直接传入。加 `--dry-run` 可离线校验，不请求千问或写文件。
+- 也可用 `--text` 与 `--title`、`--source`、`--date`、`--url` 直接传入。脚本复用雷达的千问端点配置 `DASHSCOPE_BASE_URL`。加 `--dry-run` 可离线校验，不请求千问或写文件。

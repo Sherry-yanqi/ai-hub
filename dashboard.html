@@ -547,7 +547,9 @@ function renderSectorCards(sectors,watchlist,parentKey) {
   ]) {
     grid.append(el('h3',null,heading));
     if (!items.length) grid.append(el('p',{class:'hint'},'暂无记录'));
-    for (const [index,sector] of items.entries()) {
+    for (const sector of items) {
+      const id = text(sector.id);
+      if (!id) continue;
       const name = text(sector.name) || '未命名板块';
       const quant = sector.quant;
       const ma10 = quant?.ma10_above === true ? '站上' : quant?.ma10_above === false ? '未站上' : '—';
@@ -561,7 +563,7 @@ function renderSectorCards(sectors,watchlist,parentKey) {
       ].map(([label,value]) => label + '：' + (value || '—')).join('\n\n');
       const warning = text(sector.marginal_change).startsWith('风险：') || sector.status === 'warning';
       const indicator = warning ? badge('warn','风险提示') : badge(sector.status,statusLabel[sector.status] || sector.status || '待更新');
-      const key = detail(parentKey + ':sector:' + heading + ':' + index,name,notes,[heading], '',
+      const key = detail(parentKey + (items === watchlist ? ':watchlist:' : ':sector:') + id,name,notes,[heading], '',
         {evidence:records(sector.evidence_chain)});
       const title = el('button',{type:'button',class:'card-title'},name);
       title.addEventListener('click',() => openDetail(key,parentKey));

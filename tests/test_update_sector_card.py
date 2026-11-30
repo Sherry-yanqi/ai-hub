@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from scripts import qwen_curate
+
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("update_sector_card", ROOT / "ops/scripts/update_sector_card.py")
 sector = importlib.util.module_from_spec(SPEC)
@@ -32,7 +34,7 @@ class SectorUpdateTests(unittest.TestCase):
         self.data_path.write_bytes(sector.SEED.read_bytes())
         self.original = self.data_path.read_bytes()
         self.enterContext(patch.dict(os.environ, {"DASHSCOPE_API_KEY": "synthetic-qwen-test"}, clear=True))
-        self.model = self.enterContext(patch.object(sector, "call_llm_json", return_value=UPDATE))
+        self.model = self.enterContext(patch.object(qwen_curate, "call_llm_json", return_value=UPDATE))
         self.args = ["--data", str(self.data_path), "--report-file", str(self.report_path)]
 
     def test_seed_contains_six_core_five_satellite_and_no_fabricated_quant(self):
@@ -81,9 +83,36 @@ class SectorUpdateTests(unittest.TestCase):
 
     def test_dry_run_has_no_network_or_writes_even_without_existing_data(self):
         self.data_path.unlink()
-        self.assertEqual(sector.main([*self.args, "--dry-run"]), 0)
+        with patch.object(sector, "request_decision") as request, patch.object(sector, "write_lock") as lock, patch.object(sector, "save_cards") as save:
+            self.assertEqual(sector.main([*self.args, "--dry-run"]), 0)
+            self.assertEqual(sector.main(["--data", str(self.data_path), "--init", "--dry-run"]), 0)
+        request.assert_not_called()
+        lock.assert_not_called()
+        save.assert_not_called()
         self.assertEqual(list(self.data_path.parent.iterdir()), [])
         self.model.assert_not_called()
+
+    def test_default_output_falls_back_to_repo_and_honors_vault_override(self):
+        repo = self.data_path.parent.parent / "repo"
+        vault = self.data_path.parent.parent / "vault"
+        with patch.object(sector, "ROOT", repo):
+            self.assertEqual(sector.main(["--init"]), 0)
+            self.assertTrue((repo / sector.DATA_SOURCE).is_file())
+            with patch.dict(os.environ, {"SECTOR_VAULT_DIR": str(vault)}):
+                self.assertEqual(sector.main(["--init"]), 0)
+            self.assertTrue((vault / sector.DATA_SOURCE).is_file())
+        self.model.assert_not_called()
+
+    def test_model_call_uses_radar_endpoint_configuration(self):
+        with patch.dict(os.environ, {"DASHSCOPE_BASE_URL": "https://example.test/compatible/v1"}):
+            self.assertEqual(sector.main(self.args), 0)
+        self.assertEqual(self.model.call_args.args[2:4], ("https://example.test/compatible/v1", "qwen-plus"))
+
+    def test_atomic_staging_uses_target_directory(self):
+        with patch.object(sector, "NamedTemporaryFile", wraps=sector.NamedTemporaryFile) as temporary:
+            self.assertEqual(sector.main(self.args), 0)
+        self.assertEqual(temporary.call_args.kwargs["dir"], self.data_path.parent)
+        self.assertEqual(list(self.data_path.parent.glob(".sector-cards-*")), [])
 
     def test_missing_key_skips_safely(self):
         with patch.dict(os.environ, {}, clear=True):
