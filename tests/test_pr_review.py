@@ -5,7 +5,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 import unittest
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 from urllib.error import HTTPError, URLError
 
 SCRIPT = Path(__file__).resolve().parents[1] / ".github/scripts/pr_review.py"
@@ -66,6 +66,19 @@ class ReviewRoutingTests(unittest.TestCase):
         self.route(paths=("ops/check.sh",))
         self.assertEqual([item.args[0] for item in self.model.call_args_list], ["qwen"])
 
+    def test_changed_files_request_failure_falls_back_to_diff_length(self):
+        for line_count in (150, 151):
+            with self.subTest(line_count=line_count):
+                self.model.reset_mock()
+                files = Mock(side_effect=URLError("file listing unavailable"))
+                sections = pr_review.run_review("auto", self.keys, "rules", PR, "line\n" * line_count, files)
+                self.assertEqual(len(sections), 1 if line_count == 150 else 2)
+                self.assertEqual(
+                    [item.args[0] for item in self.model.call_args_list],
+                    ["qwen"] if line_count == 150 else ["qwen", "deepseek"],
+                )
+                self.assertEqual(files.call_count, 1 if line_count == 150 else 0)
+
     def test_auto_with_only_gemini_key_never_contacts_github_or_models(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "gemini-test"}, clear=True):
             with patch.object(pr_review, "gh_api") as github:
@@ -75,6 +88,26 @@ class ReviewRoutingTests(unittest.TestCase):
 
 
 class ReviewEntryPointTests(unittest.TestCase):
+    def test_sanitization_preserves_secret_references_and_redacts_real_values(self):
+        references = [
+            "+          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}",
+            '- API_KEY = "${{ secrets.EXAMPLE }}"',
+            "+          GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}} # token reference",
+        ]
+        sensitive = [
+            "+ API_KEY = literal-value",
+            "银行卡号：4111 1111 1111 1111",
+            "/home/lixianrui/vault/private.json",
+            "-----BEGIN " "PRIVATE KEY-----\nprivate-key-content\n-----END PRIVATE KEY-----",
+            "configured-token",
+        ]
+        clean = pr_review.sanitize_text("\n".join(references + sensitive), ("configured-token",))
+        for line in references:
+            self.assertIn(line, clean)
+        for value in sensitive:
+            self.assertNotIn(value, clean)
+        self.assertNotIn("private-key-content", clean)
+
     def test_outgoing_payload_redacts_sensitive_data_before_diff_truncation(self):
         env = {"GITHUB_ACTIONS": "true", "GITHUB_TOKEN": "github-test",
                "GITHUB_REPOSITORY": "example/ai-hub", "DASHSCOPE_API_KEY": "qwen-test"}
@@ -168,13 +201,21 @@ class ReviewEntryPointTests(unittest.TestCase):
         self.assertEqual((url, method), (f"{REPO_URL}/issues/comments/9", "PATCH"))
         self.assertTrue(payload["body"].startswith("<!-- ai-pr-reviewer:auto -->\n"))
 
-    def test_pat_updates_authenticated_users_review(self):
+    def test_configured_author_updates_review_without_user_lookup(self):
         existing = [{"id": 11, "body": "\n<!-- ai-pr-reviewer:qwen -->", "user": {"login": "review-user"}}]
-        with patch.dict(os.environ, {}, clear=True):
-            with patch.object(pr_review, "gh_api", side_effect=[{"login": "review-user"}, existing, {}]) as github:
+        with patch.dict(os.environ, {"PR_REVIEW_COMMENT_AUTHOR": "review-user"}, clear=True):
+            with patch.object(pr_review, "gh_api", side_effect=[existing, {}]) as github:
                 pr_review.update_comment(REPO_URL, 42, "pat", "qwen", [("千问", "审核结果")], HEAD_SHA)
-        self.assertEqual(github.call_args_list[0], call("https://api.github.com/user", "pat"))
+        self.assertEqual(github.call_args_list[0], call(f"{REPO_URL}/issues/42/comments?per_page=100&page=1", "pat"))
         self.assertEqual(github.call_args.args[:3], (f"{REPO_URL}/issues/comments/11", "pat", "PATCH"))
+
+    def test_missing_author_does_not_block_update_by_marker(self):
+        existing = [{"id": 12, "body": "<!-- ai-pr-reviewer:auto -->", "user": None}]
+        with patch.dict(os.environ, {}, clear=True):
+            with patch.object(pr_review, "gh_api", side_effect=[existing, {}]) as github:
+                pr_review.update_comment(REPO_URL, 42, "token", "auto", [("千问", "审核结果")], HEAD_SHA)
+        self.assertEqual(github.call_count, 2)
+        self.assertEqual(github.call_args.args[:3], (f"{REPO_URL}/issues/comments/12", "token", "PATCH"))
 
     def test_full_pages_at_limit_abort_without_creating_comment(self):
         with patch.dict(os.environ, {"PR_REVIEW_COMMENT_AUTHOR": "custom-reviewer[bot]"}, clear=True):
