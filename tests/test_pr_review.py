@@ -1,0 +1,105 @@
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import unittest
+from unittest.mock import call, patch
+from urllib.error import URLError
+
+SCRIPT = Path(__file__).resolve().parents[1] / ".github/scripts/pr_review.py"
+SPEC = importlib.util.spec_from_file_location("pr_review", SCRIPT)
+pr_review = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(pr_review)
+
+PR = {"title": "Test PR", "body": "Test description"}
+REPO_URL = "https://api.github.com/repos/example/ai-hub"
+
+
+class ReviewRoutingTests(unittest.TestCase):
+    def setUp(self):
+        model = patch.object(pr_review, "call_provider", return_value="审核结果")
+        self.model = model.start()
+        self.addCleanup(model.stop)
+        self.keys = {"qwen": "qwen-test", "deepseek": "deepseek-test", "gemini": "gemini-test"}
+
+    def route(self, diff="short diff", paths=("README.md",)):
+        return pr_review.run_review("auto", self.keys, "rules", PR, diff, lambda: iter(paths))
+
+    def test_default_calls_qwen_only_even_when_gemini_is_configured(self):
+        sections = self.route(diff="line\n" * 150)
+        self.model.assert_called_once_with("qwen", "qwen-test", "rules", PR, "line\n" * 150, supplemental=False)
+        self.assertEqual(sections, [("千问合规审核", "审核结果")])
+
+    def test_missing_qwen_falls_back_once_even_for_python_change(self):
+        self.keys["qwen"] = ""
+        sections = self.route(paths=("script.py",))
+        self.model.assert_called_once_with("deepseek", "deepseek-test", "rules", PR, "short diff", supplemental=False)
+        self.assertEqual(sections, [("DeepSeek 兜底审核", "审核结果")])
+
+    def test_qwen_request_failure_falls_back_once(self):
+        self.model.side_effect = [URLError("test failure"), "fallback"]
+        sections = self.route(paths=("ops/check.sh",))
+        self.assertEqual([item.args[0] for item in self.model.call_args_list], ["qwen", "deepseek"])
+        self.assertEqual(sections, [("DeepSeek 兜底审核", "fallback")])
+
+    def test_python_ops_and_long_diff_each_trigger_supplement(self):
+        for diff, paths in (
+            ("short diff", ("scripts/check.py",)),
+            ("short diff", ("ops/check.sh",)),
+            ("line\n" * 151, ("README.md",)),
+        ):
+            with self.subTest(paths=paths):
+                self.model.reset_mock()
+                sections = self.route(diff, paths)
+                self.assertEqual(self.model.call_args_list, [
+                    call("qwen", "qwen-test", "rules", PR, diff, supplemental=False),
+                    call("deepseek", "deepseek-test", "rules", PR, diff, supplemental=True),
+                ])
+                self.assertEqual([heading for heading, _ in sections], ["千问合规审核", "DeepSeek 逻辑与边界条件补审"])
+
+    def test_no_deepseek_key_means_no_supplement(self):
+        self.keys["deepseek"] = ""
+        self.route(paths=("ops/check.sh",))
+        self.assertEqual([item.args[0] for item in self.model.call_args_list], ["qwen"])
+
+    def test_auto_with_only_gemini_key_never_contacts_github_or_models(self):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "gemini-test"}, clear=True):
+            with patch.object(pr_review, "gh_api") as github:
+                self.assertEqual(pr_review.main(["--pr", "42"]), 0)
+                github.assert_not_called()
+        self.model.assert_not_called()
+
+
+class ReviewEntryPointTests(unittest.TestCase):
+    def test_explicit_gemini_uses_the_configured_endpoint_and_updates_its_comment(self):
+        env = {"GITHUB_TOKEN": "github-test", "GITHUB_REPOSITORY": "example/ai-hub", "GEMINI_API_KEY": "gemini-test"}
+        comments = [
+            {"id": 6, "body": "<!-- ai-pr-reviewer:auto -->", "user": {"login": "github-actions[bot]"}},
+            {"id": 7, "body": "<!-- ai-pr-reviewer:gemini -->", "user": {"login": "other-user"}},
+            {"id": 8, "body": "<!-- ai-pr-reviewer:gemini -->", "user": {"login": "github-actions[bot]"}},
+        ]
+        model_response = {"choices": [{"message": {"content": "Gemini 审核结果"}}]}
+        with patch.dict(os.environ, env, clear=True):
+            with patch.object(pr_review, "gh_api", side_effect=[PR, "diff", comments, {}]) as github:
+                with patch.object(pr_review.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(model_response).encode())) as http:
+                    self.assertEqual(pr_review.main(["--pr", "42", "--provider", "gemini"]), 0)
+        request = http.call_args.args[0]
+        self.assertEqual(request.full_url, "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")
+        self.assertEqual(json.loads(request.data)["model"], "gemini-2.5-pro")
+        url, _, method, payload = github.call_args.args
+        self.assertEqual((url, method), (f"{REPO_URL}/issues/comments/8", "PATCH"))
+        self.assertTrue(payload["body"].startswith("<!-- ai-pr-reviewer:gemini -->\n"))
+        self.assertIn("Gemini 审核结果", payload["body"])
+
+    def test_auto_migrates_existing_qwen_comment(self):
+        existing = [{"id": 9, "body": pr_review.LEGACY_MARKER + "\nLegacy", "user": {"login": "github-actions[bot]"}}]
+        with patch.object(pr_review, "gh_api", side_effect=[existing, {}]) as github:
+            pr_review.update_comment(REPO_URL, 42, "token", "auto", [("千问", "审核结果")])
+        url, _, method, payload = github.call_args.args
+        self.assertEqual((url, method), (f"{REPO_URL}/issues/comments/9", "PATCH"))
+        self.assertTrue(payload["body"].startswith("<!-- ai-pr-reviewer:auto -->\n"))
+
+
+if __name__ == "__main__":
+    unittest.main()
