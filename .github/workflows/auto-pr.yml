@@ -8,34 +8,61 @@ on:
 permissions:
   contents: read
   pull-requests: write
+  issues: write
 
 jobs:
   auto-pr:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout branch
+      - name: Check out repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
-      - name: Open Pull Request if not exists
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Ensure Pull Request exists
+        id: ensure_pr
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HEAD_BRANCH: ${{ github.ref_name }}
         run: |
-          existing=$(gh pr list --repo "${{ github.repository }}" --head "$HEAD_BRANCH" --state open --json number --jq 'length')
-          if [ "$existing" -gt 0 ]; then
-            echo "PR already exists for $HEAD_BRANCH"
+          PR_NUM=$(gh pr list --repo "${{ github.repository }}" --head "$HEAD_BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$PR_NUM" ]; then
+            echo "PR #$PR_NUM already exists for $HEAD_BRANCH, proceeding to re-review."
+            echo "pr_number=$PR_NUM" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+
+          COMMIT_COUNT=$(git rev-list --count "origin/main..HEAD")
+          if [ "$COMMIT_COUNT" -eq 0 ]; then
+            echo "No new commits between main and $HEAD_BRANCH, skipping PR creation."
+            exit 0
+          fi
+
           title=$(git log -1 --pretty=%s)
           body=$(git log -1 --pretty=%b)
           if [ -z "$body" ]; then
             body="由 Codex 云端分支 \`$HEAD_BRANCH\` 自动发起的变更，请审阅后合并触发 ECS 自动部署。"
           fi
-          gh pr create \
+
+          PR_URL=$(gh pr create \
             --repo "${{ github.repository }}" \
             --base main \
             --head "$HEAD_BRANCH" \
             --title "$title" \
-            --body "$body"
+            --body "$body")
+
+          PR_NUM=$(echo "$PR_URL" | tail -n 1 | grep -oE '[0-9]+$')
+          echo "pr_number=$PR_NUM" >> "$GITHUB_OUTPUT"
+
+      - name: Run Cross-Model AI PR Review
+        if: steps.ensure_pr.outputs.pr_number != ''
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: python3 .github/scripts/pr_review.py --pr "${{ steps.ensure_pr.outputs.pr_number }}" --provider auto
