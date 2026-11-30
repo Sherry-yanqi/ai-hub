@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 情报与体系决策驾驶舱</title>
+<style>
+  :root{color-scheme:dark;font-family:system-ui,-apple-system,sans-serif}
+  *{box-sizing:border-box}
+  body{margin:0;background:#0f172a;color:#e5e7eb;line-height:1.6}
+  header{padding:1rem 5vw;background:#172554;display:flex;gap:.75rem;align-items:center;flex-wrap:wrap;border-bottom:1px solid #1e3a8a}
+  h1{margin:0;font-size:1.25rem;margin-right:auto}
+  button,input,select{padding:.48rem .72rem;border-radius:.45rem;border:1px solid #475569;background:#1e293b;color:inherit;font-size:.88rem}
+  button{cursor:pointer;transition:border-color .15s,background .15s}
+  button:hover{border-color:#60a5fa}
+  button.primary{background:#2563eb;border-color:#3b82f6;font-weight:600}
+  main{max-width:1140px;margin:1.5rem auto;padding:0 5vw 3rem}
+  nav,.sub-tabs{display:flex;gap:.5rem;margin-bottom:1rem;flex-wrap:wrap}
+  nav button.active,.sub-tabs button.active{background:#2563eb;border-color:#60a5fa;font-weight:600}
+  section{background:#172033;border:1px solid #334155;border-radius:.7rem;padding:1.15rem;min-height:18rem}
+  .meta-bar{display:flex;gap:.55rem;flex-wrap:wrap;margin-bottom:1rem;font-size:.83rem}
+  .badge{background:#0f172a;border:1px solid #334155;padding:.25rem .6rem;border-radius:999px;color:#cbd5e1}
+  .overview{background:#0f172a;border-left:4px solid #3b82f6;border-radius:.5rem;padding:.85rem 1rem;margin-bottom:1rem;color:#e2e8f0;font-size:.93rem}
+  .overview strong{color:#93c5fd;display:block;margin-bottom:.3rem}
+  .controls{display:flex;gap:.55rem;flex-wrap:wrap;margin-bottom:1rem}
+  .controls input{flex:1;min-width:210px}
+  .card{background:#0f172a;border:1px solid #263349;border-radius:.65rem;padding:1.1rem 1.2rem;margin-bottom:1rem}
+  .card.dimmed{opacity:.5}
+  .card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap;margin-bottom:.65rem}
+  .card-title{color:#60a5fa;text-decoration:none;font-weight:600;font-size:1.08rem;word-break:break-word}
+  .card-title:hover{text-decoration:underline}
+  .card-sub{color:#94a3b8;font-size:.82rem;margin-top:.2rem}
+  .card-tags{display:flex;gap:.4rem;flex-shrink:0;font-size:.78rem;flex-wrap:wrap}
+  .tag{background:#1e293b;border:1px solid #334155;padding:.16rem .5rem;border-radius:.35rem;color:#cbd5e1}
+  .tag.cat{background:#1e3a8a;border-color:#3b82f6;color:#dbeafe;font-weight:600}
+  .tag.fit-yes{background:#064e3b;border-color:#10b981;color:#a7f3d0;font-weight:600}
+  .tag.fit-ref{background:#1e3a8a;border-color:#60a5fa;color:#bfdbfe}
+  .tag.dive-yes{background:#78350f;border-color:#f59e0b;color:#fde68a;font-weight:600}
+  .deep-grid{display:grid;gap:.55rem;margin-top:.5rem;font-size:.91rem}
+  .deep-row{background:#131c31;border:1px solid #25334d;border-radius:.45rem;padding:.6rem .8rem}
+  .deep-row b{color:#93c5fd;display:inline-block;margin-right:.35rem}
+  .deep-row.emp{border-left:3px solid #10b981}
+  .deep-row.emp b{color:#6ee7b7}
+  .card-actions{margin-top:.8rem;padding-top:.65rem;border-top:1px dashed #263349;display:flex;gap:.45rem;flex-wrap:wrap;align-items:center}
+  .card-actions button{font-size:.8rem;padding:.34rem .62rem}
+  .card-actions button.on-star{background:#78350f;border-color:#f59e0b;color:#fde68a}
+  .card-actions button.on-adopt{background:#064e3b;border-color:#10b981;color:#a7f3d0}
+  .card-actions button.on-hide{background:#334155;border-color:#64748b;color:#cbd5e1}
+  .card-actions .copy-btn{margin-left:auto;border-color:#3b82f6;color:#93c5fd}
+  pre{white-space:pre-wrap;word-break:break-word;line-height:1.65;margin:0;font-family:inherit}
+  .hint{color:#94a3b8}
+  .err{color:#fca5a5}
+</style>
+</head>
+<body>
+<header>
+  <h1>AI 情报与体系决策驾驶舱</h1>
+  <button id="refresh" class="primary">刷新最新数据</button>
+  <input id="files" type="file" multiple accept=".json,.md" title="本地离线导入">
+  <button id="clear">清空视图</button>
+</header>
+<main>
+  <nav>
+    <button data-tab="radar" class="active">README 深度拆解与赋能</button>
+    <button data-tab="report">完整深度简报</button>
+    <button data-tab="arch">个人共享体系架构</button>
+  </nav>
+
+  <section id="radar">
+    <div class="sub-tabs">
+      <button id="mode-curated" class="active">千问深度拆解</button>
+      <button id="mode-raw">原始抓取全集</button>
+    </div>
+    <div id="radar-meta" class="meta-bar"></div>
+    <div id="radar-overview"></div>
+    <div class="controls">
+      <input id="search" type="search" placeholder="搜索机理、创新点、工程点或体系赋能模块...">
+      <select id="cat-filter"><option value="">全部分类</option></select>
+      <select id="decision-filter">
+        <option value="">全部研判结论</option>
+        <option value="adopt">建议纳入体系</option>
+        <option value="deep">强烈建议深研</option>
+        <option value="ref">局部借鉴思路</option>
+      </select>
+      <select id="mark-filter">
+        <option value="">全部处理进度</option>
+        <option value="unmarked">未处理</option>
+        <option value="star">⭐ 待深研</option>
+        <option value="adopt">✅ 已纳入体系</option>
+        <option value="hide">🙈 已忽略</option>
+      </select>
+    </div>
+    <div id="radar-list"><p class="hint">正在加载最新深度情报...</p></div>
+  </section>
+
+  <section id="report" hidden>
+    <div id="report-body"><p class="hint">正在加载完整简报...</p></div>
+  </section>
+
+  <section id="arch" hidden>
+    <div id="arch-body"><p class="hint">正在加载个人体系架构档案...</p></div>
+  </section>
+</main>
+
+<script>
+const MARKS_KEY = 'ai_hub_item_marks_v1';
+const state = {
+  mode: 'curated',
+  curated: null,
+  raw: null,
+  report: '',
+  arch: '',
+  visibleItems: [],
+  marks: JSON.parse(localStorage.getItem(MARKS_KEY) || '{}')
+};
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '#';
+
+function saveMarks() { localStorage.setItem(MARKS_KEY, JSON.stringify(state.marks)); }
+function fmtTime(iso) {
+  if (!iso) return '未知';
+  const d = new Date(iso);
+  return isNaN(d) ? iso : d.toLocaleString('zh-CN', { hour12: false });
+}
+function activeDataset() { return (state.mode === 'curated' && state.curated) ? state.curated : state.raw; }
+
+function updateFilterOptions() {
+  const sel = document.getElementById('cat-filter');
+  const prev = sel.value;
+  const ds = activeDataset();
+  const list = ds?.candidates || [];
+  const isCurated = state.mode === 'curated' && !!state.curated;
+  const keys = [...new Set(list.map(c => isCurated ? c.category : c.source).filter(Boolean))];
+  sel.innerHTML = `<option value="">${isCurated ? '全部分类' : '全部来源'} (${list.length})</option>` +
+    keys.map(k => `<option value="${esc(k)}">${esc(k)}</option>`).join('');
+  if (keys.includes(prev)) sel.value = prev;
+}
+
+function buildDeepDivePrompt(item) {
+  return [
+    `请先拉取我的最新体系架构档案（https://123.57.102.35/ai-hub/context/my_architecture.md），然后结合我的真实架构深度拆解项目「${item.cn_title || item.title}」（${item.title}）：`,
+    `仓库地址：${item.url}`,
+    `已知初步拆解：`,
+    `- 在干什么：${item.what_it_does || ''}`,
+    `- 创新点：${item.innovation_point || ''}`,
+    `- 工程点：${item.engineering_point || ''}`,
+    `- 初步赋能评估：${item.arch_fit || ''}（${item.arch_target || ''}）— ${item.arch_empowerment || ''}`,
+    `请结合我的架构给出：1) 核心源码/机制拆解；2) 接入我现有系统的具体改动点与最小验证方案；3) 潜在坑点与替代方案对比。`
+  ].join('\n');
+}
+
+function renderRadar() {
+  const metaEl = document.getElementById('radar-meta');
+  const ovEl = document.getElementById('radar-overview');
+  const listEl = document.getElementById('radar-list');
+  const isCurated = state.mode === 'curated' && !!state.curated;
+  const ds = activeDataset();
+
+  document.getElementById('mode-curated').classList.toggle('active', state.mode === 'curated');
+  document.getElementById('mode-raw').classList.toggle('active', state.mode === 'raw');
+  document.getElementById('decision-filter').hidden = !isCurated;
+  document.getElementById('mark-filter').hidden = !isCurated;
+
+  if (!ds || !Array.isArray(ds.candidates)) {
+    metaEl.innerHTML = ''; ovEl.innerHTML = '';
+    listEl.innerHTML = '<p class="hint">暂无情报数据。请点击“刷新最新数据”或导入 JSON 文件。</p>';
+    return;
+  }
+
+  if (isCurated) {
+    metaEl.innerHTML = [
+      `<span class="badge">精选时间：${esc(fmtTime(ds.curated_at))}</span>`,
+      `<span class="badge">筛选漏斗：原始 ${esc(ds.raw_count)} → 去重跳过 ${esc(ds.dedup_skipped ?? 0)} → README深拆 ${esc(ds.count)}</span>`,
+      ds.model ? `<span class="badge">模型：${esc(ds.model)}</span>` : ''
+    ].join('');
+    ovEl.innerHTML = ds.weekly_overview
+      ? `<div class="overview"><strong>本周技术风向与体系启发</strong>${esc(ds.weekly_overview)}</div>`
+      : '';
+  } else {
+    metaEl.innerHTML = [
+      `<span class="badge">抓取时间：${esc(fmtTime(ds.fetched_at))}</span>`,
+      `<span class="badge">原始候选：${esc(ds.count ?? ds.candidates.length)} 条</span>`
+    ].join('');
+    ovEl.innerHTML = '';
+  }
+
+  const kw = document.getElementById('search').value.trim().toLowerCase();
+  const filterVal = document.getElementById('cat-filter').value;
+  const decVal = document.getElementById('decision-filter').value;
+  const markVal = document.getElementById('mark-filter').value;
+
+  const items = ds.candidates.filter(item => {
+    const tag = isCurated ? item.category : item.source;
+    if (filterVal && tag !== filterVal) return false;
+    if (isCurated) {
+      if (decVal === 'adopt' && item.arch_fit !== '建议纳入体系') return false;
+      if (decVal === 'deep' && item.deep_dive !== '强烈建议深研') return false;
+      if (decVal === 'ref' && item.arch_fit !== '局部借鉴思路') return false;
+      const m = state.marks[item.url] || '';
+      if (markVal === 'unmarked' && m) return false;
+      if (markVal && markVal !== 'unmarked' && m !== markVal) return false;
+    }
+    if (!kw) return true;
+    const hay = [
+      item.cn_title, item.title, item.what_it_does, item.innovation_point,
+      item.engineering_point, item.arch_fit, item.arch_target, item.arch_empowerment, item.summary
+    ].join(' ').toLowerCase();
+    return hay.includes(kw);
+  });
+
+  state.visibleItems = items;
+  if (!items.length) { listEl.innerHTML = '<p class="hint">没有匹配当前筛选条件的项目。</p>'; return; }
+
+  if (isCurated) {
+    listEl.innerHTML = items.map((item, idx) => {
+      const m = state.marks[item.url] || '';
+      const fitCls = item.arch_fit === '建议纳入体系' ? 'fit-yes' : (item.arch_fit === '局部借鉴思路' ? 'fit-ref' : '');
+      const diveCls = item.deep_dive === '强烈建议深研' ? 'dive-yes' : '';
+      return `
+        <article class="card ${m === 'hide' ? 'dimmed' : ''}">
+          <div class="card-head">
+            <div>
+              <a class="card-title" href="${esc(safeUrl(item.url))}" target="_blank" rel="noopener noreferrer">#${idx + 1} ${esc(item.cn_title)}</a>
+              <div class="card-sub">${esc(item.title)} · ${esc(item.source)} · 原热度 ${esc(item.score)}</div>
+            </div>
+            <div class="card-tags">
+              ${item.category ? `<span class="tag cat">${esc(item.category)}</span>` : ''}
+              ${item.deep_dive ? `<span class="tag ${diveCls}">${esc(item.deep_dive)}</span>` : ''}
+              ${item.arch_fit ? `<span class="tag ${fitCls}">${esc(item.arch_fit)}</span>` : ''}
+            </div>
+          </div>
+          <div class="deep-grid">
+            <div class="deep-row"><b>📌 它在干什么：</b>${esc(item.what_it_does || item.core_value || '')}</div>
+            <div class="deep-row"><b>💡 核心创新点：</b>${esc(item.innovation_point || '暂无')}</div>
+            <div class="deep-row"><b>⚙️ 关键工程点：</b>${esc(item.engineering_point || '暂无')}</div>
+            <div class="deep-row emp"><b>🧩 体系赋能（${esc(item.arch_target || '未指定')}）：</b>${esc(item.arch_empowerment || item.arch_reason || '')}（深研建议：${esc(item.deep_dive || '')} — ${esc(item.deep_dive_reason || '')}）</div>
+          </div>
+          <div class="card-actions">
+            <button data-act="mark" data-val="star" data-idx="${idx}" class="${m === 'star' ? 'on-star' : ''}">⭐ 待深研</button>
+            <button data-act="mark" data-val="adopt" data-idx="${idx}" class="${m === 'adopt' ? 'on-adopt' : ''}">✅ 已纳入</button>
+            <button data-act="mark" data-val="hide" data-idx="${idx}" class="${m === 'hide' ? 'on-hide' : ''}">🙈 忽略</button>
+            <button data-act="copy" data-idx="${idx}" class="copy-btn">📋 复制带架构上下文的追问词</button>
+          </div>
+        </article>
+      `;
+    }).join('');
+  } else {
+    listEl.innerHTML = items.map((item, idx) => `
+      <article class="card">
+        <div class="card-head">
+          <a class="card-title" href="${esc(safeUrl(item.url))}" target="_blank" rel="noopener noreferrer">#${idx + 1} ${esc(item.title)}</a>
+          <div class="card-tags">
+            ${item.source ? `<span class="tag">${esc(item.source)}</span>` : ''}
+            ${item.score !== undefined ? `<span class="tag">Score: ${esc(item.score)}</span>` : ''}
+          </div>
+        </div>
+        ${item.summary ? `<p style="margin:.5rem 0 0">${esc(item.summary)}</p>` : ''}
+      </article>
+    `).join('');
+  }
+}
+
+document.getElementById('radar-list').addEventListener('click', async e => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const item = state.visibleItems[Number(btn.dataset.idx)];
+  if (!item) return;
+  if (btn.dataset.act === 'mark') {
+    const val = btn.dataset.val;
+    if (state.marks[item.url] === val) delete state.marks[item.url];
+    else state.marks[item.url] = val;
+    saveMarks(); renderRadar();
+  } else if (btn.dataset.act === 'copy') {
+    const promptText = buildDeepDivePrompt(item);
+    try {
+      await navigator.clipboard.writeText(promptText);
+      const orig = btn.textContent;
+      btn.textContent = '✅ 已复制，去微信粘贴追问';
+      setTimeout(() => { btn.textContent = orig; }, 2200);
+    } catch {
+      window.prompt('复制以下追问词发给微信机器人即可深挖：', promptText);
+    }
+  }
+});
+
+function renderTextTabs() {
+  document.getElementById('report-body').innerHTML = state.report
+    ? `<pre>${esc(state.report)}</pre>`
+    : '<p class="hint">暂无完整简报内容。</p>';
+  document.getElementById('arch-body').innerHTML = state.arch
+    ? `<pre>${esc(state.arch)}</pre>`
+    : '<p class="hint">暂无架构档案内容。</p>';
+}
+
+async function loadRemote() {
+  if (!location.protocol.startsWith('http')) {
+    document.getElementById('radar-list').innerHTML = '<p class="hint">当前为本地 file:// 模式，请导入 JSON/MD，或通过 HTTPS 网址访问自动加载。</p>';
+    return;
+  }
+  try {
+    const [rCurated, rRaw, rMd, rArch] = await Promise.all([
+      fetch('./outputs/curated_candidates.json', { cache: 'no-store', credentials: 'same-origin' }),
+      fetch('./archives/latest_candidates.json', { cache: 'no-store', credentials: 'same-origin' }),
+      fetch('./outputs/latest_report.md', { cache: 'no-store', credentials: 'same-origin' }),
+      fetch('./context/my_architecture.md', { cache: 'no-store', credentials: 'same-origin' })
+    ]);
+    state.curated = rCurated.ok ? await rCurated.json() : null;
+    state.raw = rRaw.ok ? await rRaw.json() : null;
+    state.report = rMd.ok ? await rMd.text() : '';
+    state.arch = rArch.ok ? await rArch.text() : '';
+    updateFilterOptions();
+    renderRadar();
+    renderTextTabs();
+  } catch (err) {
+    document.getElementById('radar-list').innerHTML = `<p class="err">请求异常：${esc(err.message)}</p>`;
+  }
+}
+
+document.getElementById('mode-curated').addEventListener('click', () => { state.mode = 'curated'; document.getElementById('cat-filter').value = ''; updateFilterOptions(); renderRadar(); });
+document.getElementById('mode-raw').addEventListener('click', () => { state.mode = 'raw'; document.getElementById('cat-filter').value = ''; updateFilterOptions(); renderRadar(); });
+document.getElementById('refresh').addEventListener('click', loadRemote);
+document.getElementById('search').addEventListener('input', renderRadar);
+document.getElementById('cat-filter').addEventListener('change', renderRadar);
+document.getElementById('decision-filter').addEventListener('change', renderRadar);
+document.getElementById('mark-filter').addEventListener('change', renderRadar);
+document.getElementById('clear').addEventListener('click', () => {
+  state.curated = null; state.raw = null; state.report = ''; state.arch = '';
+  renderRadar(); renderTextTabs();
+});
+
+document.querySelectorAll('nav button').forEach(btn => btn.addEventListener('click', () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.remove('active'));
+  document.querySelectorAll('main > section').forEach(x => x.hidden = true);
+  btn.classList.add('active');
+  document.getElementById(btn.dataset.tab).hidden = false;
+}));
+
+loadRemote();
+</script>
+</body>
+</html>
