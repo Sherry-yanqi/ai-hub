@@ -23,6 +23,29 @@ def next_monday_0800_utc(now: datetime) -> datetime:
     cand = now.replace(hour=8, minute=0, second=0, microsecond=0) + timedelta(days=(0 - now.weekday()) % 7)
     return cand + timedelta(days=7) if cand <= now else cand
 
+def host_metrics() -> dict:
+    du = shutil.disk_usage("/")
+    disk_free_gb = round(du.free / (1024 ** 3), 1)
+    disk_used_pct = round((du.used / du.total) * 100.0, 1) if du.total else 0.0
+    mem_total_mb, mem_avail_mb = 0, 0
+    mi = Path("/proc/meminfo")
+    if mi.exists():
+        kv = {}
+        for line in mi.read_text(encoding="utf-8", errors="ignore").splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[1].isdigit():
+                kv[parts[0].rstrip(":")] = int(parts[1])
+        mem_total_mb = round(kv.get("MemTotal", 0) / 1024)
+        mem_avail_mb = round(kv.get("MemAvailable", kv.get("MemFree", 0)) / 1024)
+    healthy = (disk_used_pct < 85.0) and (mem_avail_mb == 0 or mem_avail_mb >= 200)
+    return {
+        "status": "ok" if healthy else "warn",
+        "disk_free_gb": disk_free_gb,
+        "disk_used_pct": disk_used_pct,
+        "mem_avail_mb": mem_avail_mb,
+        "mem_total_mb": mem_total_mb,
+    }
+
 def main() -> int:
     now = datetime.now(timezone.utc)
     vault_dir = Path("/home/lixianrui/vault")
@@ -81,6 +104,7 @@ def main() -> int:
         "generated_at": now.isoformat(timespec="seconds"),
         "pipeline_status": "ok" if pipe_ok else "stale",
         "cron": {"active": cron_active, "next_run_utc": next_monday_0800_utc(now).isoformat(timespec="seconds")},
+        "host": host_metrics(),
         "metrics": {**curated_stats, "history_pool_count": hist_count},
         "artifacts": artifacts,
         "log_tail": log_tail,

@@ -1,0 +1,41 @@
+name: Application or data incident
+description: Sanitized investment application, data, or research-rule incident
+title: "[application] "
+labels: [incident, application]
+body:
+  - type: markdown
+    attributes:
+      value: Do not include credentials, database content, personal data, prompts, or raw logs.
+  - type: input
+    id: deploy_sha
+    attributes:
+      label: Deployment SHA
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      options: [staging, production]
+    validations:
+      required: true
+  - type: input
+    id: classification
+    attributes:
+      label: Error classification
+    validations:
+      required: true
+  - type: input
+    id: occurred_at
+    attributes:
+      label: Occurrence time (UTC)
+    validations:
+      required: true
+  - type: input
+    id: trace_id
+    attributes:
+      label: Trace ID
+  - type: textarea
+    id: redacted_log
+    attributes:
+      label: Redacted log excerpt

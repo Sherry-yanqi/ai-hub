@@ -1,0 +1,14 @@
+model_list: []
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+litellm_settings:
+  turn_off_message_logging: true
+  set_verbose: false
+
+# Example only. Confirm provider region, model availability and pricing first.
+# model_list:
+#   - model_name: bailian-qwen
+#     litellm_params:
+#       model: openai/qwen-plus
+#       api_base: os.environ/BAILIAN_API_BASE
+#       api_key: os.environ/BAILIAN_API_KEY

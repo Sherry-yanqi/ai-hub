@@ -1,0 +1,25 @@
+{
+	admin off
+	email {$ACME_EMAIL}
+}
+
+{$PUBLIC_DOMAIN} {
+	encode zstd gzip
+
+	@allowed path /v1/models /v1/chat/completions /health
+	handle @allowed {
+		reverse_proxy 127.0.0.1:4000
+	}
+
+	handle {
+		respond "Not Found" 404
+	}
+
+	log {
+		output file /var/log/caddy/ai-gateway-access.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+		format json
+	}
+}

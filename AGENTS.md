@@ -3,11 +3,12 @@
 > 本文件供 ChatGPT Codex、Muse 及所有自动化 Agent 读取。修改本仓库或执行自动化任务前必须严格遵守以下定位、隐私红线与验收门禁。
 
 ## 1. 仓库定位与架构边界（Hub-and-Spoke）
-- **核心定位**：个人全场景决策中枢（AI 工程雷达 + 个人记账与消费参谋 + 多域统一驾驶舱 + Webhook 自动部署总线 + 离线门禁与技能库）。
+- **核心定位**：个人全场景决策中枢（AI 工程雷达 + 个人记账与消费参谋 + 多域统一驾驶舱 + Webhook 自动部署总线 + 离线门禁与技能库 + 基础设施运维模板）。
 - **允许放入本仓库的内容**：
   - 轻量级情报采集、千问清洗与状态探针脚本（`scripts/`）
   - 离线结构校验、防幻觉守卫与测试套件（`scripts/guards/`、`tests/`）
   - 标准化可复用 Agent 技能文档（`skills/`）
+  - 脱敏运维模板、健康检查脚本与操作手册（`ops/`、`.github/`）
   - 单文件零内嵌数据驾驶舱（`dashboard.html`）与轻量 Webhook/API 服务（`scripts/webhook_deploy.py`）
   - 轻量级个人模块（如个人记账与消费前参谋）
 - **严禁放入本仓库的内容（负面清单）**：
@@ -39,8 +40,15 @@
 - `curated_candidates.json`：AI 工程雷达深度拆解结果
 - `quant_signals.json`：量化投研信号（`MA10趋势 + 动量 + 估值护栏`）
 - `media_opportunities.json`：自媒体选题钩子与兼职商机雷达
-- `system_status.json`：全任务健康状态与调度探针数据
+- `roadmap_tasks.json`：个人 OS 演进任务路线图
+- `system_status.json`：全任务健康状态、产物新鲜度与 ECS 资源探针数据
 
 ## 6. 离线门禁与 PR 测试要求
 - 离线校验（`scripts/guards/`）覆盖路径白名单、工具白名单与参数完整性，防止路径穿越与符号链接逃逸；结构校验通过不等于生产权限已开通，历史批准不可重放。
 - 任何 PR 提交前必须确保 `python3 -m unittest discover -s tests -v` 全部通过。
+
+## 7. 基础设施与运维安全红线（`ops/`）
+- **小规格主机约束**：ECS 为 2 vCPU / 1.8 GiB 内存配置，任何新容器必须设置内存与 CPU 上限；临时测试环境用完即清理，部署前须确认可用内存与磁盘余量。
+- **网络与服务隔离**：所有后端端口一律绑定回环地址 `127.0.0.1`（禁止 `0.0.0.0` 暴露内部端口），保持 Caddy 管理接口隔离；量化系统与中枢使用独立目录，防止发布时误重启 Caddy、SSH 或代理进程。
+- **数据保护与最小权限**：发布脚本绝不覆盖生产环境 SQLite / Parquet 文件；SQLite 备份须使用在线备份并校验；Bot / 助手仅限仓库只读与提 PR 草案权限，严禁授予服务器 SSH 私钥、云管理员凭据或免审合并权限。
+- **配置模板目录**：`ops/templates/` 仅存放 `.example` 脱敏示例，真实环境变量统一保存在 `/home/lixianrui/vault/`，推送前可运行 `bash ops/scripts/validate-repository.sh` 复核。

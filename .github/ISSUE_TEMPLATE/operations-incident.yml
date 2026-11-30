@@ -1,0 +1,41 @@
+name: Server operations incident
+description: Sanitized Docker, resource, TLS, network, or deployment incident
+title: "[operations] "
+labels: [incident, operations]
+body:
+  - type: markdown
+    attributes:
+      value: Do not include credentials, database content, personal data, prompts, or raw logs.
+  - type: input
+    id: deploy_sha
+    attributes:
+      label: Deployment SHA
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      options: [staging, production, host]
+    validations:
+      required: true
+  - type: input
+    id: classification
+    attributes:
+      label: Error classification
+    validations:
+      required: true
+  - type: input
+    id: occurred_at
+    attributes:
+      label: Occurrence time (UTC)
+    validations:
+      required: true
+  - type: input
+    id: trace_id
+    attributes:
+      label: Trace ID
+  - type: textarea
+    id: redacted_log
+    attributes:
+      label: Redacted log excerpt

@@ -177,6 +177,7 @@ const DONE_TASKS_KEY = 'ai_hub_done_tasks_v1';
 const DEMO_DATA = {
   sysStatus: {
     pipeline_status: 'ok',
+    host: { status: 'ok', disk_free_gb: 21.4, disk_used_pct: 46.5, mem_avail_mb: 740, mem_total_mb: 1840 },
     cron: { active: true, next_run_utc: '2026-12-07T08:00:00Z' },
     metrics: { raw_count: 42, dedup_skipped: 18, curated_count: 8, model: 'qwen-plus', history_pool_count: 156 },
     artifacts: {
@@ -275,6 +276,7 @@ async function renderArchStatus() {
     <div class="kpi"><div class="kpi-label"><span>AI 工程雷达流水线</span>${badge(s.pipeline_status)}</div><div class="kpi-val">${esc(m.curated_count || 0)} 精选 / ${esc(m.raw_count || 0)} 原始</div><div class="kpi-sub">模型 ${esc(m.model || 'qwen-plus')} · 去重跳过 ${esc(m.dedup_skipped || 0)} 条</div></div>
     <div class="kpi"><div class="kpi-label"><span>金融量化信号总线</span>${badge(qOk ? 'ok' : 'stale', qOk ? '已接入' : '待导出')}</div><div class="kpi-val">${qOk ? d.quant.signals.length + ' 个监控标的' : '等待量化库输出'}</div><div class="kpi-sub">框架：MA10趋势 + 动量 + 估值护栏</div></div>
     <div class="kpi"><div class="kpi-label"><span>知识沉淀与去重库</span><span class="pill ok">运行中</span></div><div class="kpi-val">⭐ ${starCnt} 待深研 · ✅ ${adoptCnt} 已纳入</div><div class="kpi-sub">45天历史去重池已收录 ${esc(m.history_pool_count || 0)} 项</div></div>
+    ${s.host ? `<div class="kpi"><div class="kpi-label"><span>ECS 宿主机资源</span>${badge(s.host.status, s.host.status === 'ok' ? '余量充足' : '偏紧')}</div><div class="kpi-val">可用内存 ${esc(s.host.mem_avail_mb)} MB</div><div class="kpi-sub">磁盘剩余 ${esc(s.host.disk_free_gb)} GB (已用 ${esc(s.host.disk_used_pct)}%)</div></div>` : ''}
   `;
 
   const cAi = arts.curated_candidates?.status === 'ok' ? 'okNode' : 'warnNode';
