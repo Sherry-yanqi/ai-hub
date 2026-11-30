@@ -80,7 +80,7 @@ def main(argv=None):
         try:
             output = pr_review.call_provider(
                 "qwen", key, rules, {"title": pr_review.sanitize_text(case["title"], redact)},
-                pr_review.sanitize_text(case["diff"], redact),
+                pr_review.sanitize_text(case["diff"], redact, preserve_lines=True),
             )
         except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
             print(f"用例 {case['id']} 调用千问失败（{type(error).__name__}），停止评测。")
