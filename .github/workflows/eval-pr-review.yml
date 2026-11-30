@@ -1,0 +1,28 @@
+name: PR Review Evaluation
+
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/pr_review.py'
+      - 'AGENTS.md'
+      - 'evals/**'
+      - 'ops/scripts/eval_pr_review.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check per-tag Qwen review baseline
+        env:
+          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
+        run: python3 ops/scripts/eval_pr_review.py
