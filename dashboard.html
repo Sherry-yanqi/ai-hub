@@ -21,9 +21,9 @@ header{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:.6rem
 .brand-mark{display:grid;place-items:center;border:1px solid var(--line);width:2.1rem;height:2.1rem;border-radius:8px;background:var(--tint);color:var(--accent);font-size:.72rem;font-weight:750}
 h1{font-size:1rem;margin:0 auto 0 0;white-space:nowrap}
 #global-search{width:min(27vw,23rem);background:var(--soft)}
-.primary,button.active,.demo-on{background:var(--tint);color:var(--accent)}
-.demo-banner{display:none;padding:.4rem 1rem;text-align:center;background:var(--tint);color:var(--accent)}
-.demo-banner.show{display:block}
+.primary,button.active{background:var(--tint);color:var(--accent)}
+.sync-info{display:grid;white-space:nowrap;font-size:.76rem;color:var(--muted);line-height:1.35}
+.sync-info .pill{white-space:normal}
 main{display:grid;grid-template-columns:11.5rem minmax(0,1fr);max-width:1510px;margin:auto;gap:clamp(1rem,3vw,2rem);padding:1.5rem clamp(.85rem,3vw,2rem) 3rem}
 nav{grid-row:1 / span 2;position:sticky;top:5rem;display:grid;gap:.22rem;align-self:start}
 nav button{border-color:transparent;background:transparent;text-align:left;color:var(--muted);min-width:0}
@@ -31,6 +31,7 @@ nav button.active{color:var(--accent);background:var(--tint);font-weight:650}
 #business-nav{display:grid;margin-left:.6rem;border-left:1px solid var(--line);padding-left:.35rem}
 #business-nav button{font-size:.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 main>section{min-width:0;grid-column:2}
+#source-warnings{grid-column:2}
 .bento-wide{grid-column:1/-1}
 .compact{padding:.55rem .65rem;margin-bottom:.4rem}
 .page-heading{margin-bottom:1.15rem}
@@ -104,7 +105,7 @@ pre{white-space:pre-wrap;margin:0}
   nav{grid-row:auto;position:static;display:flex;flex-wrap:wrap}
   nav button{background:var(--panel);border:1px solid var(--line);font-size:.8rem}
   #business-nav{display:flex;flex-wrap:wrap;flex-basis:100%;margin:0;padding:0;border:0;gap:.25rem}
-  .toolbar,main>section{grid-column:1;margin-bottom:0}
+  .toolbar,main>section,#source-warnings{grid-column:1;margin-bottom:0}
 }
 @media(max-width:540px){.bento{grid-template-columns:minmax(0,1fr)}.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi,.panel-box,.card{padding:.68rem}.kpi-val{font-size:1.23rem}}
 @media(prefers-reduced-motion:reduce){.drawer[open]{animation:none}}
@@ -116,10 +117,10 @@ pre{white-space:pre-wrap;margin:0}
   <h1>ai-hub 总控台</h1>
   <input id="global-search" type="search" placeholder="搜索当前页面 · /" aria-label="搜索当前页面">
   <button id="theme-toggle" type="button">深色</button>
-  <button id="demo-toggle">演示模式</button>
-  <button id="refresh" class="primary">刷新</button>
+  <div class="sync-info" aria-live="polite"><span id="sync-indicator" class="hint">连接中</span><span>最后更新 <time id="sync-time">—</time></span></div>
+  <button id="auto-refresh" type="button" aria-pressed="true">自动刷新：开</button>
+  <button id="refresh" class="primary" type="button">手动刷新</button>
 </header>
-<div id="demo-banner" class="demo-banner">演示模式已开启 · 当前展示仿真数据</div>
 <main>
   <nav aria-label="驾驶舱导航">
     <button data-tab="arch_status" class="active">总览</button>
@@ -142,6 +143,7 @@ pre{white-space:pre-wrap;margin:0}
     </div>
     <label>排序 <select id="global-sort"><option value="priority">优先级</option><option value="latest">最新</option><option value="score">评分</option></select></label>
   </div>
+  <div id="source-warnings" class="hint" aria-live="polite" hidden></div>
   <section id="arch_status">
     <div class="page-heading">
       <h2>总览</h2>
@@ -283,64 +285,6 @@ pre{white-space:pre-wrap;margin:0}
 const MARKS_KEY = 'ai_hub_item_marks_v1';
 const DONE_TASKS_KEY = 'ai_hub_done_tasks_v1';
 
-const DEMO_DATA = {
-  sysStatus: {
-    pipeline_status: 'ok',
-    host: { status: 'ok', disk_free_gb: 21.4, disk_used_pct: 46.5, mem_avail_mb: 740, mem_total_mb: 1840 },
-    ops: {
-      security_clean: true,
-      services: [
-        { name: 'GitHub Webhook 自动部署总线', endpoint: '127.0.0.1:8765', status: 'ok', detail: 'HTTP 200 监听正常 (演示仿真)' },
-        { name: 'Caddy HTTPS 反向代理网关', endpoint: '0.0.0.0:443 -> 容器', status: 'ok', detail: 'caddy-proxy (Up 14 days)' },
-        { name: 'Cron 后台定时调度守护', endpoint: '系统 crontab', status: 'ok', detail: 'ai_radar 每周定时已挂载' },
-        { name: '仓库零密钥安全扫描基线', endpoint: 'Git 跟踪树审计', status: 'ok', detail: '无 .env / 私钥 / 数据库文件入库' }
-      ],
-      scripts: ['health-check.sh', 'validate-repository.sh', 'validate-manifest.sh', 'deploy.sh', 'rollback.sh'],
-      templates: ['ops/templates/caddy/Caddyfile.example', 'ops/templates/deploy/docker-compose.yml', 'ops/templates/litellm/config.yaml']
-    },
-    cron: { active: true, next_run_utc: '2026-12-07T08:00:00Z' },
-    metrics: { raw_count: 42, dedup_skipped: 18, curated_count: 8, model: 'qwen-plus', history_pool_count: 156 },
-    artifacts: {
-      curated_candidates: { path: 'outputs/curated_candidates.json', status: 'ok', updated_at: '2026-11-30T08:05:00Z', age_hours: 1.2, size_bytes: 18420 },
-      quant_signals: { path: 'outputs/quant_signals.json', status: 'ok', updated_at: '2026-11-30T08:10:00Z', age_hours: 1.1, size_bytes: 4120 },
-      roadmap_tasks: { path: 'outputs/roadmap_tasks.json', status: 'ok', updated_at: '2026-11-30T08:12:00Z', age_hours: 1.0, size_bytes: 3890 },
-      wechat_digest: { path: 'outputs/wechat_digest.txt', status: 'ok', updated_at: '2026-11-30T08:06:00Z', age_hours: 1.2, size_bytes: 3250 },
-      architecture_doc: { path: 'context/my_architecture.md', status: 'ok', updated_at: '2026-11-30T07:30:00Z', age_hours: 1.8, size_bytes: 5410 }
-    },
-    log_tail: '[2026-11-30 08:00:01 UTC] INFO ai_radar fetched 42 candidates\n[2026-11-30 08:04:52 UTC] INFO qwen_curate ok: 8 deep-dived items exported\n[2026-11-30 08:10:03 UTC] INFO quant_signals synced to vault/outputs/'
-  },
-  roadmap: {
-    updated_at: '2026-11-30T08:12:00Z',
-    overview: '【演示仿真】个人 OS 演进路线图：底座自动部署与驾驶舱已竣工，当前推进量化信号总线、本地财务参谋与自媒体商机雷达。',
-    tasks: [
-      { id: 'D01', priority: 'P0', domain: '底座收尾', title: '清理历史遗留仓库并完成全量门禁校验', detail: '将旧仓库的离线守卫与可复用技能迁入主仓并跑通全套单元测试。', target_repo: 'ai-hub', status: 'done', prompt: '运行 python3 -m unittest discover -s tests -v 验证门禁通过。' },
-      { id: 'D02', priority: 'P1', domain: '金融量化', title: '打通量化信号总线（quant_signals.json）', detail: '将 MA10 趋势、动量与估值护栏计算结果标准化导出至数据总线。', target_repo: 'investment-research-system', status: 'todo', prompt: '请编写量化信号导出脚本并写入 outputs/quant_signals.json。' },
-      { id: 'D03', priority: 'P1', domain: '个人财务', title: '落地本地 SQLite 记账与消费前 AI 参谋', detail: '本地存储账单明细，仅向外部大模型发送脱敏汇总特征进行消费前评估。', target_repo: 'ai-hub', status: 'todo', prompt: '请创建本地 SQLite 财务账本与脱敏消费评估脚本。' },
-      { id: 'D04', priority: 'P2', domain: '自媒体增长', title: '初始化独立自媒体选题与商机雷达仓库', detail: '按标准建仓技能创建独立仓库，每日抓取热门选题钩子与高匹配需求。', target_repo: 'social-media-radar', status: 'todo', prompt: '请按建仓技能初始化 social-media-radar 仓库与 AGENTS.md。' }
-    ]
-  },
-  quant: {
-    updated_at: '2026-11-30T08:10:00Z',
-    strategy_framework: 'MA10趋势 + 动量 + 估值护栏',
-    market_regime: '【演示仿真】宽基结构分化：价值红利处于 MA10 上方且估值安全；高弹性成长板块动量占优但接近估值警戒区。',
-    signals: [
-      { asset: '示例标的 A（中证红利指数）', ma10_trend: 'above', momentum_rank: 78, valuation_percentile: 28.5, guardrail_status: 'ok', action_hint: '站稳 MA10 且估值处于历史 30% 分位以下，维持标准底仓配置。' },
-      { asset: '示例标的 B（沪深300宽基）', ma10_trend: 'above', momentum_rank: 65, valuation_percentile: 46.0, guardrail_status: 'ok', action_hint: '趋势向上、估值中性，按月度定投节奏正常执行。' },
-      { asset: '示例标的 C（科创成长ETF）', ma10_trend: 'above', momentum_rank: 92, valuation_percentile: 81.4, guardrail_status: 'warn', action_hint: '动量排名靠前但估值分位突破 80%，触发估值护栏预警，暂停新增追高。' },
-      { asset: '示例标的 D（周期资源ETF）', ma10_trend: 'below', momentum_rank: 31, valuation_percentile: 54.0, guardrail_status: 'block', action_hint: '月线跌破 MA10 趋势过滤线，触发风控拦截，保持空仓观望。' }
-    ]
-  },
-  curated: {
-    curated_at: '2026-11-30T08:05:00Z', raw_count: 42, dedup_skipped: 18, count: 2, model: 'qwen-plus',
-    weekly_overview: '【演示仿真】本周开源社区聚焦轻量级 Agent 记忆压缩与本地 SQLite 向量检索，与个人单机低依赖架构高度契合。',
-    candidates: [
-      { title: 'demo-org/sqlite-graph-memory', cn_title: '单文件 SQLite 轻量记忆图谱引擎', source: 'GitHub Trending', score: 1280, category: 'Agent 记忆与检索', deep_dive: '强烈建议深研', arch_fit: '建议纳入体系', arch_target: 'vault/personal_os.db', what_it_does: '用纯 Python + SQLite 实现实体关系与时间线记忆检索，无需外挂向量数据库。', innovation_point: '将图遍历与 BM25 融合进单条 SQL 查询，冷启动低于 15ms。', engineering_point: '零第三方重型依赖，单文件可直接随 vault 目录迁移。', arch_empowerment: '可直接融入个人记账与自媒体选题库，实现跨时间关联检索。', url: 'https://github.com/example/sqlite-graph-memory' },
-      { title: 'demo-org/mcp-quant-bridge', cn_title: '标准化金融因子 MCP 协议适配器', source: 'Hacker News', score: 640, category: '金融量化工具', deep_dive: '强烈建议深研', arch_fit: '局部借鉴思路', arch_target: 'investment-research-system', what_it_does: '将行情与估值分位计算封装为标准 MCP 只读工具供大模型调用。', innovation_point: '内置只读沙箱与数值校验，杜绝大模型幻觉编造财务指标。', engineering_point: 'JSON Schema 契约输出，天然适配驾驶舱前端渲染。', arch_empowerment: '可借鉴其契约校验模式，规范化量化库到驾驶舱的信号导出。', url: 'https://github.com/example/mcp-quant-bridge' }
-    ]
-  },
-  arch: '# 个人 OS 五层协同架构（脱敏演示版）\n\n```mermaid\nflowchart LR\n    A["手机 Codex / Gemini"] --> B["GitHub 单一真源"]\n    B -->|"Webhook 自动部署"| C["ECS 自动化引擎"]\n    C --> D["Vault 数据总线"]\n    D --> E["统一驾驶舱 & 微信助手"]\n```'
-};
-
 function storedRecord(key) {
   try { const result = JSON.parse(localStorage.getItem(key)); return result && typeof result === 'object' && !Array.isArray(result) ? result : {}; }
   catch { return {}; }
@@ -350,7 +294,7 @@ function store(key, value) { try { localStorage.setItem(key, value); } catch {} 
 const state = {
   page: 'arch_status', filter: 'all', details: new Map(), failures: {}, modules: [], rejected: [],
   moduleData: {}, moduleErrors: {}, registryReady: false,
-  demo: false, mode: 'curated', docTab: 'arch', opsDocTab: 'OPERATIONS.md',
+  reachable: false, lastUpdated: null, mode: 'curated', docTab: 'arch', opsDocTab: 'OPERATIONS.md',
   opsDocsCache: {},
   live: { curated: null, raw: null, quant: null, roadmap: null, sysStatus: null, report: '', arch: '' },
   visibleItems: [],
@@ -362,6 +306,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const fmtTime = iso => { if (!iso) return '未生成'; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString('zh-CN', { hour12: false }); };
 const badge = (st, label) => `<span class="pill ${esc(st)}">${esc(label || ({ok:'正常',stale:'超期',error:'异常',missing:'未接入',above:'站上 MA10',below:'跌破 MA10',warn:'护栏预警',block:'护栏拦截',done:'已完成',todo:'待推进'}[st] || st))}</span>`;
 
+const OPS_DOCS = ['OPERATIONS.md','BACKUP_RESTORE.md','SECURITY_AUDIT.md'];
 const ALERTS = ['error', 'stale', 'warn', 'missing', 'block', 'failed', 'failure'];
 const SOURCES = {
   curated: ['outputs/curated_candidates.json', 'candidates'],
@@ -372,13 +317,14 @@ const SOURCES = {
   report: ['outputs/latest_report.md', 'text'],
   arch: ['context/my_architecture.md', 'text'],
   baseline: ['evals/baseline.json'],
+  github: ['github'],
   gates: ['outputs/pr_review_status.json'],
   reports: ['outputs/research_reports.json', 'items']
 };
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const records = value => Array.isArray(value) ? value.filter(object) : [];
 const text = value => typeof value === 'string' ? value.trim() : '';
-const statusLabel = {active:'活跃',beta:'试运行',paused:'暂停',ok:'正常',error:'异常',warn:'预警',stale:'超期',missing:'缺失',block:'拦截',failed:'失败',failure:'失败',success:'通过',passed:'通过'};
+const statusLabel = {active:'活跃',beta:'试运行',paused:'暂停',ok:'正常',error:'异常',warn:'预警',stale:'超期',missing:'缺失',block:'拦截',failed:'失败',failure:'失败',success:'通过',passed:'通过',pending:'进行中',cancelled:'已取消',skipped:'已跳过',timed_out:'超时'};
 const safeRemote = value => {
   try {
     const url = new URL(text(value));
@@ -446,7 +392,7 @@ function selectItems(items, options = {}) {
 const noMatch = '<p class="empty">没有符合当前筛选的条目。</p>';
 const empty = (message, source) => `<div class="empty">${esc(message)} <button type="button" data-retry="${esc(source)}">重试</button></div>`;
 function sourceMessage(key, fallback) {
-  return state.failures[key] ? '未能读取 ' + state.failures[key] + '。' : fallback;
+  return state.failures[key] ? '本次未能读取 ' + state.failures[key] + (state.live[key] != null || key === 'modules' && state.registryReady ? '，显示上次数据。' : '。') : fallback;
 }
 const titleButton = (title, key) => `<button class="card-title" type="button" data-detail="${esc(key)}">${esc(title)}</button>`;
 function detail(key, title, body, meta = [], url = '', extra = {}) {
@@ -496,7 +442,7 @@ function openDetail(key, parentKey) {
     data.textContent = JSON.stringify(item.extraData,null,2);
     body.append(data);
   }
-  if (item.iframe && !state.demo) {
+  if (item.iframe) {
     const frame = document.createElement('iframe');
     frame.title = item.title;
     frame.setAttribute('sandbox', 'allow-scripts');
@@ -537,7 +483,6 @@ function moduleDetail(module) {
      extraData: native && !items.length && object(data) ? data : null});
 }
 function moduleCards(limit, includeTemplates = true) {
-  if (state.demo) return '<p class="empty">演示模式暂停读取业务内容。</p>';
   if (!state.modules.length) return empty(sourceMessage('modules', '暂无已配置业务。'), 'modules');
   const entries = selectItems(state.modules.filter(module => includeTemplates || !module.template), {
     alert: module => Boolean(state.moduleErrors[module.id]), pending: module => module.status === 'beta',
@@ -557,12 +502,16 @@ function moduleCards(limit, includeTemplates = true) {
   }).join('') || noMatch;
 }
 
-function renderBusiness() {
+function renderBusinessNav() {
   const nav = document.getElementById('business-nav');
-  nav.innerHTML = state.demo ? '' : state.modules.filter(module => !module.template).map(module =>
+  const entries = state.modules.filter(module => !module.template).map(module =>
     `<button type="button" data-module="${esc(module.id)}">${esc(module.icon + ' ' + module.name)}</button>`).join('');
+  if (nav.innerHTML !== entries) nav.innerHTML = entries;
+}
+function renderBusiness() {
   document.getElementById('business-grid').innerHTML = moduleCards(Infinity) +
-    (!state.demo && state.rejected.length ? empty('已略过无效的第 ' + state.rejected.join('、') + ' 项配置。', 'modules') : '');
+    (state.failures.modules && state.modules.length ? empty(sourceMessage('modules',''),'modules') : '') +
+    (state.rejected.length ? empty('已略过无效的第 ' + state.rejected.join('、') + ' 项配置。', 'modules') : '');
 }
 
 function digestRow(key, title, sub) {
@@ -580,13 +529,16 @@ function radarDetail(item, key) {
      item.arch_target, item.published_at || item.updated_at], safeRemote(item.url || item.link));
 }
 function gateStatus(data) {
+  const run = data.github?.['eval-pr-review.yml'];
+  if (run) return run.status === 'completed' ? run.conclusion : 'pending';
   if (Object.entries(data.baseline || {}).some(([tag, target]) =>
     Number.isInteger(target) && Number.isInteger(data.gates?.passed?.[tag]) && data.gates.passed[tag] < target)) return 'failed';
-  return data.gates?.status;
+  const validation = data.github?.['validate.yml'];
+  return data.gates?.status || (validation && (validation.status === 'completed' ? validation.conclusion : 'pending'));
 }
 function renderOverview(data) {
   const system = data.sysStatus;
-  const active = state.demo || state.failures.modules || !state.registryReady ? '—' : state.modules.filter(module => module.status === 'active' && !module.template).length;
+  const active = !state.registryReady ? '—' : state.modules.filter(module => module.status === 'active' && !module.template).length;
   const findings = Object.values(system?.artifacts || {}).filter(object);
   const services = records(system?.ops?.services);
   const tracked = [...findings, ...services, ...[system?.host].filter(object)];
@@ -624,19 +576,30 @@ function renderEngineering() {
     .map(([tag,target]) => ({tag,target,current:gate?.passed?.[tag],status:Number.isInteger(gate?.passed?.[tag]) ? gate.passed[tag] >= target ? 'ok' : 'failed' : 'unknown'})));
   const tasks = selectItems([
     {title:'定时任务', status: system?.cron?.active == null ? 'unknown' : system.cron.active ? 'ok' : 'warn',
-      value:system?.cron?.active == null ? '暂无探针' : system.cron.active ? '已启用' : '未启用', detail:'下次运行：' + fmtTime(system?.cron?.next_run_utc)},
+      value:system?.cron?.active == null ? '暂无探针' : system.cron.active ? '已启用' : '未启用', detail:'最近探测：' + fmtTime(system?.runtime_sampled_at || system?.generated_at)},
     {title:'情报处理流水线', status:system?.pipeline_status || 'unknown', value:statusLabel[system?.pipeline_status] || '暂无探针', detail:system?.log_tail},
     ...records(system?.ops?.services).map(service => ({title:service.name,status:service.status,value:statusLabel[service.status] || service.status,detail:service.detail,endpoint:service.endpoint}))
   ]);
   const gateText = gate ? [gate.summary, gate.status, gate.generated_at].filter(Boolean).join('\n') : '';
   const gateKey = detail('engineering:gate', 'PR 审核流水线', gateText, [gate?.generated_at], safeRemote(gate?.url));
+  const github = data.github;
+  const workflows = selectItems(Object.entries({
+    'validate.yml':'CI 验证', 'auto-pr.yml':'自动 PR 审核', 'eval-pr-review.yml':'审核评测'
+  }).flatMap(([workflow,title]) => {
+    const run = github?.[workflow];
+    return run ? [{...run, title, workflow, status:run.status === 'completed' ? run.conclusion : 'pending'}] : [];
+  }));
+  const pulls = selectItems(records(github?.pulls), {pending:() => true});
   document.getElementById('engineering-bento').innerHTML = `
     <section class="panel-box"><h3 class="panel-title">自动化任务</h3>${tasks.map((item,index) =>
       digestRow(detail('engineering:task:' + index,item.title,item.detail,[item.endpoint,item.value]),item.title,item.value)).join('') || noMatch}
       ${!system ? empty(sourceMessage('sysStatus','暂无探针。'),'sysStatus') : ''}</section>
     <section class="panel-box"><h3 class="panel-title">PR 审核流水线</h3>
-      <p class="card-sub">千问合规 → DeepSeek 补审 · Gemini 手动触发</p>
-      ${gate ? digestRow(gateKey,'最近门禁',statusLabel[status] || status || '未知') : empty('暂无机器可读的 PR 运行结果。','gates')}</section>
+      ${workflows.map(run => digestRow(detail('run:' + run.workflow,run.title,'提交 ' + (run.head_sha?.slice(0,7) || '—'),[fmtTime(run.updated_at)],safeRemote(run.html_url)),run.title,statusLabel[run.status] || run.status)).join('')}
+      ${pulls.map(pr => digestRow(detail('pull:' + pr.number,pr.title,'更新时间：' + fmtTime(pr.updated_at),['PR #' + pr.number,pr.draft ? '草稿' : '待合并'],safeRemote(pr.html_url)),pr.title,'#' + pr.number + (pr.draft ? ' · 草稿' : ' · 待合并'))).join('')}
+      ${gate ? digestRow(gateKey,'最近发布的标签明细',fmtTime(gate.generated_at)) : ''}
+      ${!workflows.length && !pulls.length && !gate ? empty('暂无可用 GitHub 运行或 PR 数据。','github') : ''}
+      ${status ? `<p class="card-sub">门禁状态 · ${esc(statusLabel[status] || status)}</p>` : ''}</section>
     <section class="panel-box bento-wide"><h3 class="panel-title">评测标签基线</h3>${baseline ?
       `<div style="overflow:auto"><table><thead><tr><th>标签</th><th>基线</th><th>本次通过</th><th>状态</th></tr></thead><tbody>${evalRows.map((item,index) => {
         const key = detail('eval:' + index,item.tag,'基线 ' + item.target + ' · 本次 ' + (item.current ?? '暂无运行结果'),[statusLabel[item.status]]);
@@ -645,7 +608,6 @@ function renderEngineering() {
 }
 
 function viewData() {
-  if (state.demo) return { ...DEMO_DATA, raw: DEMO_DATA.curated, report: '【演示仿真】完整周报内容在演示模式下已脱敏隐藏。' };
   return state.live;
 }
 
@@ -678,7 +640,6 @@ async function renderArchStatus() {
   const d = viewData();
   const s = d.sysStatus;
   const probeStatus = document.getElementById('probe-status');
-  probeStatus.hidden = state.demo;
   probeStatus.textContent = '最近状态探针采集时间：' + formatProbeTime(s?.generated_at);
   const m = s?.metrics || {}, arts = s?.artifacts || {};
   const qOk = Array.isArray(d.quant?.signals);
@@ -691,6 +652,10 @@ async function renderArchStatus() {
     return `<tr data-row-detail="${key}"><td>${titleButton(r.path,key)}</td><td>${badge(r.status)}</td><td>${esc(fmtTime(r.updated_at))}</td><td>${r.age_hours != null ? esc(r.age_hours) + ' 小时前' : '—'}</td><td>${r.size_bytes != null ? (r.size_bytes/1024).toFixed(1)+' KB' : '—'}</td></tr>`;
   }).join('') || `<tr><td colspan="5">${s ? noMatch : empty(sourceMessage('sysStatus','暂无产物状态。'),'sysStatus')}</td></tr>`;
   document.getElementById('log-tail').textContent = s?.log_tail || '暂无执行日志。';
+  if (s?.log_stale) {
+    document.getElementById('log-tail').insertAdjacentHTML('beforeend',
+      empty(s.log_tail ? '当前日志无法读取，显示上次采集内容。' : '当前日志无法读取。','sysStatus'));
+  }
   const marks = Object.values(state.marks);
   document.getElementById('radar-metrics').textContent = [
     ['原始候选', m.raw_count], ['去重跳过', m.dedup_skipped], ['历史去重池', m.history_pool_count],
@@ -699,39 +664,29 @@ async function renderArchStatus() {
   ].map(([label, value]) => label + ' ' + (value ?? '未记录')).join(' · ');
 
   if (!document.getElementById('topology-details').open) return;
-  const cAi = arts.curated_candidates?.status === 'ok' ? 'okNode' : 'warnNode';
-  const cFin = qOk ? 'okNode' : 'warnNode';
-  const liveFlow = `
+  const flow = document.getElementById('live-flow-diagram');
+  if (s) {
+    const node = status => status === 'ok' ? 'okNode' : status ? 'warnNode' : 'unknownNode';
+    const webhook = records(s.ops?.services).find(service => service.name?.includes('Webhook'));
+    const graph = `
 flowchart LR
-    M["手机 Codex / Gemini<br/>需求拆解与提 PR"]:::okNode -->|"Merge 事件"| W["GitHub Webhook<br/>ECS 秒级自动拉取"]:::okNode
-    W --> HUB["ai-hub 引擎<br/>AI雷达 (${m.curated_count || 0}条) + 财务参谋"]:::${cAi}
-    W --> FIN["investment-research-system<br/>MA10/动量/估值护栏"]:::${cFin}
-    HUB & FIN --> BUS["vault/outputs/<br/>标准化 JSON 数据总线"]:::okNode
-    BUS --> UI["统一多域驾驶舱<br/>${state.demo ? '演示脱敏模式' : '实时生产模式'}"]:::okNode
-    BUS --> WX["微信端 Grok Bot<br/>定时简报与架构追问"]:::okNode
-    classDef okNode fill:#064e3b,stroke:#10b981,color:#ecfdf5,stroke-width:2px;
-    classDef warnNode fill:#78350f,stroke:#f59e0b,color:#fef3c7,stroke-width:2px;
+    W["部署 Webhook"]:::${node(webhook?.status)} --> HUB["情报雷达"]:::${node(arts.curated_candidates?.status)}
+    HUB --> BUS["数据总线"]
+    FIN["量化导出"]:::${node(qOk ? arts.quant_signals?.status || 'ok' : arts.quant_signals?.status)} --> BUS
+    BUS --> UI["驾驶舱 API"]:::${node(state.reachable ? 'ok' : 'error')}
+    classDef okNode stroke:#18804c,stroke-width:2px;
+    classDef warnNode stroke:#9b5c10,stroke-width:2px;
+    classDef unknownNode stroke-dasharray:4 3;
   `;
-  await renderMermaid('live-flow-diagram', liveFlow);
-
+    await renderMermaid('live-flow-diagram', graph);
+  } else {
+    flow.innerHTML = empty(sourceMessage('sysStatus','暂无探针状态。'),'sysStatus');
+  }
   const mmd = (d.arch || '').match(/```mermaid\s*([\s\S]*?)```/i);
-  const fallbackArch = `
-flowchart TB
-    subgraph L1["层级一：手机控制层"]
-      CDX["ChatGPT Codex (改仓提PR)"] --- GEM["Gemini App (架构拆解)"]
-    end
-    subgraph L2["层级二：GitHub 单一真源"]
-      R1["ai-hub (中枢与驾驶舱)"] --- R2["investment-research-system (量化)"] --- R3["social-media-radar (自媒体)"]
-    end
-    subgraph L3["层级三：ECS 自动化与 Vault 隔离层"]
-      EXE["Python 标准库 + 百炼千问"] --> VLT["/vault/ (SQLite + JSON 总线)"]
-    end
-    L1 --> L2 -->|"Webhook 自动部署"| L3
-  `;
-  await renderMermaid('arch-diagram', (mmd && mmd[1].trim()) ? mmd[1].trim() : fallbackArch);
-
-
+  if (mmd?.[1].trim()) await renderMermaid('arch-diagram',mmd[1].trim());
+  else document.getElementById('arch-diagram').innerHTML = empty(sourceMessage('arch','架构文档暂无 Mermaid 图。'),'arch');
 }
+
 
 function renderRoadmap() {
   const rm = viewData().roadmap;
@@ -883,22 +838,14 @@ const SCRIPT_DESC = {
   'rollback.sh': { desc: '服务启动失败时按上一版 Manifest 回滚镜像，不触碰生产数据', cmd: 'cat ops/scripts/rollback.sh' }
 };
 
-async function loadOpsDoc(name) {
-  state.opsDocTab = name;
+function renderOpsDoc() {
+  const name = state.opsDocTab;
   document.querySelectorAll('[data-opsdoc]').forEach(b => b.classList.toggle('active', b.dataset.opsdoc === name));
   const box = document.getElementById('ops-doc-content');
-  if (state.demo) {
-    box.textContent = `【演示仿真】${name}：所有服务绑定 127.0.0.1 回环接口，SQLite 走在线备份并校验加密，敏感 .env 严格隔离于 /vault/ 目录。`;
-    return;
+  box.textContent = state.opsDocsCache[name] || '';
+  if (!state.opsDocsCache[name] || state.failures['doc:' + name]) {
+    box.insertAdjacentHTML('beforeend',empty(state.opsDocsCache[name] ? '本次同步失败，显示上次文档。' : '运维文档暂不可用。','opsDoc'));
   }
-  if (!state.opsDocsCache[name]) {
-    try { state.opsDocsCache[name] = await readStatic('ops/docs/' + name, 'text'); }
-    catch {
-      if (state.opsDocTab === name && !state.demo) box.innerHTML = empty('未能读取运维文档。','opsDoc');
-      return;
-    }
-  }
-  if (state.opsDocTab === name && !state.demo) box.textContent = state.opsDocsCache[name];
 }
 
 function renderOps() {
@@ -910,7 +857,7 @@ function renderOps() {
     kpiEl.innerHTML = empty(sourceMessage('sysStatus','暂无运维状态探针。'),'sysStatus');
     tbody.innerHTML = '<tr><td colspan="4">暂无服务状态。</td></tr>';
     assetsEl.textContent = '暂无纳管资产。';
-    loadOpsDoc(state.opsDocTab);
+    renderOpsDoc();
     return;
   }
   const h = s.host || {}, ops = s.ops;
@@ -920,9 +867,9 @@ function renderOps() {
 
   kpiEl.innerHTML = `
     <div class="kpi"><div class="kpi-label"><span>主机可用内存</span>${badge(h.status, h.status === 'ok' ? '余量充足' : '偏紧')}</div><div class="kpi-val">${esc(h.mem_avail_mb || '-')} / ${esc(h.mem_total_mb || '-')} MB</div><div class="kpi-sub">小规格 ECS (2C/1.8G) 部署前必检项</div></div>
-    <div class="kpi"><div class="kpi-label"><span>根分区磁盘余量</span>${badge((h.disk_used_pct || 0) < 85 ? 'ok' : 'warn')}</div><div class="kpi-val">${esc(h.disk_free_gb || '-')} GB 可用</div><div class="kpi-sub">当前已用 ${esc(h.disk_used_pct || 0)}%</div></div>
+    <div class="kpi"><div class="kpi-label"><span>根分区磁盘余量</span>${h.disk_used_pct == null ? badge('unknown','暂无探针') : badge(h.disk_used_pct < 85 ? 'ok' : 'warn')}</div><div class="kpi-val">${esc(h.disk_free_gb ?? '—')} GB 可用</div><div class="kpi-sub">当前已用 ${esc(h.disk_used_pct ?? '—')}%</div></div>
     <div class="kpi"><div class="kpi-label"><span>核心守护与探针</span>${badge(okSvc === svcs.length ? 'ok' : 'warn')}</div><div class="kpi-val">${okSvc} / ${svcs.length} 项正常</div><div class="kpi-sub">Webhook · Caddy · Cron · 安全基线</div></div>
-    <div class="kpi"><div class="kpi-label"><span>仓库安全审计基线</span>${badge(ops.security_clean ? 'ok' : 'error', ops.security_clean ? '已通过' : '发现风险')}</div><div class="kpi-val">${(Array.isArray(ops.scripts) ? ops.scripts.length : 0)} 脚本 · ${(Array.isArray(ops.templates) ? ops.templates.length : 0)} 模板</div><div class="kpi-sub">零真实密钥入库 · 回环端口隔离</div></div>
+    <div class="kpi"><div class="kpi-label"><span>仓库跟踪文件检查</span>${ops.security_clean == null ? badge('unknown','尚未确认') : badge(ops.security_clean ? 'ok' : 'error', ops.security_clean ? '已通过' : '发现风险')}</div><div class="kpi-val">${(Array.isArray(ops.scripts) ? ops.scripts.length : 0)} 脚本 · ${(Array.isArray(ops.templates) ? ops.templates.length : 0)} 模板</div></div>
   `;
 
   tbody.innerHTML = shownServices.map((x,index) => {
@@ -942,7 +889,7 @@ function renderOps() {
 
   const tplList = (Array.isArray(ops.templates) ? ops.templates : []).map(t => `<span class="tag" style="margin:.2rem .3rem .2rem 0"><code>${esc(t)}</code></span>`).join('');
   assetsEl.innerHTML = scriptCards + `<div class="deep-row emp" style="margin-top:.6rem"><b>🧩 已纳管脱敏配置模板：</b><div style="margin-top:.35rem">${tplList || '暂无模板'}</div></div>`;
-  loadOpsDoc(state.opsDocTab);
+  renderOpsDoc();
 }
 
 function renderDocs() {
@@ -958,24 +905,29 @@ function renderDocs() {
   else container.innerHTML = titleButton(title,detail('document:' + key,title,content)) + '<pre>' + esc(content) + '</pre>';
 }
 
-function renderAll() {
-  document.getElementById('demo-toggle').textContent = state.demo ? '退出演示' : '演示模式';
-  document.getElementById('demo-toggle').classList.toggle('demo-on', state.demo);
-  document.getElementById('demo-banner').classList.toggle('show', state.demo);
-  renderArchStatus();
-  renderEngineering();
-  renderBusiness();
-  renderRoadmap();
-  renderQuant();
-  renderRadar();
-  renderOps();
-  renderDocs();
+class SourceError extends Error {
+  constructor(status) { super('HTTP ' + status); this.status = status; }
 }
+const OPTIONAL = new Set(['gates', 'reports']);
+let inFlight = false;
+let refreshOnReturn = false;
+let autoTimer;
+let autoRefresh = true;
+try { autoRefresh = localStorage.getItem('ai-hub-auto-refresh') !== 'off'; } catch {}
 
-async function readStatic(path, kind) {
-  const response = await fetch('./' + path, {cache:'no-store', signal:AbortSignal.timeout(8000)});
-  if (!response.ok) throw new Error('HTTP ' + response.status);
-  const value = kind === 'text' ? await response.text() : await response.json();
+async function readAPI(path, kind) {
+  const query = new URLSearchParams({_t:String(Date.now())});
+  if (path) query.set('source', path);
+  const response = await fetch('./api/dashboard' + (path ? '' : '/health') + '?' + query, {
+    cache:'no-store', signal:AbortSignal.timeout(10000)
+  });
+  if (!response.ok) throw new SourceError(response.status);
+  const payload = await response.json();
+  if (!path) {
+    if (payload.ok !== true) throw new TypeError('服务响应无效');
+    return true;
+  }
+  const value = payload.data;
   if (kind === 'text') {
     if (!text(value)) throw new TypeError('内容为空');
   } else if (typeof kind === 'string') {
@@ -989,72 +941,165 @@ async function readStatic(path, kind) {
 async function loadSource(key) {
   const [path, kind] = SOURCES[key];
   try {
-    state.live[key] = await readStatic(path, kind);
-    delete state.failures[key];
-  } catch {
-    state.live[key] = kind === 'text' ? '' : null;
-    state.failures[key] = path;
+    state.live[key] = await readAPI(path, kind);
+    if (key === 'github' && state.live.github.errors?.length) state.failures[key] = 'GitHub';
+    else if (key === 'sysStatus' && (state.live.sysStatus.host_stale || state.live.sysStatus.log_stale)) {
+      state.failures[key] = '部分主机或日志探针';
+    }
+    else delete state.failures[key];
+    return true;
+  } catch (error) {
+    if (!(OPTIONAL.has(key) && error.status === 404 && state.live[key] == null)) state.failures[key] = path;
+    return false;
   }
 }
 async function loadModule(module) {
-  if (module.template || module.entry_type !== 'native_data') return;
+  if (module.template || module.entry_type !== 'native_data') return false;
   try {
-    state.moduleData[module.id] = SOURCES.quant[0] === module.source && state.live.quant
-      ? state.live.quant : await readStatic(module.source, true);
+    if (module.source === SOURCES.quant[0]) {
+      if (state.failures.quant || !state.live.quant) throw new Error('量化源未就绪');
+      state.moduleData[module.id] = state.live.quant;
+    } else {
+      state.moduleData[module.id] = await readAPI(module.source, true);
+    }
     delete state.moduleErrors[module.id];
+    return true;
   } catch {
-    delete state.moduleData[module.id];
-    state.moduleErrors[module.id] = '暂无数据 · ' + module.source;
+    state.moduleErrors[module.id] = (Object.hasOwn(state.moduleData,module.id) ? '本次同步失败，显示上次数据 · ' : '暂无数据 · ') + module.source;
+    return false;
   }
 }
 async function loadRegistry() {
   try {
-    const registry = parseModules(await readStatic('config/dashboard_modules.json', true));
+    const registry = parseModules(await readAPI('config/dashboard_modules.json', true));
+    for (const old of state.modules) {
+      if (!registry.modules.some(item => item.id === old.id && item.source === old.source && item.entry_type === old.entry_type)) {
+        delete state.moduleData[old.id];
+        delete state.moduleErrors[old.id];
+      }
+    }
     state.modules = registry.modules;
     state.rejected = registry.rejected;
-    state.moduleErrors = Object.create(null);
-    state.moduleData = Object.create(null);
     state.registryReady = true;
     delete state.failures.modules;
+    return true;
   } catch {
-    state.modules = [];
-    state.rejected = [];
-    state.registryReady = false;
     state.failures.modules = 'config/dashboard_modules.json';
+    return false;
   }
 }
-async function refreshSources(source) {
-  const refresh = document.getElementById('refresh');
-  if (refresh.disabled) return;
-  refresh.disabled = true;
-  refresh.textContent = '刷新中';
+async function loadOpsDoc(name) {
+  if (!OPS_DOCS.includes(name)) return false;
   try {
+    state.opsDocsCache[name] = await readAPI('ops/docs/' + name, 'text');
+    delete state.failures['doc:' + name];
+    return true;
+  } catch {
+    state.failures['doc:' + name] = 'ops/docs/' + name;
+    return false;
+  }
+}
+function renderSync() {
+  const stale = Object.keys(state.failures).length || Object.keys(state.moduleErrors).length || state.rejected.length;
+  const status = !state.reachable ? 'error' : stale ? 'warn' : 'ok';
+  const label = !state.reachable ? '服务不可达' : stale ? '部分同步失败 · 保留已有数据' : '实时同步正常';
+  const clock = document.getElementById('sync-time');
+  clock.textContent = state.lastUpdated
+    ? state.lastUpdated.toLocaleTimeString('zh-CN', {hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '—';
+  document.getElementById('sync-indicator').innerHTML = badge(status,label);
+}
+function renderAfterSync() {
+  const x = window.scrollX, y = window.scrollY;
+  renderBusinessNav();
+  renderCurrent();
+  if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x,y);
+  renderSync();
+}
+function renderSourceWarnings() {
+  const pageSources = {
+    arch_status:['sysStatus','roadmap','curated','raw','modules','github','baseline','gates'],
+    engineering:['sysStatus','github','baseline','gates'],
+    radar:['curated','raw','reports','report'],
+    business:['modules','quant'],
+    roadmap:['roadmap'],quant:['quant'],ops:['sysStatus'],docs:['arch','report']
+  };
+  const warning = document.getElementById('source-warnings');
+  const failures = pageSources[state.page].filter(key => state.failures[key]);
+  warning.hidden = !failures.length;
+  warning.innerHTML = failures.map(key => empty(sourceMessage(key,''),key)).join('');
+}
+async function refreshSources(source, silent = false) {
+  if (inFlight) {
+    if (source === 'all' && silent) refreshOnReturn = true;
+    return;
+  }
+  inFlight = true;
+  const button = document.getElementById('refresh');
+  if (!silent) {
+    button.disabled = true;
+    button.textContent = '刷新中…';
+    button.setAttribute('aria-busy','true');
+  }
+  try {
+    state.reachable = await readAPI('').catch(() => false);
+    if (!state.reachable) return;
+    let results = [];
     if (source.startsWith('module:')) {
       const module = state.modules.find(entry => entry.id === source.slice(7));
-      if (module?.source === SOURCES.quant[0]) await loadSource('quant');
-      if (module) await loadModule(module);
+      if (module?.source === SOURCES.quant[0]) results.push(await loadSource('quant'));
+      if (module) results.push(await loadModule(module));
     } else if (source === 'opsDoc') {
-      delete state.opsDocsCache[state.opsDocTab];
-      await loadOpsDoc(state.opsDocTab);
+      results = [await loadOpsDoc(state.opsDocTab)];
     } else if (source === 'modules') {
-      await loadRegistry();
-      await Promise.all(state.modules.map(loadModule));
+      results = [await loadRegistry(), ...await Promise.all(state.modules.map(loadModule))];
     } else if (source === 'radar') {
-      await Promise.all(['curated','raw','reports','report'].map(loadSource));
+      results = await Promise.all(['curated','raw','reports','report'].map(loadSource));
     } else if (Object.hasOwn(SOURCES, source)) {
-      await loadSource(source);
+      results = [await loadSource(source)];
+      if (source === 'quant') results.push(...await Promise.all(state.modules.filter(entry => entry.source === SOURCES.quant[0]).map(loadModule)));
     } else {
-      await Promise.all([loadRegistry(), ...Object.keys(SOURCES).map(loadSource)]);
-      await Promise.all(state.modules.map(loadModule));
+      const docs = state.page === 'ops' ? [loadOpsDoc(state.opsDocTab)] : [];
+      results = await Promise.all([loadRegistry(), ...Object.keys(SOURCES).map(loadSource), ...docs]);
+      results.push(...await Promise.all(state.modules.map(loadModule)));
     }
+    if (results.some(Boolean)) state.lastUpdated = new Date();
   } finally {
-    refresh.disabled = false;
-    refresh.textContent = '刷新';
-    renderAll();
+    inFlight = false;
+    button.disabled = false;
+    button.textContent = '手动刷新';
+    button.removeAttribute('aria-busy');
+    renderAfterSync();
+    if (refreshOnReturn) {
+      refreshOnReturn = false;
+      if (autoRefresh && !document.hidden) refreshSources('all',true);
+    }
   }
 }
+function schedulePolling() {
+  clearInterval(autoTimer);
+  if (autoRefresh && !document.hidden) {
+    autoTimer = setInterval(() => {
+      if (!inFlight && !document.hidden) refreshSources('all',true);
+    },30000);
+  }
+}
+function renderAutoRefresh() {
+  const toggle = document.getElementById('auto-refresh');
+  toggle.setAttribute('aria-pressed',String(autoRefresh));
+  toggle.textContent = autoRefresh ? '自动刷新：开' : '自动刷新：关';
+}
+document.getElementById('auto-refresh').addEventListener('click', () => {
+  autoRefresh = !autoRefresh;
+  store('ai-hub-auto-refresh',autoRefresh ? 'on' : 'off');
+  renderAutoRefresh();
+  schedulePolling();
+  if (autoRefresh && !document.hidden) refreshSources('all',true);
+});
+document.addEventListener('visibilitychange',() => {
+  schedulePolling();
+  if (!document.hidden && autoRefresh) refreshSources('all',true);
+});
 
-document.getElementById('demo-toggle').addEventListener('click', () => { state.demo = !state.demo; renderAll(); });
 document.getElementById('refresh').addEventListener('click', () => refreshSources('all'));
 document.getElementById('r-search').addEventListener('input', renderRoadmap);
 document.getElementById('r-prio').addEventListener('change', renderRoadmap);
@@ -1115,7 +1160,11 @@ document.getElementById('ops-assets-list').addEventListener('click', async e => 
   await copyText(btn, btn.dataset.opscmd);
 });
 
-document.querySelectorAll('[data-opsdoc]').forEach(btn => btn.addEventListener('click', () => loadOpsDoc(btn.dataset.opsdoc)));
+document.querySelectorAll('[data-opsdoc]').forEach(btn => btn.addEventListener('click', () => {
+  state.opsDocTab = btn.dataset.opsdoc;
+  renderOpsDoc();
+  loadOpsDoc(state.opsDocTab).then(() => { if (state.page === 'ops') renderOpsDoc(); });
+}));
 
 function showPage(id) {
   state.page = id;
@@ -1127,6 +1176,7 @@ function showPage(id) {
   });
   document.querySelectorAll('main > section').forEach(section => { section.hidden = section.id !== id; });
   renderCurrent();
+  if (id === 'ops') refreshSources('opsDoc',true);
 }
 function renderCurrent() {
   const render = {
@@ -1134,6 +1184,7 @@ function renderCurrent() {
     roadmap:renderRoadmap, quant:renderQuant, radar:renderRadar, ops:renderOps, docs:renderDocs, business:renderBusiness
   }[state.page];
   render?.();
+  renderSourceWarnings();
 }
 document.getElementById('theme-toggle').addEventListener('click', () => {
   const root = document.documentElement;
@@ -1207,6 +1258,8 @@ document.getElementById('topology-details').addEventListener('toggle', event => 
   if (event.target.open) renderArchStatus();
 });
 updateThemeButton();
+renderAutoRefresh();
+schedulePolling();
 showPage('arch_status');
 refreshSources('all');
 </script>

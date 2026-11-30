@@ -12,4 +12,12 @@
 - 在 `config/dashboard_modules.json` 复制一条模板。设置唯一的 `id` 和展示字段 `name`、`category`、`icon`、`status`、`summary`，并移除 `template: true`。
 - 通过 `entry_type` 与 `source` 设置数据 JSON（`native_data`，相对路径以 `outputs/` 或 `archives/` 开头）、HTTPS 外链（`external_link`）或 HTTPS 嵌入（`iframe`）。嵌入需目标站允许展示，可用抽屉里的原文链接打开。
 - 原生 JSON 可提供 `summary`、`updated_at`、`items` 和 `metrics`；条目使用 `title`、`summary`、`body`、`url` 等字段。注册表的 `metrics` 声明展示项，每项填写 `label`、点号路径 `path`，可选 `format`（`number`、`datetime`、`text`）。
-- 静态服务器需在驾驶舱所在目录下同步提供 `config/dashboard_modules.json`、`evals/baseline.json` 和现有数据。可选 `outputs/pr_review_status.json` 接收门禁状态（`status`、`generated_at`、`summary`、`url`、按标签的 `passed`）；未提供时仅展示基线。可选 `outputs/research_reports.json` 使用 `items` 数组接入独立研报。
+- 可选 `outputs/pr_review_status.json` 提供标签评测明细（`status`、`generated_at`、`summary`、`url`、按标签的 `passed`）。可选 `outputs/research_reports.json` 使用 `items` 数组接入独立研报。这些产物由下方只读服务读取。
+
+## 驾驶舱实时数据服务
+
+- 使用 `python3 scripts/dashboard_api.py` 启动只读服务，默认监听 `127.0.0.1:8766`。运行账户需能读取已发布产物和 Vault 中驾驶舱原本使用的日志；用 `--vault` 可指定隔离测试目录。
+- 在现有受保护的驾驶舱站点内，把与 `dashboard.html` 同级的 `api/dashboard`、`api/dashboard/health` 路由反代到回环服务。若页面路径为 `/ai-hub/dashboard.html`，反代时去掉 `/ai-hub` 前缀。沿用现有访问控制，别将 API 或 Vault 目录单独公开。保留现有采集与外部业务导出调度。
+- 默认查询本项目公开的 GitHub 状态，可通过 `DASHBOARD_GITHUB_REPO` 切换仓库。可选用环境绑定注入具备 Actions、Pull requests 只读权限的 `DASHBOARD_GITHUB_TOKEN`；有凭证时 GitHub 内存 TTL 为 30 秒，匿名查询为 5 分钟。
+- 本地数据每次请求重新读取。产物与日志以最新已发布文件为准；Cron、Webhook、容器和仓库跟踪文件探针最多复用 30 秒。评测基线是门槛配置，GitHub Actions 提供真实运行结论。标签实测计数需由导出方写入可选的 `outputs/pr_review_status.json`。
+- 只读验活命令为 `curl -fsS http://127.0.0.1:8766/api/dashboard/health`。代码合并后，现有静态站点还需完成服务启动和反代接入。
