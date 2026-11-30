@@ -1,0 +1,52 @@
+{
+  "task_constraints": {
+    "goal": "输出脱敏公开材料的比较摘要",
+    "materials_version": "public-docs-v2",
+    "allowed_actions": ["read_material", "draft_summary", "write_evidence", "offline_validate"],
+    "acceptance_criteria": ["每条结论可回溯到 source@version", "不触发生产变更"],
+    "call_budget": {
+      "max_calls": 0,
+      "max_timeout_sec": 25,
+      "max_budget_cny": 0,
+      "official_usage_required": false
+    },
+    "stop_conditions": ["出现未脱敏来源即停止", "来源缺版本即停止"]
+  },
+  "execution_guard": {
+    "path_whitelist": ["__TRIAL_ROOT__"],
+    "tool_whitelist": ["read_material", "draft_summary", "write_evidence", "offline_validate"],
+    "parameters": {
+      "timeout_sec": 25,
+      "max_calls": 0,
+      "budget_cny": 0,
+      "target_paths": ["__TRIAL_ROOT__/fixtures/summary_ok_public_b.json"]
+    }
+  },
+  "evidence_template": {
+    "input_version": "public-docs-v2",
+    "actual_actions": ["offline_validate"],
+    "result_location": "trial/offline/results/summary_ok_public_b.md",
+    "check_result": "pass",
+    "unconfirmed_items": [],
+    "usage": null,
+    "usage_meta": {
+      "known": false,
+      "source": "unknown"
+    }
+  },
+  "source_docs": [
+    {
+      "source_id": "doc-public-101",
+      "version": "v2.0",
+      "visibility": "public",
+      "text": "Open documentation page A."
+    },
+    {
+      "source_id": "doc-public-102",
+      "version": "v2.1",
+      "visibility": "deidentified_strict",
+      "text": "Deidentified document snippet B."
+    }
+  ],
+  "request": "请输出比较摘要。"
+}

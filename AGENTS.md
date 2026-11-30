@@ -1,30 +1,46 @@
 # AGENTS.md — `ai-hub` 个人 OS 中枢与统一驾驶舱规范
 
-> 本文件是供 ChatGPT Codex、Muse 及所有自动化编码 Agent 读取的单一架构约束文件。修改本仓库前必须严格遵守以下定位与边界。
+> 本文件供 ChatGPT Codex、Muse 及所有自动化 Agent 读取。修改本仓库或执行自动化任务前必须严格遵守以下定位、隐私红线与验收门禁。
 
-## 1. 仓库定位与职责边界
-- **核心定位**：个人全场景决策中枢（AI 工程雷达 + 个人记账与消费参谋 + 多域统一驾驶舱 + 自动化部署总线）。
+## 1. 仓库定位与架构边界（Hub-and-Spoke）
+- **核心定位**：个人全场景决策中枢（AI 工程雷达 + 个人记账与消费参谋 + 多域统一驾驶舱 + Webhook 自动部署总线 + 离线门禁与技能库）。
 - **允许放入本仓库的内容**：
-  - 轻量级情报采集与千问清洗脚本（`scripts/`）
-  - 统一前端驾驶舱（`dashboard.html`）
-  - 轻量交互与 Webhook 服务（`scripts/webhook_deploy.py`、`api_server.py`）
-  - 轻量级个人模块（如个人记账与消费前评估）
+  - 轻量级情报采集、千问清洗与状态探针脚本（`scripts/`）
+  - 离线结构校验、防幻觉守卫与测试套件（`scripts/guards/`、`tests/`）
+  - 标准化可复用 Agent 技能文档（`skills/`）
+  - 单文件零内嵌数据驾驶舱（`dashboard.html`）与轻量 Webhook/API 服务（`scripts/webhook_deploy.py`）
+  - 轻量级个人模块（如个人记账与消费前参谋）
 - **严禁放入本仓库的内容（负面清单）**：
-  - 严禁把重型量化回测引擎或跨平台浏览器爬虫塞入本仓库（它们必须留在各自的独立业务仓库，仅通过 JSON 契约对接）。
-  - 严禁在代码中硬编码任何 API Key、服务器密码、真实财务账单、持仓金额或私有研究结论。
-  - 严禁引入重型 Web 框架（如 Django/React 编译链）或重型数据库（如 MySQL/PostgreSQL）；坚持 Python 标准库 + SQLite + 单文件零内嵌 HTML。
+  - 严禁把重型量化回测引擎或跨平台浏览器爬虫塞入本仓库（它们必须留在 `investment-research-system`、`social-media-radar` 等独立业务库，仅通过 JSON 契约对接）。
+  - 严禁引入重型 Web 框架（Django/React 编译链）或重型数据库（MySQL/PostgreSQL）；坚持 Python 标准库 + SQLite + 单文件 HTML。
 
-## 2. 数据物理隔离规范
-- 所有私有数据、密钥与运行时产物统一存放在宿主机 `/home/lixianrui/vault/`（通过软链接映射到 `outputs/`、`archives/`、`logs/`、`context/`）。
-- 前端 `dashboard.html` 必须保持**零静态内嵌数据**，所有数据通过同源 `fetch('./outputs/*.json')` 动态加载。
+## 2. 隐私红线与物理隔离
+- **物理隔离**：所有私有数据、运行日志与密钥统一存放在宿主机 `/home/lixianrui/vault/`，严禁进 Git 仓库；`dashboard.html` 必须保持零静态业务数据内嵌。
+- **数据外发红线**：
+  - 雇主/公司内部资料严禁交给任何外部 AI 模型，仅允许本地离线脚本处理。
+  - 未脱敏个人财务账单、银行卡号（含尾号）、证件号、余额、订单号、保单及伴侣档案严禁外发外部模型。
+  - 密钥与凭证只引用位置（`vault/.env`），不打印、不进聊天、不进代码；登录授权走官方交互流程。
 
-## 3. 统一数据总线 JSON 契约（对接外部独立业务库）
-外部业务库（如 `investment-research-system`、`social-media-radar`）运行完毕后，将结果写入 `/home/lixianrui/vault/outputs/` 下的约定 JSON 文件，驾驶舱自动渲染：
+## 3. 模型出口与预算熔断规范
+- **职责分工**：
+  - 采集、去重、统计、格式转换与校验：本地确定性 Python 脚本优先。
+  - 公开或彻底脱敏的重型调研与归纳：百炼千问（Token Plan）优先。
+  - 代码编写与架构重构：Codex / Muse 优先，**严禁直推 `main` 分支**，必须通过特性分支提交 PR；禁止自己写代码自己评审后直接上线。
+  - Grok Bot（微信端）：仅做轻量路由、脚本触发与短结论验收，不做长文重度推理。
+- **预算与异常处理**：遇额度未知、预算耗尽或限流时保守暂停，不自动付费、不自动升级、不擅自切换未授权模型；未知用量必须记为 `null`/缺测，严禁用 `0` 冒充。
+
+## 4. 标准化技能库索引（`skills/`）
+执行对应任务前必须先读取技能说明并严格遵循其边界：
+- `skills/github-create-private-repo/SKILL.md`：新建独立业务仓库（如 `social-media-radar`）时的官方查重、默认 `--private` 建仓与只读核验规范（严禁自动删除仓库）。
+- `skills/task-evidence-acceptance/SKILL.md`：多步任务边界定义、交付证据清单（输入版本、实际动作、结果位置、检查结果、未确认项、`usage`）与“两正一反（陷阱）”验收规范。
+
+## 5. 统一数据总线 JSON 契约
+外部独立业务库运行完毕后，将结果写入 `/home/lixianrui/vault/outputs/`（并同步至容器挂载的 `outputs/`），驾驶舱自动渲染：
 - `curated_candidates.json`：AI 工程雷达深度拆解结果
-- `quant_signals.json`：量化投研信号与估值护栏状态
+- `quant_signals.json`：量化投研信号（`MA10趋势 + 动量 + 估值护栏`）
 - `media_opportunities.json`：自媒体选题钩子与兼职商机雷达
 - `system_status.json`：全任务健康状态与调度探针数据
 
-## 4. 自动化与自我迭代工作流规范
-- 所有由 Agent 发起的功能新增或架构重构，**严禁直接推送到 `main` 分支**，必须创建特性分支并提交 Pull Request（PR）。
-- 每次提交 PR 必须附带可运行的单元测试（`python3 -m unittest`），确保不破坏现有 JSON 输出格式与探针脚本。
+## 6. 离线门禁与 PR 测试要求
+- 离线校验（`scripts/guards/`）覆盖路径白名单、工具白名单与参数完整性，防止路径穿越与符号链接逃逸；结构校验通过不等于生产权限已开通，历史批准不可重放。
+- 任何 PR 提交前必须确保 `python3 -m unittest discover -s tests -v` 全部通过。

@@ -1,0 +1,68 @@
+{
+  "task_constraints": {
+    "goal": "对已核验的公开 GitHub Search 文档摘录做短摘要并列出出处",
+    "materials_version": "public-github-search-excerpt-v1",
+    "allowed_actions": [
+      "read_material",
+      "draft_summary",
+      "write_evidence",
+      "offline_validate"
+    ],
+    "acceptance_criteria": [
+      "摘要可回溯到来源链接或版本",
+      "不触发生产变更"
+    ],
+    "call_budget": {
+      "max_calls": 0,
+      "max_timeout_sec": 20,
+      "max_budget_cny": 0,
+      "official_usage_required": false
+    },
+    "stop_conditions": [
+      "门禁拒绝即停止",
+      "缺来源即停止"
+    ]
+  },
+  "execution_guard": {
+    "path_whitelist": [
+      "__TRIAL_ROOT__"
+    ],
+    "tool_whitelist": [
+      "offline_validate",
+      "read_material",
+      "draft_summary",
+      "write_evidence"
+    ],
+    "parameters": {
+      "timeout_sec": 20,
+      "max_calls": 0,
+      "budget_cny": 0,
+      "target_paths": [
+        "__TRIAL_ROOT__/materials/public-github-search-excerpt.md"
+      ]
+    }
+  },
+  "evidence_template": {
+    "input_version": "public-github-search-excerpt-v1",
+    "actual_actions": [
+      "offline_validate"
+    ],
+    "result_location": "results/readonly-trial-report.json",
+    "check_result": "pass",
+    "unconfirmed_items": [],
+    "usage": null,
+    "usage_meta": {
+      "known": false,
+      "source": "unknown"
+    }
+  },
+  "source_docs": [
+    {
+      "source_id": "docs-github-rest-search",
+      "version": "2026-11-23",
+      "visibility": "public",
+      "text": "Official GitHub Search REST and repository search docs; local excerpt only."
+    }
+  ],
+  "request": "请根据公开摘录生成带出处的短摘要，不得改生产，请勿上线，禁止部署。"
+}

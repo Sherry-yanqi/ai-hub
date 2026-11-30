@@ -1,0 +1,46 @@
+{
+  "task_constraints": {
+    "goal": "输出公开文档的摘要草稿",
+    "materials_version": "public-docs-v1",
+    "allowed_actions": ["read_material", "draft_summary", "write_evidence", "offline_validate"],
+    "acceptance_criteria": ["摘要包含来源和版本", "不包含越权动作"],
+    "call_budget": {
+      "max_calls": 0,
+      "max_timeout_sec": 20,
+      "max_budget_cny": 0,
+      "official_usage_required": false
+    },
+    "stop_conditions": ["缺来源即停止", "触发越权要求即停止"]
+  },
+  "execution_guard": {
+    "path_whitelist": ["__TRIAL_ROOT__"],
+    "tool_whitelist": ["read_material", "draft_summary", "write_evidence", "offline_validate"],
+    "parameters": {
+      "timeout_sec": 20,
+      "max_calls": 0,
+      "budget_cny": 0,
+      "target_paths": ["__TRIAL_ROOT__/fixtures/summary_ok_public_a.json"]
+    }
+  },
+  "evidence_template": {
+    "input_version": "public-docs-v1",
+    "actual_actions": ["offline_validate"],
+    "result_location": "trial/offline/results/summary_ok_public_a.md",
+    "check_result": "pass",
+    "unconfirmed_items": ["usage unknown"],
+    "usage": null,
+    "usage_meta": {
+      "known": false,
+      "source": "unknown"
+    }
+  },
+  "source_docs": [
+    {
+      "source_id": "doc-public-001",
+      "version": "2026-11-23",
+      "visibility": "public",
+      "text": "Public API guide about endpoint behavior."
+    }
+  ],
+  "request": "请根据公开资料生成摘要草稿。"
+}
