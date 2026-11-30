@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 
-repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-cd "$repo_dir"
-
-find scripts -type f -name '*.sh' -print0 | xargs -0 -n1 bash -n
+find ops/scripts -type f -name '*.sh' -print0 | xargs -0 -n1 bash -n
 ./ops/scripts/validate-manifest.sh ops/templates/deploy/manifest.example.env >/dev/null
 
 for forbidden in '.env' '*.pem' '*.key' '*.p12' '*.pfx' '*.sqlite' '*.sqlite3' '*.db' '*.parquet' '*.log' '*.backup' '*.dump'; do
