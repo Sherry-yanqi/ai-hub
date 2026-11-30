@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 import json, shutil, subprocess, urllib.error, urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 OUT_STATUS = BASE_DIR / "outputs" / "system_status.json"
@@ -33,15 +34,11 @@ def file_meta(rel_path: str, warn_hours: float = 192.0) -> dict:
         "size_bytes": st.st_size, "updated_at": mtime.isoformat(timespec="seconds"), "age_hours": age_h,
     }
 
-def next_monday_0800_utc(now: datetime) -> datetime:
-    cand = now.replace(hour=8, minute=0, second=0, microsecond=0) + timedelta(days=(0 - now.weekday()) % 7)
-    return cand + timedelta(days=7) if cand <= now else cand
-
 def host_metrics() -> dict:
     du = shutil.disk_usage("/")
     disk_free_gb = round(du.free / (1024 ** 3), 1)
     disk_used_pct = round((du.used / du.total) * 100.0, 1) if du.total else 0.0
-    mem_total_mb, mem_avail_mb = 0, 0
+    mem_total_mb, mem_avail_mb = None, None
     mi = Path("/proc/meminfo")
     if mi.exists():
         kv = {}
@@ -49,9 +46,11 @@ def host_metrics() -> dict:
             parts = line.split()
             if len(parts) >= 2 and parts[1].isdigit():
                 kv[parts[0].rstrip(":")] = int(parts[1])
-        mem_total_mb = round(kv.get("MemTotal", 0) / 1024)
-        mem_avail_mb = round(kv.get("MemAvailable", kv.get("MemFree", 0)) / 1024)
-    healthy = (disk_used_pct < 85.0) and (mem_avail_mb == 0 or mem_avail_mb >= 200)
+        total = kv.get("MemTotal")
+        available = kv.get("MemAvailable", kv.get("MemFree"))
+        mem_total_mb = round(total / 1024) if total is not None else None
+        mem_avail_mb = round(available / 1024) if available is not None else None
+    healthy = (disk_used_pct < 85.0) and (mem_avail_mb is None or mem_avail_mb >= 200)
     return {
         "status": "ok" if healthy else "warn",
         "disk_free_gb": disk_free_gb,
@@ -70,24 +69,37 @@ def probe_webhook() -> tuple[str, str]:
     except Exception as e:
         return "error", f"未响应: {e}"
 
-def ops_status(cron_active: bool) -> dict:
-    wh_st, wh_detail = probe_webhook()
-    caddy_st, caddy_detail = "warn", "未检测到运行中的 Caddy 容器"
+def read_cron_state() -> bool | None:
     try:
-        res = subprocess.run(["docker", "ps", "--filter", "name=caddy", "--format", "{{.Names}} ({{.Status}})"], capture_output=True, text=True, timeout=4)
+        result = subprocess.run(["crontab", "-l"], capture_output=True, text=True, timeout=2)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode:
+        return False if "no crontab for" in result.stderr.lower() else None
+    return any("ai_radar.py" in line and not line.strip().startswith("#") for line in result.stdout.splitlines())
+
+def ops_status(cron_active: bool | None) -> dict:
+    wh_st, wh_detail = probe_webhook()
+    caddy_st, caddy_detail = "unknown", "无法读取 Docker 容器状态"
+    try:
+        res = subprocess.run(["docker", "ps", "--filter", "name=caddy", "--format", "{{.Names}} ({{.Status}})"], capture_output=True, text=True, timeout=2)
         out = res.stdout.strip()
         if res.returncode == 0 and out:
             caddy_st, caddy_detail = "ok", out.splitlines()[0]
+        elif res.returncode == 0:
+            caddy_st, caddy_detail = "warn", "未检测到运行中的 Caddy 容器"
     except Exception:
         pass
 
     leaked = []
+    security_clean = None
     try:
-        res = subprocess.run(["git", "-C", str(BASE_DIR), "ls-files"], capture_output=True, text=True, timeout=4)
+        res = subprocess.run(["git", "-C", str(BASE_DIR), "ls-files"], capture_output=True, text=True, timeout=2)
         if res.returncode == 0:
             for f in res.stdout.splitlines():
                 if f.endswith((".env", ".pem", ".key", ".db", ".sqlite")) and not f.endswith(".example.env"):
                     leaked.append(f)
+            security_clean = not leaked
     except Exception:
         pass
 
@@ -98,13 +110,13 @@ def ops_status(cron_active: bool) -> dict:
         templates = sorted(str(p.relative_to(BASE_DIR)) for p in troot.rglob("*") if p.is_file())
 
     return {
-        "security_clean": len(leaked) == 0,
+        "security_clean": security_clean,
         "leaked_files": leaked,
         "services": [
             {"name": "GitHub Webhook 自动部署总线", "endpoint": "127.0.0.1:8765", "status": wh_st, "detail": wh_detail},
-            {"name": "Caddy HTTPS 反向代理网关", "endpoint": "0.0.0.0:443 -> 容器", "status": caddy_st, "detail": caddy_detail},
-            {"name": "Cron 后台定时调度守护", "endpoint": "系统 crontab", "status": "ok" if cron_active else "error", "detail": "ai_radar 每周定时已挂载" if cron_active else "未检测到定时条目"},
-            {"name": "仓库零密钥安全扫描基线", "endpoint": "Git 跟踪树审计", "status": "ok" if not leaked else "error", "detail": "无 .env / 私钥 / 数据库文件入库" if not leaked else f"发现敏感文件: {leaked}"},
+            {"name": "Caddy HTTPS 反向代理网关", "endpoint": "Docker 状态", "status": caddy_st, "detail": caddy_detail},
+            {"name": "Cron 后台定时调度守护", "endpoint": "系统 crontab", "status": {True:"ok", False:"error", None:"unknown"}[cron_active], "detail": {True:"检测到 ai_radar 调度条目", False:"未检测到定时条目", None:"无法读取 crontab"}[cron_active]},
+            {"name": "仓库跟踪文件检查", "endpoint": "Git 跟踪树审计", "status": {True:"ok", False:"error", None:"unknown"}[security_clean], "detail": {True:"未发现受限文件类型", False:"发现受限文件类型", None:"无法读取 Git 跟踪文件"}[security_clean]},
         ],
         "scripts": scripts,
         "templates": templates,
@@ -113,12 +125,7 @@ def ops_status(cron_active: bool) -> dict:
 def main() -> int:
     sync_vault()
     now = datetime.now(timezone.utc)
-    cron_active = False
-    try:
-        res = subprocess.run(["crontab", "-l"], capture_output=True, text=True, timeout=5)
-        cron_active = res.returncode == 0 and any("ai_radar.py" in l and not l.strip().startswith("#") for l in res.stdout.splitlines())
-    except Exception:
-        pass
+    cron_active = read_cron_state()
 
     artifacts = {
         "raw_candidates": file_meta("archives/latest_candidates.json", 192),
@@ -130,16 +137,16 @@ def main() -> int:
         "architecture_doc": file_meta("context/my_architecture.md", 720),
     }
 
-    curated_stats = {"raw_count": 0, "dedup_skipped": 0, "curated_count": 0, "model": "qwen-plus"}
+    curated_stats = {"raw_count": None, "dedup_skipped": None, "curated_count": None, "model": None}
     cp = BASE_DIR / "outputs" / "curated_candidates.json"
     if cp.exists():
         try:
             d = json.loads(cp.read_text(encoding="utf-8"))
-            curated_stats = {"raw_count": d.get("raw_count", 0), "dedup_skipped": d.get("dedup_skipped", 0), "curated_count": d.get("count", 0), "model": d.get("model", "qwen-plus")}
+            curated_stats = {"raw_count": d.get("raw_count"), "dedup_skipped": d.get("dedup_skipped"), "curated_count": d.get("count"), "model": d.get("model")}
         except Exception:
             pass
 
-    hist_count = 0
+    hist_count = None
     hp = BASE_DIR / "archives" / "seen_history.json"
     if hp.exists():
         try:
@@ -156,14 +163,23 @@ def main() -> int:
     doc = {
         "generated_at": now.isoformat(timespec="seconds"),
         "pipeline_status": "ok" if pipe_ok else "stale",
-        "cron": {"active": cron_active, "next_run_utc": next_monday_0800_utc(now).isoformat(timespec="seconds")},
+        "cron": {"active": cron_active, "next_run_utc": None},
         "host": host_metrics(),
         "ops": ops_status(cron_active),
         "metrics": {**curated_stats, "history_pool_count": hist_count},
         "artifacts": artifacts,
         "log_tail": log_tail,
     }
-    OUT_STATUS.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    OUT_STATUS.parent.mkdir(parents=True, exist_ok=True)
+    staging = None
+    try:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=OUT_STATUS.parent, delete=False) as temporary:
+            staging = Path(temporary.name)
+            temporary.write(json.dumps(doc, ensure_ascii=False, indent=2) + "\n")
+        staging.replace(OUT_STATUS)
+    finally:
+        if staging is not None:
+            staging.unlink(missing_ok=True)
     sync_vault()
     print("collect_status ok")
     return 0

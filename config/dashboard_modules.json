@@ -1,0 +1,48 @@
+[
+  {
+    "id": "quant",
+    "name": "量化信号",
+    "category": "投研",
+    "icon": "↗",
+    "status": "active",
+    "summary": "浏览市场状态、量化标的和估值护栏。",
+    "entry_type": "native_data",
+    "source": "outputs/quant_signals.json",
+    "metrics": [{"label": "同步时间", "path": "updated_at", "format": "datetime"}]
+  },
+  {
+    "id": "media",
+    "name": "内容与商机",
+    "category": "内容运营",
+    "icon": "◎",
+    "status": "beta",
+    "summary": "查看外部内容雷达同步的选题和商机。",
+    "entry_type": "native_data",
+    "source": "outputs/media_opportunities.json",
+    "metrics": [{"label": "同步时间", "path": "updated_at", "format": "datetime"}]
+  },
+  {
+    "id": "native-template",
+    "name": "模板 · 原生数据",
+    "category": "接入模板",
+    "icon": "◇",
+    "status": "paused",
+    "template": true,
+    "summary": "复制本条配置，替换数据路径和指标字段即可接入新业务。",
+    "entry_type": "native_data",
+    "source": "outputs/example_business.json",
+    "metrics": [{"label": "待处理", "path": "metrics.pending"}]
+  },
+  {
+    "id": "external-template",
+    "name": "模板 · 外部工具",
+    "category": "接入模板",
+    "icon": "↗",
+    "status": "paused",
+    "template": true,
+    "summary": "填写业务 HTTPS 链接。支持外链或经允许的 iframe。",
+    "entry_type": "external_link",
+    "source": "https://example.com/",
+    "metrics": []
+  }
+]

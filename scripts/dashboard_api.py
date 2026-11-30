@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""Read-only dashboard data API. Run behind the existing private dashboard route."""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from http.client import HTTPException
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import re
+from threading import Lock
+from time import monotonic
+from urllib.parse import parse_qs, urlsplit
+from urllib.error import HTTPError
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+
+if __package__:
+    from .collect_status import host_metrics, ops_status, read_cron_state
+else:
+    from collect_status import host_metrics, ops_status, read_cron_state
+
+ROOT = Path(__file__).resolve().parents[1]
+VAULT = Path("/home/lixianrui/vault")
+CACHE_CONTROL = "no-store, max-age=0"
+BIND_ADDRESS = "127.0.0.1"
+JSON_FILES = {
+    "config/dashboard_modules.json", "evals/baseline.json", "archives/latest_candidates.json",
+    *(f"outputs/{name}.json" for name in (
+        "system_status", "curated_candidates", "roadmap_tasks", "quant_signals",
+        "research_reports", "pr_review_status",
+    )),
+}
+TEXT_FILES = {
+    "outputs/latest_report.md", "context/my_architecture.md",
+    *(f"ops/docs/{name}.md" for name in ("OPERATIONS", "BACKUP_RESTORE", "SECURITY_AUDIT")),
+}
+RUNTIME_ROOTS = {"outputs", "archives", "context", "logs"}
+NATIVE_PATH = re.compile(r"(?:outputs|archives)/(?:[\w-]+/)*[\w.-]+\.json", re.ASCII)
+WORKFLOWS = ("validate.yml", "auto-pr.yml", "eval-pr-review.yml")
+ARTIFACTS = {
+    "raw_candidates": ("archives/latest_candidates.json", 192),
+    "curated_candidates": ("outputs/curated_candidates.json", 192),
+    "quant_signals": ("outputs/quant_signals.json", 192),
+    "roadmap_tasks": ("outputs/roadmap_tasks.json", 720),
+    "wechat_digest": ("outputs/wechat_digest.txt", 192),
+    "latest_report": ("outputs/latest_report.md", 192),
+    "architecture_doc": ("context/my_architecture.md", 720),
+}
+
+
+def relative_path(value):
+    """Reject ambiguous input before pathlib can normalise it."""
+    return (isinstance(value, str) and not re.match(r"^[A-Za-z]:", value)
+            and "\\" not in value and "\x00" not in value
+            and all(part not in ("", ".", "..") for part in value.split("/")))
+
+
+def vault_argument(value):
+    if not relative_path(value):
+        raise argparse.ArgumentTypeError("--vault must be a relative directory without dot segments")
+    base = Path.cwd().resolve()
+    try:
+        path = (base / value).resolve()
+    except (OSError, RuntimeError):
+        raise argparse.ArgumentTypeError("--vault could not be resolved") from None
+    if path == base or not path.is_relative_to(base) or not path.is_dir():
+        raise argparse.ArgumentTypeError("--vault must name a directory strictly inside the working directory")
+    return path
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class GithubRequestError(OSError):
+    def __init__(self, retry_delay=0):
+        super().__init__("GitHub request unavailable")
+        self.retry_delay = retry_delay
+
+
+class GithubStatus:
+    def __init__(self, repository, token="", ttl=None):
+        self.repository = repository
+        self._authorization = "Bearer " + token if token else ""
+        self.ttl = ttl if ttl is not None else 30 if token else 300
+        self.lock = Lock()
+        self.expires = 0
+        self.data = {}
+        self.opener = build_opener(NoRedirect())
+
+    def request(self, endpoint):
+        headers = {"Accept": "application/vnd.github+json", "User-Agent": "ai-hub-dashboard"}
+        request = Request(f"https://api.github.com/repos/{self.repository}/{endpoint}", headers=headers)
+        if self._authorization:
+            request.add_unredirected_header("Authorization", self._authorization)
+        try:
+            with self.opener.open(request, timeout=5) as response:
+                return json.load(response)
+        except HTTPError as error:
+            retry = error.headers.get("Retry-After", "") if error.headers else ""
+            reset = error.headers.get("X-RateLimit-Reset", "") if error.headers else ""
+            exhausted = error.headers and error.headers.get("X-RateLimit-Remaining") == "0"
+            delay = int(retry) if re.fullmatch(r"[0-9]{1,10}", retry or "") else 0
+            if exhausted and re.fullmatch(r"[0-9]{1,12}", reset or ""):
+                delay = max(delay, int(reset) - datetime.now(timezone.utc).timestamp())
+            raise GithubRequestError(delay) from None
+        except (OSError, ValueError, HTTPException):
+            raise GithubRequestError() from None
+
+    def fields(self, item, names):
+        credential = self._authorization.removeprefix("Bearer ")
+        result = {}
+        for name in names:
+            value = item.get(name)
+            if isinstance(value, str) and credential and credential in value:
+                value = "[redacted]"
+            result[name] = value if isinstance(value, (str, int, bool)) else None
+        return result
+
+    def _read(self, key):
+        if key == "pulls":
+            pulls = self.request("pulls?state=open&sort=updated&direction=desc&per_page=5")
+            return [self.fields(item, ("number", "title", "html_url", "draft", "updated_at"))
+                    for item in pulls]
+        runs = self.request(f"actions/workflows/{key}/runs?per_page=1")["workflow_runs"]
+        return self.fields(runs[0], ("status", "conclusion", "html_url", "updated_at", "head_sha")) if runs else None
+
+    def latest(self):
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", self.repository or ""):
+            raise FileNotFoundError("未配置 GitHub 仓库")
+        now = monotonic()
+        if now < self.expires:
+            return self.data
+        with self.lock:
+            if monotonic() < self.expires:
+                return self.data
+            keys = ("pulls", *WORKFLOWS)
+            errors = []
+            payload = {}
+            ttl = self.ttl
+            with ThreadPoolExecutor(max_workers=len(keys)) as pool:
+                pending = {key: pool.submit(self._read, key) for key in keys}
+                for key, future in pending.items():
+                    try:
+                        payload[key] = future.result()
+                    except (OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
+                        errors.append(key)
+                        if key in self.data:
+                            payload[key] = self.data[key]
+                        if isinstance(error, GithubRequestError):
+                            ttl = max(ttl, error.retry_delay)
+            payload["errors"] = errors
+            self.data = payload
+            self.expires = monotonic() + ttl
+            return payload
+
+
+class DashboardData:
+    def __init__(self, root, vault, github):
+        self.root = Path(root).resolve()
+        self.vault = Path(vault).resolve()
+        self.github = github
+        self.probe_lock = Lock()
+        self.probe_expires = 0
+        self.probe = {}
+
+    def runtime_status(self):
+        with self.probe_lock:
+            if monotonic() >= self.probe_expires:
+                active = read_cron_state()
+                self.probe = {
+                    "cron": {"active": active},
+                    "ops": ops_status(active),
+                    "runtime_sampled_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                }
+                self.probe_expires = monotonic() + 30
+            return self.probe
+
+    def _published_file(self, source):
+        if not relative_path(source):
+            raise FileNotFoundError("source_missing")
+        runtime = source.split("/", 1)[0] in RUNTIME_ROOTS
+        roots = (self.vault, self.root) if runtime else (self.root,)
+        choices = []
+        for root in roots:
+            path = (root / source).resolve()
+            if not any(path != allowed and path.is_relative_to(allowed) and path == allowed / source for allowed in roots):
+                continue
+            try:
+                modified = path.stat().st_mtime_ns
+            except FileNotFoundError:
+                continue
+            if path.is_file():
+                choices.append((modified, path))
+        if not choices:
+            raise FileNotFoundError(source)
+        return max(choices, key=lambda pair: pair[0])[1]
+
+    def _is_native(self, source):
+        if not relative_path(source) or ".." in source or not NATIVE_PATH.fullmatch(source):
+            return False
+        config = self._read_file("config/dashboard_modules.json", False)
+        return isinstance(config, list) and any(
+            isinstance(item, dict) and not item.get("template") and
+            item.get("entry_type") == "native_data" and item.get("source") == source
+            for item in config
+        )
+
+    def _read_file(self, source, as_text):
+        path = self._published_file(source)
+        with path.open(encoding="utf-8") as stream:
+            return stream.read() if as_text else json.load(stream)
+
+    def _artifact(self, source, threshold, now):
+        try:
+            metadata = self._published_file(source).stat()
+        except FileNotFoundError:
+            return {"path":source, "status":"missing"}
+        except OSError:
+            return {"path":source, "status":"error"}
+        modified = datetime.fromtimestamp(metadata.st_mtime, timezone.utc)
+        age = round((now - modified).total_seconds() / 3600, 1)
+        return {"path":source, "status":"ok" if age <= threshold else "stale",
+                "updated_at":modified.isoformat(timespec="seconds"), "age_hours":age,
+                "size_bytes":metadata.st_size}
+
+    def read(self, source):
+        if source == "github":
+            return self.github.latest()
+        if source in TEXT_FILES:
+            return self._read_file(source, True)
+        if source not in JSON_FILES and not self._is_native(source):
+            raise FileNotFoundError(source)
+        value = self._read_file(source, False)
+        if source == "outputs/system_status.json" and isinstance(value, dict):
+            now = datetime.now(timezone.utc)
+            value.update(self.runtime_status())
+            try:
+                curated = self._read_file("outputs/curated_candidates.json", False)
+                if isinstance(curated, dict):
+                    value["metrics"] = {
+                        **(value["metrics"] if isinstance(value.get("metrics"), dict) else {}),
+                        "raw_count": curated.get("raw_count"), "dedup_skipped": curated.get("dedup_skipped"),
+                        "curated_count": curated.get("count"), "model": curated.get("model"),
+                    }
+            except (OSError, ValueError):
+                pass
+            artifacts = value.get("artifacts")
+            value["artifacts"] = dict(artifacts) if isinstance(artifacts, dict) else {}
+            value["artifacts"].update({key: self._artifact(path, limit, now)
+                                       for key, (path, limit) in ARTIFACTS.items()})
+            stages = [value["artifacts"][key]["status"] for key in ("curated_candidates", "wechat_digest")]
+            value["pipeline_status"] = "ok" if all(status == "ok" for status in stages) else "stale"
+            try:
+                log = self._published_file("logs/cron_radar.log")
+                with log.open("rb") as stream:
+                    size = stream.seek(0, os.SEEK_END)
+                    stream.seek(max(0, size - 32768))
+                    raw = stream.read().decode("utf-8", errors="replace")
+                lines = raw.splitlines()
+                value["log_tail"] = "\n".join((lines[1:] if size > 32768 else lines)[-30:])
+            except OSError:
+                value["log_stale"] = True  # Preserve the previously collected excerpt.
+            try:
+                value["host"] = host_metrics()
+                value["host_sampled_at"] = now.isoformat(timespec="seconds")
+            except OSError:
+                value["host_stale"] = True
+        return value
+
+
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, status, payload):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", CACHE_CONTROL)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        url = urlsplit(self.path)
+        if url.path == "/api/dashboard/health":
+            self.reply(200, {"ok": True})
+            return
+        if url.path != "/api/dashboard":
+            self.reply(404, {"error": "not_found"})
+            return
+        sources = parse_qs(url.query).get("source", [])
+        if len(sources) != 1:
+            self.reply(400, {"error": "invalid_source"})
+            return
+        try:
+            data = self.server.dashboard.read(sources[0])
+        except FileNotFoundError:
+            self.reply(404, {"error": "source_missing"})
+        except (OSError, ValueError, RuntimeError):
+            self.reply(503, {"error": "source_unavailable"})
+        else:
+            self.reply(200, {"data": data})
+
+    def log_message(self, _format, *_args):
+        pass
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=8766)
+    parser.add_argument("--vault", type=vault_argument, default=VAULT, help="relative override under the working directory")
+    args = parser.parse_args()
+    github = GithubStatus(os.environ.get("DASHBOARD_GITHUB_REPO", "Sherry-yanqi/ai-hub"),
+                          os.environ.get("DASHBOARD_GITHUB_TOKEN", ""))
+    with ThreadingHTTPServer((BIND_ADDRESS, args.port), Handler) as server:
+        server.dashboard = DashboardData(ROOT, args.vault, github)
+        print(f"Dashboard API listening on 127.0.0.1:{args.port}", flush=True)
+        server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

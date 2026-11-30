@@ -3,141 +3,156 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem("ai-hub-theme") === "dark" ? "dark" : "light"; } catch {}</script>
 <title>个人 OS 与多域决策驾驶舱</title>
 <script src="./assets/mermaid.min.js"></script>
 <style>
-  :root{color-scheme:dark;font-family:system-ui,-apple-system,sans-serif}
-  *{box-sizing:border-box}
-  body{margin:0;background:#0f172a;color:#e5e7eb;line-height:1.6}
-  header{padding:.9rem 5vw;background:#172554;display:flex;gap:.65rem;align-items:center;flex-wrap:wrap;border-bottom:1px solid #1e3a8a}
-  h1{margin:0;font-size:1.2rem;margin-right:auto}
-  button,input,select{padding:.45rem .7rem;border-radius:.45rem;border:1px solid #475569;background:#1e293b;color:inherit;font-size:.86rem}
-  button{cursor:pointer;transition:.15s}
-  button:hover{border-color:#60a5fa}
-  button.primary{background:#2563eb;border-color:#3b82f6;font-weight:600}
-  button.demo-on{background:#78350f;border-color:#f59e0b;color:#fde68a;font-weight:600}
-  .demo-banner{background:#451a03;border-bottom:1px solid #b45309;color:#fde68a;padding:.45rem 5vw;font-size:.84rem;display:none}
-  .demo-banner.show{display:block}
-  main{max-width:1180px;margin:1.3rem auto;padding:0 5vw 3rem}
-  nav,.sub-tabs{display:flex;gap:.5rem;margin-bottom:1rem;flex-wrap:wrap}
-  nav button.active,.sub-tabs button.active{background:#2563eb;border-color:#60a5fa;font-weight:600}
-  section{background:#172033;border:1px solid #334155;border-radius:.7rem;padding:1.2rem;min-height:18rem}
-  .probe-status{margin:0 0 .65rem;font-size:.8rem;color:#94a3b8}
-  .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:.8rem;margin-bottom:1.1rem}
-  .kpi{background:#0f172a;border:1px solid #283652;border-radius:.6rem;padding:.85rem 1rem}
-  .kpi-label{font-size:.8rem;color:#94a3b8;display:flex;justify-content:space-between;align-items:center}
-  .kpi-val{font-size:1.12rem;font-weight:700;margin:.3rem 0 .2rem;color:#f8fafc}
-  .kpi-sub{font-size:.79rem;color:#cbd5e1}
-  .pill{padding:.12rem .48rem;border-radius:999px;font-size:.74rem;font-weight:600}
-  .pill.ok,.pill.above,.pill.done{background:#064e3b;color:#6ee7b7;border:1px solid #10b981}
-  .pill.stale,.pill.warn,.pill.P1{background:#78350f;color:#fde68a;border:1px solid #f59e0b}
-  .pill.error,.pill.missing,.pill.block,.pill.below,.pill.P0{background:#7f1d1d;color:#fecaca;border:1px solid #ef4444}
-  .pill.P2,.pill.todo{background:#1e3a8a;color:#bfdbfe;border:1px solid #3b82f6}
-  .pill.P3{background:#334155;color:#cbd5e1;border:1px solid #64748b}
-  .panel-box{background:#0f172a;border:1px solid #263349;border-radius:.65rem;padding:1rem 1.1rem;margin-bottom:1rem}
-  .panel-title{margin:0 0 .7rem;font-size:.98rem;color:#93c5fd;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.5rem}
-  .mermaid-wrap{overflow-x:auto;background:#0b1222;border:1px solid #1e293b;border-radius:.5rem;padding:.9rem;text-align:center}
-  .overview{background:#0f172a;border-left:4px solid #3b82f6;border-radius:.5rem;padding:.8rem 1rem;margin-bottom:1rem;font-size:.92rem}
-  .controls{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem}
-  .controls input{flex:1;min-width:200px}
-  .card{background:#0f172a;border:1px solid #263349;border-radius:.65rem;padding:1rem 1.15rem;margin-bottom:.9rem}
-  .card.dimmed{opacity:.55}
-  .card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.7rem;flex-wrap:wrap;margin-bottom:.6rem}
-  .card-title{color:#60a5fa;text-decoration:none;font-weight:600;font-size:1.05rem}
-  .card-title.done-txt{text-decoration:line-through;color:#94a3b8}
-  .card-sub{color:#94a3b8;font-size:.81rem;margin-top:.15rem}
-  .card-tags{display:flex;gap:.35rem;flex-wrap:wrap;font-size:.77rem}
-  .tag{background:#1e293b;border:1px solid #334155;padding:.15rem .48rem;border-radius:.35rem}
-  .tag.cat{background:#1e3a8a;border-color:#3b82f6;color:#dbeafe}
-  .deep-grid{display:grid;gap:.5rem;font-size:.9rem}
-  .deep-row{background:#131c31;border:1px solid #25334d;border-radius:.45rem;padding:.55rem .75rem}
-  .deep-row b{color:#93c5fd;margin-right:.3rem}
-  .deep-row.emp{border-left:3px solid #10b981}
-  .deep-row.emp b{color:#6ee7b7}
-  .card-actions{margin-top:.75rem;padding-top:.6rem;border-top:1px dashed #263349;display:flex;gap:.45rem;flex-wrap:wrap;align-items:center}
-  .card-actions button{font-size:.79rem;padding:.32rem .58rem}
-  .on-star{background:#78350f;border-color:#f59e0b;color:#fde68a}
-  .on-adopt{background:#064e3b;border-color:#10b981;color:#a7f3d0}
-  .on-hide{background:#334155;border-color:#64748b}
-  .copy-btn{margin-left:auto;border-color:#3b82f6;color:#93c5fd}
-  .q-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:.6rem;margin:.65rem 0}
-  .q-box{background:#131c31;border:1px solid #25334d;border-radius:.45rem;padding:.55rem .75rem;font-size:.85rem}
-  .bar-bg{height:6px;background:#1e293b;border-radius:999px;margin-top:.35rem;overflow:hidden}
-  .bar-fill{height:100%;background:#3b82f6;border-radius:999px}
-  table{width:100%;border-collapse:collapse;font-size:.85rem}
-  th,td{text-align:left;padding:.52rem .6rem;border-bottom:1px solid #1e293b}
-  th{color:#94a3b8}
-  .log-box{background:#090d16;border:1px solid #1e293b;border-radius:.45rem;padding:.75rem;font-family:ui-monospace,monospace;font-size:.79rem;max-height:220px;overflow:auto;white-space:pre-wrap}
-  pre{white-space:pre-wrap;word-break:break-word;margin:0;font-family:inherit}
-  .hint{color:#94a3b8}
-
-  /* Shell and visual hierarchy */
-  :root{--page:#0c1418;--surface:#142126;--raised:#18292f;--border:#2a3d43;--ink:#edf5f3;--muted:#a6b9bb;--accent:#83e1cb}
-  body{background:var(--page);color:var(--ink)}
-  header{max-width:1440px;margin:auto;padding:1.15rem clamp(1rem,4vw,3.5rem);background:transparent;border-bottom:1px solid var(--border)}
-  h1{font-size:1.05rem;font-weight:650;letter-spacing:.025em}
-  .brand-mark{display:grid;place-items:center;width:2rem;height:2rem;border-radius:.55rem;background:var(--accent);color:#10342c;font-size:.78rem;font-weight:800}
-  button,input,select{min-height:2.5rem;background:var(--surface);border-color:var(--border);font:inherit;font-size:.86rem}
-  button:hover{border-color:var(--accent)}
-  button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-  button.primary{color:#10342c;background:var(--accent);border-color:var(--accent)}
-  main{display:grid;grid-template-columns:11rem minmax(0,1fr);align-items:start;gap:clamp(1rem,3vw,2.5rem);max-width:1440px;margin:0 auto;padding:2rem clamp(1rem,4vw,3.5rem) 3rem}
-  nav{display:flex;flex-direction:column;gap:.4rem;margin:0;position:sticky;top:1rem}
-  nav button{text-align:left;background:transparent;color:var(--muted);border-color:transparent;padding:.6rem .85rem}
-  nav button.active,.sub-tabs button.active{background:#1a3535;border-color:#315652;color:var(--accent)}
-  main>section{min-width:0;padding:0;border:0;background:transparent}
-  .page-heading{margin:0 0 1.15rem}
-  .page-heading h2{margin:0;font-size:clamp(1.75rem,4vw,2.55rem);line-height:1.2;letter-spacing:-.035em}
-  .probe-status{margin:.55rem 0 0;color:var(--muted);font-variant-numeric:tabular-nums}
-  .kpi-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:.75rem;margin-bottom:1.25rem}
-  .kpi,.panel-box,.card,.overview{background:var(--surface);border:1px solid var(--border);border-radius:.8rem}
-  .kpi{min-width:0;padding:1rem}
-  .kpi-label{gap:.35rem;flex-wrap:wrap;color:var(--muted)}
-  .kpi-val{margin:.45rem 0 .2rem;font-size:1.45rem;line-height:1.3;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-  .kpi-sub,.hint,.card-sub{color:var(--muted)}
-  .panel-title,.card-title,.copy-btn,.deep-row b{color:var(--accent)}
-  .panel-title{font-size:1rem}
-  .panel-box>summary{cursor:pointer;font-weight:650;color:var(--accent)}
-  .panel-box[open]>summary{margin-bottom:.75rem}
-  .mermaid-wrap,.deep-row,.q-box,.log-box{background:var(--page);border-color:var(--border)}
-  .section-link{display:inline-block;margin-top:.65rem;color:var(--accent);font-size:.8rem;text-decoration:none}
-  .section-link:hover{text-decoration:underline}
-  .controls input{min-width:min(200px,100%)}
-  th,td{border-color:var(--border)}
-  @media (max-width:760px){
-    header{padding-block:.75rem}
-    main{grid-template-columns:minmax(0,1fr);gap:1.15rem;padding-top:1rem}
-    nav{position:static;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
-    nav button{text-align:center;padding:.4rem .2rem;background:var(--surface)}
-    .card-actions .copy-btn{margin-left:0}
-  }
-  @media (prefers-reduced-motion:reduce){button{transition:none}}
+:root{color-scheme:light;--bg:#f8fafc;--panel:#fff;--line:#e2e8f0;--text:#172136;--muted:#536278;--soft:#f1f5f9;--accent:#334ac4;--tint:#eef1ff;--green:#18804c;--amber:#9b5c10;--red:#b83746;--shadow:0 12px 40px #15243b12;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+:root[data-theme=dark]{color-scheme:dark;--bg:#10141c;--panel:#171e29;--line:#2b3546;--text:#f1f4fa;--muted:#adb8cb;--soft:#202a38;--accent:#afb9ff;--tint:#252d4b;--green:#68d4a0;--amber:#f0ba72;--red:#ff9ca8;--shadow:0 12px 40px #0004}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);line-height:1.55;font-size:.91rem}
+a{color:var(--accent)}
+button,input,select{font:inherit;color:inherit;min-height:2.35rem;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:.35rem .65rem}
+button{cursor:pointer}
+button:hover,a:hover{color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible,[role=button]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:.6rem;padding:.65rem clamp(.85rem,3vw,2rem);border-bottom:1px solid var(--line);background:var(--panel)}
+.brand-mark{display:grid;place-items:center;border:1px solid var(--line);width:2.1rem;height:2.1rem;border-radius:8px;background:var(--tint);color:var(--accent);font-size:.72rem;font-weight:750}
+h1{font-size:1rem;margin:0 auto 0 0;white-space:nowrap}
+#global-search{width:min(27vw,23rem);background:var(--soft)}
+.primary,button.active{background:var(--tint);color:var(--accent)}
+.sync-info{display:grid;white-space:nowrap;font-size:.76rem;color:var(--muted);line-height:1.35}
+.sync-info .pill{white-space:normal}
+main{display:grid;grid-template-columns:11.5rem minmax(0,1fr);max-width:1510px;margin:auto;gap:clamp(1rem,3vw,2rem);padding:1.5rem clamp(.85rem,3vw,2rem) 3rem}
+nav{grid-row:1 / span 2;position:sticky;top:5rem;display:grid;gap:.22rem;align-self:start}
+nav button{border-color:transparent;background:transparent;text-align:left;color:var(--muted);min-width:0}
+nav button.active{color:var(--accent);background:var(--tint);font-weight:650}
+#business-nav{display:grid;margin-left:.6rem;border-left:1px solid var(--line);padding-left:.35rem}
+#business-nav button{font-size:.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main>section{min-width:0;grid-column:2}
+#source-warnings{grid-column:2}
+.bento-wide{grid-column:1/-1}
+.compact{padding:.55rem .65rem;margin-bottom:.4rem}
+.page-heading{margin-bottom:1.15rem}
+.page-heading h2{font-size:clamp(1.55rem,3vw,2.05rem);margin:0;letter-spacing:-.035em;line-height:1.2}
+.page-heading p,.probe-status,.hint,.card-sub{color:var(--muted)}
+.probe-status{margin:.35rem 0 0;font-size:.78rem}
+.toolbar,.controls,.sub-tabs,.card-actions,.card-tags,.status-filters{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}
+.toolbar{grid-column:2;justify-content:space-between;margin-bottom:-.8rem}
+.status-filters button{border-radius:999px}
+.controls,.sub-tabs{margin-bottom:.75rem}
+.controls input{flex:1;min-width:min(13rem,100%)}
+.kpi-grid,.bento{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.75rem;margin-bottom:.9rem}
+.bento{grid-template-columns:repeat(2,minmax(0,1fr))}
+.kpi,.panel-box,.card,.overview{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:.85rem 1rem}
+.panel-box,.card,.overview{margin:0 0 .75rem}
+.bento>.panel-box,.bento>.card{margin:0}
+.kpi-label,.kpi-sub,.card-sub{font-size:.8rem;color:var(--muted)}
+.kpi-label{display:flex;gap:.35rem;justify-content:space-between;flex-wrap:wrap}
+.kpi-val{font-size:1.5rem;font-weight:690;line-height:1.2;margin:.35rem 0;overflow-wrap:anywhere}
+.kpi-val.time{font-size:1.05rem;margin:.6rem 0}
+.panel-title{margin:0 0 .55rem;font-size:.94rem;display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.panel-box>summary{cursor:pointer;font-weight:650}
+.panel-box[open]>summary{margin-bottom:.65rem}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:.6rem;flex-wrap:wrap;margin-bottom:.35rem}
+.card-title{font-size:1rem;font-weight:680;overflow-wrap:anywhere;text-decoration:none}
+button.card-title{border:0;padding:0;min-height:0;text-align:left;background:transparent;color:var(--text)}
+button.card-title:hover{color:var(--accent);text-decoration:underline}
+.card-title.done-txt{text-decoration:line-through;color:var(--muted)}
+.card-sub{margin:.1rem 0}
+.card-actions{border-top:1px solid var(--line);padding-top:.55rem;margin-top:.55rem}
+.card-actions button,.section-link,.status-filters button,.toolbar select{font-size:.79rem}
+.section-link{display:inline-block;margin-top:.45rem;text-decoration:none}
+.pill,.tag{display:inline-flex;align-items:center;gap:.35rem;color:var(--muted);font-size:.76rem;white-space:nowrap}
+.pill::before{content:"";height:6px;width:6px;flex:none;border-radius:50%;background:currentColor}
+.pill:is(.ok,.done,.above,.active){color:var(--green)}
+.pill:is(.stale,.warn,.beta,.P1){color:var(--amber)}
+.pill:is(.error,.block,.below,.P0){color:var(--red)}
+.on-star,.on-adopt,.on-hide{background:var(--tint);color:var(--accent)}
+.card.dimmed{opacity:.7}
+.deep-grid,.q-metrics{display:grid;gap:.5rem}
+.q-metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));margin:.5rem 0}
+.deep-row,.q-box,.log-box,.mermaid-wrap{border:1px solid var(--line);border-radius:8px;padding:.55rem .7rem;background:var(--soft)}
+.bar-bg{height:5px;background:var(--line);border-radius:5px;margin-top:.35rem;overflow:hidden}
+.bar-fill{height:100%;background:var(--accent)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:.47rem .5rem;border-bottom:1px solid var(--line)}
+th{font-size:.77rem;color:var(--muted);white-space:nowrap}
+td,code,pre{overflow-wrap:anywhere}
+pre{white-space:pre-wrap;margin:0}
+.log-box{max-height:20rem;overflow:auto;white-space:pre-wrap}
+.mermaid-wrap{overflow:auto;margin-bottom:.55rem}
+.empty{color:var(--muted);padding:.55rem 0}
+.empty button{margin-left:.45rem}
+.digest{margin:.4rem 0;color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.module-metrics{margin:.45rem 0;display:flex;gap:.65rem;flex-wrap:wrap;font-size:.82rem;color:var(--muted)}
+.drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(100%,36rem);max-width:none;height:100%;max-height:none;border:1px solid var(--line);background:var(--panel);color:var(--text);padding:1.15rem;box-shadow:var(--shadow);overflow:auto}
+.drawer[open]{animation:slide-in .19s ease-out}
+.drawer::backdrop{background:#0b142675}
+@keyframes slide-in{from{transform:translateX(100%)}to{transform:translateX(0)}}
+.drawer-head{display:flex;align-items:start;justify-content:space-between;gap:.7rem;margin-bottom:.65rem}
+.drawer h2{margin:0;font-size:1.35rem;overflow-wrap:anywhere}
+.drawer dl{display:grid;grid-template-columns:minmax(5rem,auto) minmax(0,1fr);gap:.3rem .75rem;color:var(--muted)}
+.drawer dd{margin:0;overflow-wrap:anywhere}
+.drawer iframe{border:1px solid var(--line);border-radius:8px;width:100%;height:55vh;margin-top:.7rem}
+[data-row-detail]{cursor:pointer}
+[data-row-detail]:hover{background:var(--soft)}
+@media(max-width:800px){
+  header{flex-wrap:wrap;position:static}
+  #global-search{order:5;width:100%}
+  main{grid-template-columns:minmax(0,1fr);gap:.8rem;padding-top:.8rem}
+  nav{grid-row:auto;position:static;display:flex;flex-wrap:wrap}
+  nav button{background:var(--panel);border:1px solid var(--line);font-size:.8rem}
+  #business-nav{display:flex;flex-wrap:wrap;flex-basis:100%;margin:0;padding:0;border:0;gap:.25rem}
+  .toolbar,main>section,#source-warnings{grid-column:1;margin-bottom:0}
+}
+@media(max-width:540px){.bento{grid-template-columns:minmax(0,1fr)}.kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi,.panel-box,.card{padding:.68rem}.kpi-val{font-size:1.23rem}}
+@media(prefers-reduced-motion:reduce){.drawer[open]{animation:none}}
+.table-scroll{overflow:auto}
+.ops-script{margin-bottom:.55rem;display:flex;justify-content:space-between;align-items:center;gap:.7rem;flex-wrap:wrap}
 </style>
 </head>
 <body>
 <header>
   <span class="brand-mark" aria-hidden="true">OS</span>
-  <h1>个人驾驶舱</h1>
-  <button id="demo-toggle">🎭 演示模式：关闭</button>
-  <button id="refresh" class="primary">刷新最新数据</button>
+  <h1>ai-hub 总控台</h1>
+  <input id="global-search" type="search" placeholder="搜索当前页面 · /" aria-label="搜索当前页面">
+  <button id="theme-toggle" type="button">深色</button>
+  <div class="sync-info" aria-live="polite"><span id="sync-indicator" class="hint">连接中</span><span>最后更新 <time id="sync-time">—</time></span></div>
+  <button id="auto-refresh" type="button" aria-pressed="true">自动刷新：开</button>
+  <button id="refresh" class="primary" type="button">手动刷新</button>
 </header>
-<div id="demo-banner" class="demo-banner">演示模式已开启 · 当前展示仿真数据</div>
 <main>
   <nav aria-label="驾驶舱导航">
     <button data-tab="arch_status" class="active">总览</button>
+    <button data-tab="engineering">工程与审核</button>
+    <button data-tab="radar">情报雷达</button>
+    <button data-tab="business">业务中心</button>
+    <div id="business-nav" aria-label="业务入口"></div>
     <button data-tab="roadmap">任务路线图</button>
     <button data-tab="quant">量化信号</button>
-    <button data-tab="radar">AI 工程雷达</button>
     <button data-tab="ops">服务器运维</button>
     <button data-tab="docs">简报与文档</button>
   </nav>
 
+  <div class="toolbar">
+    <div class="status-filters" aria-label="筛选状态">
+      <button type="button" data-filter="all" class="active" aria-pressed="true">全部</button>
+      <button type="button" data-filter="alert" aria-pressed="false">仅看异常</button>
+      <button type="button" data-filter="high" aria-pressed="false">高分精选</button>
+      <button type="button" data-filter="pending" aria-pressed="false">待处理</button>
+    </div>
+    <label>排序 <select id="global-sort"><option value="priority">优先级</option><option value="latest">最新</option><option value="score">评分</option></select></label>
+  </div>
+  <div id="source-warnings" class="hint" aria-live="polite" hidden></div>
   <section id="arch_status">
     <div class="page-heading">
-      <h2>系统总览</h2>
+      <h2>总览</h2>
       <p id="probe-status" class="probe-status" aria-live="polite">最近状态探针采集时间：未生成</p>
     </div>
     <div id="kpi-grid" class="kpi-grid"></div>
+    <div id="overview-bento" class="bento"></div>
     <div class="panel-box">
       <h3 class="panel-title">数据产物状态</h3>
       <div style="overflow-x:auto"><table><thead><tr><th>产物路径</th><th>状态</th><th>更新时间</th><th>距今时长</th><th>大小</th></tr></thead><tbody id="artifact-tbody"></tbody></table></div>
@@ -157,6 +172,16 @@
       <summary>最近执行日志</summary>
       <div id="log-tail" class="log-box"></div>
     </details>
+  </section>
+
+  <section id="engineering" hidden>
+    <div class="page-heading"><h2>工程与审核</h2></div>
+    <div id="engineering-bento" class="bento"></div>
+  </section>
+
+  <section id="business" hidden>
+    <div class="page-heading"><h2>业务中心</h2></div>
+    <div id="business-grid" class="bento"></div>
   </section>
 
   <section id="roadmap" hidden>
@@ -196,10 +221,11 @@
   </section>
 
   <section id="radar" hidden>
-    <div class="page-heading"><h2>AI 工程雷达</h2></div>
+    <div class="page-heading"><h2>情报雷达</h2></div>
     <div class="sub-tabs">
       <button id="mode-curated" class="active">千问深度拆解</button>
       <button id="mode-raw">原始抓取全集</button>
+      <button id="mode-reports">研报</button>
     </div>
     <div id="radar-overview" class="overview"></div>
     <div class="controls">
@@ -220,21 +246,21 @@
     <div class="page-heading"><h2>服务器运维</h2></div>
     <div id="ops-kpi" class="kpi-grid"></div>
     <div class="panel-box">
-      <h3 class="panel-title"><span>1. 核心后台服务与端口健康探针（回环隔离检测）</span><span class="hint">对齐 AGENTS.md 第 7 节</span></h3>
+      <h3 class="panel-title">服务与端口健康</h3>
       <div style="overflow-x:auto"><table><thead><tr><th>服务组件</th><th>绑定与边界</th><th>健康状态</th><th>探针详情</th></tr></thead><tbody id="ops-services-tbody"></tbody></table></div>
     </div>
     <div class="panel-box">
-      <h3 class="panel-title"><span>2. 已融合运维脚本与脱敏配置模板（ops/）</span><span class="hint">一键复制校验命令</span></h3>
+      <h3 class="panel-title">运维脚本与配置模板</h3>
       <div id="ops-assets-list"></div>
     </div>
     <div class="panel-box">
-      <h3 class="panel-title"><span>3. 运维规程与安全审计手册（ops/docs/）</span></h3>
+      <h3 class="panel-title">运维规程与安全审计</h3>
       <div class="sub-tabs">
         <button data-opsdoc="OPERATIONS.md" class="active">OPERATIONS.md</button>
         <button data-opsdoc="BACKUP_RESTORE.md">BACKUP_RESTORE.md</button>
         <button data-opsdoc="SECURITY_AUDIT.md">SECURITY_AUDIT.md</button>
       </div>
-      <pre id="ops-doc-content" class="log-box" style="max-height:320px"></pre>
+      <div id="ops-doc-content" class="log-box"></div>
     </div>
   </section>
 
@@ -244,88 +270,407 @@
       <button id="doc-arch" class="active">my_architecture.md 原文</button>
       <button id="doc-report">AI 深度周报原文</button>
     </div>
-    <div class="panel-box"><pre id="doc-content"></pre></div>
+    <div class="panel-box" id="doc-content"></div>
   </section>
 </main>
+<dialog id="detail-drawer" class="drawer" aria-labelledby="detail-title">
+  <div class="drawer-head"><h2 id="detail-title"></h2><button type="button" id="drawer-close" aria-label="关闭详情">关闭</button></div>
+  <p id="detail-meta" class="hint"></p>
+  <div id="detail-body"></div>
+  <div class="card-actions">
+    <button type="button" id="drawer-copy">复制详情</button>
+    <a id="drawer-link" target="_blank" rel="noopener noreferrer" hidden>打开原文 ↗</a>
+  </div>
+</dialog>
 
 <script>
 const MARKS_KEY = 'ai_hub_item_marks_v1';
 const DONE_TASKS_KEY = 'ai_hub_done_tasks_v1';
 
-const DEMO_DATA = {
-  sysStatus: {
-    pipeline_status: 'ok',
-    host: { status: 'ok', disk_free_gb: 21.4, disk_used_pct: 46.5, mem_avail_mb: 740, mem_total_mb: 1840 },
-    ops: {
-      security_clean: true,
-      services: [
-        { name: 'GitHub Webhook 自动部署总线', endpoint: '127.0.0.1:8765', status: 'ok', detail: 'HTTP 200 监听正常 (演示仿真)' },
-        { name: 'Caddy HTTPS 反向代理网关', endpoint: '0.0.0.0:443 -> 容器', status: 'ok', detail: 'caddy-proxy (Up 14 days)' },
-        { name: 'Cron 后台定时调度守护', endpoint: '系统 crontab', status: 'ok', detail: 'ai_radar 每周定时已挂载' },
-        { name: '仓库零密钥安全扫描基线', endpoint: 'Git 跟踪树审计', status: 'ok', detail: '无 .env / 私钥 / 数据库文件入库' }
-      ],
-      scripts: ['health-check.sh', 'validate-repository.sh', 'validate-manifest.sh', 'deploy.sh', 'rollback.sh'],
-      templates: ['ops/templates/caddy/Caddyfile.example', 'ops/templates/deploy/docker-compose.yml', 'ops/templates/litellm/config.yaml']
-    },
-    cron: { active: true, next_run_utc: '2026-12-07T08:00:00Z' },
-    metrics: { raw_count: 42, dedup_skipped: 18, curated_count: 8, model: 'qwen-plus', history_pool_count: 156 },
-    artifacts: {
-      curated_candidates: { path: 'outputs/curated_candidates.json', status: 'ok', updated_at: '2026-11-30T08:05:00Z', age_hours: 1.2, size_bytes: 18420 },
-      quant_signals: { path: 'outputs/quant_signals.json', status: 'ok', updated_at: '2026-11-30T08:10:00Z', age_hours: 1.1, size_bytes: 4120 },
-      roadmap_tasks: { path: 'outputs/roadmap_tasks.json', status: 'ok', updated_at: '2026-11-30T08:12:00Z', age_hours: 1.0, size_bytes: 3890 },
-      wechat_digest: { path: 'outputs/wechat_digest.txt', status: 'ok', updated_at: '2026-11-30T08:06:00Z', age_hours: 1.2, size_bytes: 3250 },
-      architecture_doc: { path: 'context/my_architecture.md', status: 'ok', updated_at: '2026-11-30T07:30:00Z', age_hours: 1.8, size_bytes: 5410 }
-    },
-    log_tail: '[2026-11-30 08:00:01 UTC] INFO ai_radar fetched 42 candidates\n[2026-11-30 08:04:52 UTC] INFO qwen_curate ok: 8 deep-dived items exported\n[2026-11-30 08:10:03 UTC] INFO quant_signals synced to vault/outputs/'
-  },
-  roadmap: {
-    updated_at: '2026-11-30T08:12:00Z',
-    overview: '【演示仿真】个人 OS 演进路线图：底座自动部署与驾驶舱已竣工，当前推进量化信号总线、本地财务参谋与自媒体商机雷达。',
-    tasks: [
-      { id: 'D01', priority: 'P0', domain: '底座收尾', title: '清理历史遗留仓库并完成全量门禁校验', detail: '将旧仓库的离线守卫与可复用技能迁入主仓并跑通全套单元测试。', target_repo: 'ai-hub', status: 'done', prompt: '运行 python3 -m unittest discover -s tests -v 验证门禁通过。' },
-      { id: 'D02', priority: 'P1', domain: '金融量化', title: '打通量化信号总线（quant_signals.json）', detail: '将 MA10 趋势、动量与估值护栏计算结果标准化导出至数据总线。', target_repo: 'investment-research-system', status: 'todo', prompt: '请编写量化信号导出脚本并写入 outputs/quant_signals.json。' },
-      { id: 'D03', priority: 'P1', domain: '个人财务', title: '落地本地 SQLite 记账与消费前 AI 参谋', detail: '本地存储账单明细，仅向外部大模型发送脱敏汇总特征进行消费前评估。', target_repo: 'ai-hub', status: 'todo', prompt: '请创建本地 SQLite 财务账本与脱敏消费评估脚本。' },
-      { id: 'D04', priority: 'P2', domain: '自媒体增长', title: '初始化独立自媒体选题与商机雷达仓库', detail: '按标准建仓技能创建独立仓库，每日抓取热门选题钩子与高匹配需求。', target_repo: 'social-media-radar', status: 'todo', prompt: '请按建仓技能初始化 social-media-radar 仓库与 AGENTS.md。' }
-    ]
-  },
-  quant: {
-    updated_at: '2026-11-30T08:10:00Z',
-    strategy_framework: 'MA10趋势 + 动量 + 估值护栏',
-    market_regime: '【演示仿真】宽基结构分化：价值红利处于 MA10 上方且估值安全；高弹性成长板块动量占优但接近估值警戒区。',
-    signals: [
-      { asset: '示例标的 A（中证红利指数）', ma10_trend: 'above', momentum_rank: 78, valuation_percentile: 28.5, guardrail_status: 'ok', action_hint: '站稳 MA10 且估值处于历史 30% 分位以下，维持标准底仓配置。' },
-      { asset: '示例标的 B（沪深300宽基）', ma10_trend: 'above', momentum_rank: 65, valuation_percentile: 46.0, guardrail_status: 'ok', action_hint: '趋势向上、估值中性，按月度定投节奏正常执行。' },
-      { asset: '示例标的 C（科创成长ETF）', ma10_trend: 'above', momentum_rank: 92, valuation_percentile: 81.4, guardrail_status: 'warn', action_hint: '动量排名靠前但估值分位突破 80%，触发估值护栏预警，暂停新增追高。' },
-      { asset: '示例标的 D（周期资源ETF）', ma10_trend: 'below', momentum_rank: 31, valuation_percentile: 54.0, guardrail_status: 'block', action_hint: '月线跌破 MA10 趋势过滤线，触发风控拦截，保持空仓观望。' }
-    ]
-  },
-  curated: {
-    curated_at: '2026-11-30T08:05:00Z', raw_count: 42, dedup_skipped: 18, count: 2, model: 'qwen-plus',
-    weekly_overview: '【演示仿真】本周开源社区聚焦轻量级 Agent 记忆压缩与本地 SQLite 向量检索，与个人单机低依赖架构高度契合。',
-    candidates: [
-      { title: 'demo-org/sqlite-graph-memory', cn_title: '单文件 SQLite 轻量记忆图谱引擎', source: 'GitHub Trending', score: 1280, category: 'Agent 记忆与检索', deep_dive: '强烈建议深研', arch_fit: '建议纳入体系', arch_target: 'vault/personal_os.db', what_it_does: '用纯 Python + SQLite 实现实体关系与时间线记忆检索，无需外挂向量数据库。', innovation_point: '将图遍历与 BM25 融合进单条 SQL 查询，冷启动低于 15ms。', engineering_point: '零第三方重型依赖，单文件可直接随 vault 目录迁移。', arch_empowerment: '可直接融入个人记账与自媒体选题库，实现跨时间关联检索。', url: 'https://github.com/example/sqlite-graph-memory' },
-      { title: 'demo-org/mcp-quant-bridge', cn_title: '标准化金融因子 MCP 协议适配器', source: 'Hacker News', score: 640, category: '金融量化工具', deep_dive: '强烈建议深研', arch_fit: '局部借鉴思路', arch_target: 'investment-research-system', what_it_does: '将行情与估值分位计算封装为标准 MCP 只读工具供大模型调用。', innovation_point: '内置只读沙箱与数值校验，杜绝大模型幻觉编造财务指标。', engineering_point: 'JSON Schema 契约输出，天然适配驾驶舱前端渲染。', arch_empowerment: '可借鉴其契约校验模式，规范化量化库到驾驶舱的信号导出。', url: 'https://github.com/example/mcp-quant-bridge' }
-    ]
-  },
-  arch: '# 个人 OS 五层协同架构（脱敏演示版）\n\n```mermaid\nflowchart LR\n    A["手机 Codex / Gemini"] --> B["GitHub 单一真源"]\n    B -->|"Webhook 自动部署"| C["ECS 自动化引擎"]\n    C --> D["Vault 数据总线"]\n    D --> E["统一驾驶舱 & 微信助手"]\n```'
-};
+function storedRecord(key) {
+  try {
+    const result = JSON.parse(localStorage.getItem(key));
+    if (result && typeof result === 'object' && !Array.isArray(result)) return Object.assign(Object.create(null),result);
+  } catch {}
+  return Object.create(null);
+}
+function store(key, value) { try { localStorage.setItem(key, value); } catch {} }
 
 const state = {
-  demo: false, mode: 'curated', docTab: 'arch', opsDocTab: 'OPERATIONS.md',
+  page: 'arch_status', filter: 'all', details: new Map(), failures: {}, modules: [], rejected: [],
+  moduleData: Object.create(null), moduleErrors: Object.create(null), registryReady: false,
+  reachable: false, lastUpdated: null, mode: 'curated', docTab: 'arch', opsDocTab: 'OPERATIONS.md',
   opsDocsCache: {},
   live: { curated: null, raw: null, quant: null, roadmap: null, sysStatus: null, report: '', arch: '' },
   visibleItems: [],
-  marks: JSON.parse(localStorage.getItem(MARKS_KEY) || '{}'),
-  doneTasks: JSON.parse(localStorage.getItem(DONE_TASKS_KEY) || '{}')
+  marks: storedRecord(MARKS_KEY),
+  doneTasks: storedRecord(DONE_TASKS_KEY)
 };
 
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '#';
-const fmtTime = iso => { if (!iso) return '未生成'; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString('zh-CN', { hour12: false }); };
-const badge = (st, label) => `<span class="pill ${esc(st)}">${esc(label || ({ok:'正常',stale:'超期',error:'异常',missing:'未接入',above:'站上 MA10',below:'跌破 MA10',warn:'护栏预警',block:'护栏拦截',done:'已完成',todo:'待推进'}[st] || st))}</span>`;
+const primitive = value => ['string','number','boolean'].includes(typeof value) ? String(value) : '';
+function el(tag, attrs, ...children) {
+  const element = document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs || {})) {
+    if (value != null) element.setAttribute(name, primitive(value));
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child instanceof Node) element.append(child);
+    else if (child != null) {
+      const text = document.createTextNode(primitive(child));
+      element.append(text);
+    }
+  }
+  return element;
+}
+const byId = id => document.getElementById(id);
+const fmtTime = iso => { if (!iso || typeof iso !== 'string') return '未生成'; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString('zh-CN', { hour12: false }); };
+const badge = (status, label) => el('span', {class:'pill ' + (/^[A-Za-z0-9_-]+$/.test(primitive(status)) ? status : 'unknown')},
+  label || statusLabel[status] || ({above:'站上 MA10',below:'跌破 MA10',done:'已完成',todo:'待推进'}[status]) || status);
+const panel = (title, children, {wide, page, link} = {}) => el('section', {class:'panel-box' + (wide ? ' bento-wide' : '')},
+  el('h3',{class:'panel-title'},title,page ? tabLink(page,link) : null), children);
+const tabLink = (page,label) => el('a',{class:'section-link',href:'#' + page,'data-open-tab':page},label);
+const remoteLink = (value,label) => {
+  const url = safeRemote(value);
+  return url ? el('a',{class:'section-link',href:url,target:'_blank',rel:'noopener noreferrer'},label) : null;
+};
+const kpi = (label,value,sub,time = false,indicator = null) => el('article',{class:'kpi'},
+  el('div',{class:'kpi-label'},label,indicator),el('div',{class:'kpi-val' + (time ? ' time' : '')},value),
+  sub ? el('div',{class:'kpi-sub'},sub) : null);
+const tableEmpty = (cols,message) => el('tr',null,el('td',{colspan:cols},message));
+
+const OPS_DOCS = ['OPERATIONS.md','BACKUP_RESTORE.md','SECURITY_AUDIT.md'];
+const ALERTS = ['error', 'stale', 'warn', 'missing', 'block', 'failed', 'failure'];
+const SOURCES = {
+  curated: ['outputs/curated_candidates.json', 'candidates'],
+  raw: ['archives/latest_candidates.json', 'candidates'],
+  quant: ['outputs/quant_signals.json', 'signals'],
+  roadmap: ['outputs/roadmap_tasks.json', 'tasks'],
+  sysStatus: ['outputs/system_status.json'],
+  report: ['outputs/latest_report.md', 'text'],
+  arch: ['context/my_architecture.md', 'text'],
+  baseline: ['evals/baseline.json'],
+  github: ['github'],
+  gates: ['outputs/pr_review_status.json'],
+  reports: ['outputs/research_reports.json', 'items']
+};
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const records = value => Array.isArray(value) ? value.filter(object) : [];
+const text = value => typeof value === 'string' ? value.trim() : '';
+const statusLabel = {active:'活跃',beta:'试运行',paused:'暂停',ok:'正常',error:'异常',warn:'预警',stale:'超期',missing:'缺失',block:'拦截',failed:'失败',failure:'失败',success:'通过',passed:'通过',pending:'进行中',cancelled:'已取消',skipped:'已跳过',timed_out:'超时'};
+const safeRemote = value => {
+  if (!/^https:\/\//i.test(text(value))) return '';
+  try {
+    const url = new URL(text(value));
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+  } catch { return ''; }
+};
+
+
+const forbiddenMetricParts = new Set(['__proto__','constructor','prototype']);
+const nativePath = value => typeof value === 'string' && !value.includes('..') &&
+  /^(outputs|archives)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.json$/.test(value);
+const metricParts = path => typeof path === 'string' && /^[\w-]+(?:\.[\w-]+)*$/.test(path) &&
+  path.split('.').every(part => !forbiddenMetricParts.has(part)) ? path.split('.') : [];
+
+// Registry parsing is independent of the DOM and never fetches a rejected entry.
+function parseModules(payload) {
+  if (!Array.isArray(payload)) throw new TypeError('注册表必须是数组');
+  const modules = [], rejected = [], seen = new Set();
+  for (const [index, item] of payload.entries()) {
+    const id = text(item?.id);
+    const source = text(item?.source);
+    const type = item?.entry_type;
+    const validSource = type === 'native_data'
+      ? nativePath(source)
+      : ['iframe', 'external_link'].includes(type) && Boolean(safeRemote(source));
+    const metrics = item?.metrics;
+    const validMetrics = Array.isArray(metrics) && metrics.every(metric =>
+      object(metric) && text(metric.label) &&
+      metricParts(metric.path).length > 0 &&
+      (metric.format === undefined || ['number', 'datetime', 'text'].includes(metric.format)));
+    if (!object(item) || !/^[a-z][a-z0-9-]*$/.test(id) || seen.has(id) ||
+        !['name', 'category', 'icon', 'summary'].every(key => text(item[key])) ||
+        !['active', 'beta', 'paused'].includes(item.status) || !validSource || !validMetrics) {
+      rejected.push(index + 1);
+      continue;
+    }
+    seen.add(id);
+    modules.push({...item, id, source, template: item.template === true});
+  }
+  return {modules, rejected};
+}
+function metricValue(data, metric) {
+  const parts = metricParts(metric?.path);
+  if (!parts.length) return '—';
+  let value = data;
+  for (const key of parts) {
+    if (value == null || typeof value !== 'object' || !Object.prototype.hasOwnProperty.call(value,key)) return '—';
+    value = value[key];
+  }
+  if (value == null) return '—';
+  if (metric.format === 'datetime') return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? formatProbeTime(value) : '—';
+  if (metric.format === 'number') return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('zh-CN') : '—';
+  return ['string','boolean','number'].includes(typeof value) ? String(value) : '—';
+}
+
+function selectItems(items, options = {}) {
+  const keyword = document.getElementById('global-search').value.trim().toLowerCase();
+  const order = document.getElementById('global-sort').value;
+  const score = item => {
+    const value = options.score?.(item) ?? item.score;
+    return value == null || value === '' ? -Infinity : Number(value);
+  };
+  const date = item => Date.parse(options.date?.(item) ?? item.updated_at ?? item.published_at ?? item.generated_at) || 0;
+  const selected = items.filter(item =>
+    (!keyword || JSON.stringify(item).toLowerCase().includes(keyword)) &&
+    (state.filter === 'all' ||
+     state.filter === 'alert' && (options.alert?.(item) ?? ALERTS.includes(item.status)) ||
+     state.filter === 'high' && (options.high?.(item) ?? score(item) >= 80) ||
+     state.filter === 'pending' && (options.pending?.(item) ?? ['todo', 'pending'].includes(item.status)))
+  );
+  if (order === 'latest') selected.sort((a, b) => date(b) - date(a));
+  if (order === 'score') selected.sort((a, b) => score(b) - score(a));
+  if (order === 'priority') selected.sort((a, b) => (options.priority?.(a) ?? 0) - (options.priority?.(b) ?? 0));
+  return selected;
+}
+
+const noMatch = () => el('p',{class:'empty'},'没有符合当前筛选的条目。');
+const empty = (message,source) => el('div',{class:'empty'},message,' ',el('button',{type:'button','data-retry':source},'重试'));
+function sourceMessage(key, fallback) {
+  return state.failures[key] ? '本次未能读取 ' + state.failures[key] + (state.live[key] != null || key === 'modules' && state.registryReady ? '，显示上次数据。' : '。') : fallback;
+}
+const titleButton = (title,key) => el('button',{class:'card-title',type:'button','data-detail':key},title);
+function detail(key, title, body, meta = [], url = '', extra = {}) {
+  state.details.set(key, {title, body, meta, url, ...extra});
+  return key;
+}
+const summary = value => text(value).replace(/\s+/g, ' ').slice(0, 260);
+const sentences = value => summary(value).split(/(?<=[。！？])\s*/u).slice(0, 3).join('');
+
+// Standard dialog supplies modal focus, Escape and keyboard semantics.
+function openDetail(key, parentKey) {
+  const item = state.details.get(key);
+  if (!item) return;
+  const dialog = document.getElementById('detail-drawer');
+  document.getElementById('detail-title').textContent = primitive(item.title);
+  const meta = document.getElementById('detail-meta');
+  meta.textContent = item.meta.map(primitive).filter(Boolean).join(' · ');
+  const body = document.getElementById('detail-body');
+  body.replaceChildren();
+  if (parentKey) {
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.textContent = '返回业务详情';
+    back.addEventListener('click', () => openDetail(parentKey));
+    body.append(back);
+  }
+  const article = document.createElement('pre');
+  article.textContent = primitive(item.body) || '暂无详情。';
+  body.append(article);
+  if (item.items?.length) {
+    const list = document.createElement('ul');
+    for (const [index, entry] of item.items.entries()) {
+      const row = document.createElement('li');
+      const button = document.createElement('button');
+      const title = entry.title || entry.name || entry.asset || '条目 ' + (index + 1);
+      button.className = 'card-title';
+      button.textContent = primitive(title);
+      const entryKey = radarDetail(entry, key + ':item:' + index);
+      button.addEventListener('click', () => openDetail(entryKey, key));
+      row.append(button);
+      list.append(row);
+    }
+    body.append(list);
+  } else if (item.extraData) {
+    const data = document.createElement('pre');
+    data.className = 'log-box';
+    data.textContent = JSON.stringify(item.extraData,null,2);
+    body.append(data);
+  }
+  const frameUrl = safeRemote(item.iframe);
+  if (frameUrl) {
+    const frame = document.createElement('iframe');
+    frame.title = primitive(item.title);
+    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.referrerPolicy = 'no-referrer';
+    frame.src = frameUrl;
+    body.append(frame);
+  }
+  const link = document.getElementById('drawer-link');
+  const url = safeRemote(item.url);
+  if (url) link.href = url; else link.removeAttribute('href');
+  link.hidden = !url;
+  const copy = document.getElementById('drawer-copy');
+  copy.textContent = '复制详情';
+  copy.onclick = () => copyText(copy, [
+    item.title, meta.textContent, item.body, item.extraData ? JSON.stringify(item.extraData, null, 2) : '', url
+  ].filter(Boolean).join('\n\n'));
+  if (!dialog.open) dialog.showModal();
+  else document.getElementById('drawer-close').focus();
+  dialog.scrollTop = 0;
+}
+async function copyText(button, value) {
+  const label = button.textContent;
+  try { await navigator.clipboard.writeText(value); button.textContent = '已复制'; }
+  catch { button.textContent = '复制失败，请手动选择'; }
+  setTimeout(() => { button.textContent = label; }, 1800);
+}
+
+function moduleDetail(module) {
+  const data = module.template ? undefined : state.moduleData[module.id];
+  const native = module.entry_type === 'native_data';
+  const url = !native && !module.template ? safeRemote(module.source) : '';
+  const items = records(Array.isArray(data) ? data : data?.items || data?.opportunities || data?.signals);
+  const description = [
+    module.summary, ...module.metrics.map(metric => metric.label + '：' + metricValue(data, metric)),
+    text(data?.summary), state.moduleErrors[module.id] || ''
+  ].filter(Boolean).join('\n\n');
+  return detail('module:' + module.id,module.name,description,[module.category,statusLabel[module.status]],url,
+    {iframe: module.entry_type === 'iframe' ? url : '', items,
+     extraData: native && !items.length && object(data) ? data : null});
+}
+function moduleCards(limit, includeTemplates = true) {
+  if (!state.modules.length) return [empty(sourceMessage('modules','暂无已配置业务。'),'modules')];
+  const entries = selectItems(state.modules.filter(module => includeTemplates || !module.template), {
+    alert: module => Boolean(state.moduleErrors[module.id]), pending: module => module.status === 'beta',
+    date: module => state.moduleData[module.id]?.updated_at,
+    priority: module => module.template ? 3 : state.moduleErrors[module.id] ? 0 : 1
+  });
+  return entries.length ? entries.slice(0,limit).map(module => {
+    const data = state.moduleData[module.id];
+    const key = module.template ? null : moduleDetail(module);
+    return el('article',{class:'card','data-row-detail':key},
+      el('div',{class:'card-head'},key ? titleButton(module.icon + ' ' + module.name,key) : el('strong',null,module.name),
+         badge(module.status,module.template ? '模板' : statusLabel[module.status])),
+      el('p',{class:'card-sub'},module.category),el('p',null,module.summary),
+      !module.template ? el('div',{class:'module-metrics'},module.metrics.map(metric =>
+        el('span',null,metric.label,' ',el('strong',null,metricValue(data,metric))))) : null,
+      state.moduleErrors[module.id] && !module.template ? empty(state.moduleErrors[module.id],'module:' + module.id) : null,
+      module.id === 'quant' && !module.template ? tabLink('quant','打开量化看板 →') : null);
+  }) : [noMatch()];
+}
+
+let navSignature;
+function renderBusinessNav() {
+  const entries = state.modules.filter(module => !module.template).map(({id,icon,name}) => [id,icon,name]);
+  const signature = JSON.stringify(entries);
+  if (navSignature === signature) return;
+  navSignature = signature;
+  byId('business-nav').replaceChildren(...entries.map(([id,icon,name]) =>
+    el('button',{type:'button','data-module':id},icon,' ',name)));
+}
+function renderBusiness() {
+  const cards = moduleCards(Infinity);
+  if (state.failures.modules && state.modules.length) cards.push(empty(sourceMessage('modules',''),'modules'));
+  if (state.rejected.length) cards.push(empty('已略过无效的第 ' + state.rejected.join('、') + ' 项配置。','modules'));
+  byId('business-grid').replaceChildren(...cards);
+}
+function digestRow(key,title,sub) {
+  return el('article',{class:'card compact','data-row-detail':key},titleButton(title,key),el('p',{class:'card-sub'},sub));
+}
+function radarDetail(item, key) {
+  const title = item.cn_title || item.title || item.name || '未命名条目';
+  const fields = [
+    ['摘要', item.summary], ['核心结论', item.what_it_does || item.conclusion], ['创新点', item.innovation_point],
+    ['工程实现', item.engineering_point], ['落地动作', item.arch_empowerment || item.action || item.action_hint],
+    ['正文', item.body || item.content || item.markdown]
+  ];
+  return detail(key, title, fields.filter(([,value]) => value).map(([label,value]) => label + '\n' + value).join('\n\n'),
+    [item.source, item.category, item.score != null ? '评分 ' + item.score : '', item.deep_dive, item.arch_fit,
+     item.arch_target, item.published_at || item.updated_at], safeRemote(item.url || item.link));
+}
+function gateStatus(data) {
+  const run = data.github?.['eval-pr-review.yml'];
+  if (run) return run.status === 'completed' ? run.conclusion : 'pending';
+  if (Object.entries(data.baseline || {}).some(([tag, target]) =>
+    Number.isInteger(target) && Number.isInteger(data.gates?.passed?.[tag]) && data.gates.passed[tag] < target)) return 'failed';
+  const validation = data.github?.['validate.yml'];
+  return data.gates?.status || (validation && (validation.status === 'completed' ? validation.conclusion : 'pending'));
+}
+function renderOverview(data) {
+  const system = data.sysStatus;
+  const active = !state.registryReady ? '—' : state.modules.filter(module => module.status === 'active' && !module.template).length;
+  const findings = Object.values(system?.artifacts || {}).filter(object);
+  const services = records(system?.ops?.services);
+  const tracked = [...findings, ...services, ...[system?.host].filter(object)];
+  if (system?.pipeline_status) tracked.push({status:system.pipeline_status});
+  if (typeof system?.cron?.active === 'boolean') tracked.push({status:system.cron.active ? 'ok' : 'warn'});
+  if (typeof system?.ops?.security_clean === 'boolean') tracked.push({status:system.ops.security_clean ? 'ok' : 'error'});
+  const alerts = tracked.filter(item => ALERTS.includes(item.status)).length;
+  const gate = gateStatus(data);
+  byId('kpi-grid').replaceChildren(...[
+    ['全局异常',tracked.length ? alerts : '—',tracked.length ? '来自当前探针' : '暂无探针数据'],
+    ['活跃业务',active,'注册状态为活跃'],
+    ['最新同步',system?.generated_at ? formatProbeTime(system.generated_at) : '—','系统状态探针'],
+    ['PR 门禁 / 评测',gate ? statusLabel[gate] || gate : '未接入',data.baseline ? '已读取评测基线' : '暂无评测基线']
+  ].map(([label,value,sub],index) => kpi(label,value,sub,index > 1)));
+  const tasks = selectItems(records(data.roadmap?.tasks).filter(task => !isTaskDone(task)), {
+    priority: item => ['P0','P1','P2','P3'].indexOf(item.priority), pending: () => true, alert: item => item.priority === 'P0'
+  }).slice(0,3).map((item,index) => {
+    const key = detail('overview-task:' + index,item.title,[item.detail,item.prompt].filter(Boolean).join('\n\n'),[item.priority,item.target_repo]);
+    return digestRow(key,item.title,[item.priority,item.domain].filter(Boolean).join(' · '));
+  });
+  const radar = selectItems(records(data.curated?.candidates || data.raw?.candidates), {priority:item => -(Number(item.score) || 0)}).slice(0,3)
+    .map((item,index) => digestRow(radarDetail(item,'overview-radar:' + index),item.cn_title || item.title,[item.score ?? '未评分',item.category || item.source].filter(Boolean).join(' · ')));
+  byId('overview-bento').replaceChildren(
+    panel('优先待办',tasks.length ? tasks : data.roadmap ? noMatch() : empty(sourceMessage('roadmap','暂无任务路线图。'),'roadmap'),
+      {page:'roadmap',link:'全部任务 →'}),
+    panel('雷达动态',radar.length ? radar : data.curated || data.raw ? noMatch() : empty('暂无雷达条目。','radar'),
+      {page:'radar',link:'全部情报 →'}),
+    panel('业务入口',el('div',{class:'bento'},moduleCards(4,false)),{wide:true,page:'business',link:'业务中心 →'}));
+}
+function renderEngineering() {
+  const data = viewData();
+  const system = data.sysStatus;
+  const gate = data.gates;
+  const status = gateStatus(data);
+  const baseline = data.baseline;
+  const evalRows = selectItems(Object.entries(baseline || {}).filter(([,value]) => Number.isInteger(value) && value >= 0)
+    .map(([tag,target]) => ({tag,target,current:gate?.passed?.[tag],status:Number.isInteger(gate?.passed?.[tag]) ? gate.passed[tag] >= target ? 'ok' : 'failed' : 'unknown'})));
+  const tasks = selectItems([
+    {title:'定时任务', status: system?.cron?.active == null ? 'unknown' : system.cron.active ? 'ok' : 'warn',
+      value:system?.cron?.active == null ? '暂无探针' : system.cron.active ? '已启用' : '未启用', detail:'最近探测：' + fmtTime(system?.runtime_sampled_at || system?.generated_at)},
+    {title:'情报处理流水线', status:system?.pipeline_status || 'unknown', value:statusLabel[system?.pipeline_status] || '暂无探针', detail:system?.log_tail},
+    ...records(system?.ops?.services).map(service => ({title:service.name,status:service.status,value:statusLabel[service.status] || service.status,detail:service.detail,endpoint:service.endpoint}))
+  ]);
+  const gateText = gate ? [gate.summary, gate.status, gate.generated_at].filter(Boolean).join('\n') : '';
+  const gateKey = detail('engineering:gate', 'PR 审核流水线', gateText, [gate?.generated_at], safeRemote(gate?.url));
+  const github = data.github;
+  const workflows = selectItems(Object.entries({
+    'validate.yml':'CI 验证', 'auto-pr.yml':'自动 PR 审核', 'eval-pr-review.yml':'审核评测'
+  }).flatMap(([workflow,title]) => {
+    const run = github?.[workflow];
+    return run ? [{...run, title, workflow, status:run.status === 'completed' ? run.conclusion : 'pending'}] : [];
+  }));
+  const pulls = selectItems(records(github?.pulls), {pending:() => true});
+  const taskCards = tasks.map((item,index) => digestRow(
+    detail('engineering:task:' + index,item.title,item.detail,[item.endpoint,item.value]),item.title,item.value));
+  const runCards = workflows.map(run => digestRow(
+    detail('run:' + run.workflow,run.title,'提交 ' + (text(run.head_sha).slice(0,7) || '—'),[fmtTime(run.updated_at)],safeRemote(run.html_url)),
+    run.title,statusLabel[run.status] || run.status));
+  const pullCards = pulls.map(pr => digestRow(
+    detail('pull:' + pr.number,pr.title,'更新时间：' + fmtTime(pr.updated_at),['PR #' + pr.number,pr.draft ? '草稿' : '待合并'],safeRemote(pr.html_url)),
+    pr.title,'#' + pr.number + (pr.draft ? ' · 草稿' : ' · 待合并')));
+  let evaluation = empty(sourceMessage('baseline','暂无评测基线。'),'baseline');
+  if (baseline) {
+    const rows = evalRows.map((item,index) => {
+      const key = detail('eval:' + index,item.tag,'基线 ' + item.target + ' · 本次 ' + (item.current ?? '暂无运行结果'),[statusLabel[item.status]]);
+      return el('tr',{'data-row-detail':key},el('td',null,titleButton(item.tag,key)),el('td',null,item.target),
+        el('td',null,item.current ?? '—'),el('td',null,badge(item.status,statusLabel[item.status] || '待运行')));
+    });
+    evaluation = el('div',{class:'table-scroll'},el('table',null,
+      el('thead',null,el('tr',null,['标签','基线','本次通过','状态'].map(label => el('th',null,label)))),
+      el('tbody',null,rows.length ? rows : tableEmpty(4,'暂无符合条件的有效标签。'))));
+  }
+  byId('engineering-bento').replaceChildren(
+    panel('自动化任务',[taskCards.length ? taskCards : noMatch(),!system ? empty(sourceMessage('sysStatus','暂无探针。'),'sysStatus') : null]),
+    panel('PR 审核流水线',[runCards,pullCards,gate ? digestRow(gateKey,'最近发布的标签明细',fmtTime(gate.generated_at)) : null,
+      !workflows.length && !pulls.length && !gate ? empty('暂无可用 GitHub 运行或 PR 数据。','github') : null,
+      status ? el('p',{class:'card-sub'},'门禁状态 · ',statusLabel[status] || status) : null]),
+    panel('评测标签基线',evaluation,{wide:true}));
+}
 
 function viewData() {
-  if (state.demo) return { ...DEMO_DATA, raw: DEMO_DATA.curated, report: '【演示仿真】完整周报内容在演示模式下已脱敏隐藏。' };
   return state.live;
 }
 
@@ -335,13 +680,19 @@ function isTaskDone(t) {
 }
 
 async function renderMermaid(id, code) {
-  const el = document.getElementById(id);
-  if (!window.mermaid) { el.innerHTML = `<pre style="text-align:left">${esc(code)}</pre>`; return; }
+  const target = byId(id);
+  const plain = () => target.replaceChildren(el('pre',null,code));
+  if (!window.mermaid) { plain(); return; }
   try {
-    mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'loose' });
-    const { svg } = await mermaid.render('m_' + id + '_' + Math.random().toString(36).slice(2, 7), code);
-    el.innerHTML = svg;
-  } catch (e) { el.innerHTML = `<pre style="text-align:left">${esc(code)}</pre>`; }
+    // Called only for the built-in topology assembled from fixed labels and classes.
+    mermaid.initialize({startOnLoad:false,theme:document.documentElement.dataset.theme === 'dark' ? 'dark' : 'default',
+      securityLevel:'strict',flowchart:{htmlLabels:false}});
+    const {svg} = await mermaid.render('m_' + id + '_' + Math.random().toString(36).slice(2,7),code);
+    const parsed = new DOMParser().parseFromString(svg,'image/svg+xml');
+    const root = parsed.documentElement;
+    if (root.localName !== 'svg' || parsed.querySelector('parsererror')) { plain(); return; }
+    target.replaceChildren(document.importNode(root,true));
+  } catch { plain(); }
 }
 
 function formatProbeTime(value) {
@@ -358,28 +709,24 @@ async function renderArchStatus() {
   const d = viewData();
   const s = d.sysStatus;
   const probeStatus = document.getElementById('probe-status');
-  probeStatus.hidden = state.demo;
   probeStatus.textContent = '最近状态探针采集时间：' + formatProbeTime(s?.generated_at);
   const m = s?.metrics || {}, arts = s?.artifacts || {};
-  const artifacts = Object.values(arts);
-  const flagged = artifacts.filter(artifact => ['error', 'stale', 'warn', 'missing', 'block'].includes(artifact.status));
-  const flaggedFirst = [...flagged, ...artifacts.filter(artifact => !flagged.includes(artifact))];
-  const tasks = Array.isArray(d.roadmap?.tasks) ? d.roadmap.tasks : null;
-  const pending = tasks?.filter(task => !isTaskDone(task));
   const qOk = Array.isArray(d.quant?.signals);
-
-  document.getElementById('kpi-grid').innerHTML = `
-    <div class="kpi"><div class="kpi-label">雷达流水线</div><div class="kpi-val">${s?.pipeline_status ? badge(s.pipeline_status) : '未接入'}</div><div class="kpi-sub">${m.curated_count == null ? '暂无精选统计' : esc(m.curated_count) + ' 条精选'}</div><a class="section-link" href="#radar" data-open-tab="radar">查看工程雷达 →</a></div>
-    <div class="kpi"><div class="kpi-label">需关注的产物</div><div class="kpi-val">${artifacts.length ? flagged.length + ' 项' : '暂无数据'}</div><div class="kpi-sub">${artifacts.length ? '共 ' + artifacts.length + ' 项产物' : '等待系统状态探针'}</div></div>
-    <div class="kpi"><div class="kpi-label">待办任务</div><div class="kpi-val">${pending ? pending.length + ' 项' : '暂无数据'}</div><div class="kpi-sub">${pending ? '其中 P0 ' + pending.filter(task => task.priority === 'P0').length + ' 项' : '等待读取任务路线图'}</div><a class="section-link" href="#roadmap" data-open-tab="roadmap">查看任务 →</a></div>
-    <div class="kpi"><div class="kpi-label">量化标的</div><div class="kpi-val">${qOk ? d.quant.signals.length + ' 个' : '未接入'}</div><div class="kpi-sub">${qOk ? '护栏拦截 ' + d.quant.signals.filter(signal => signal.guardrail_status === 'block').length + ' 个' : '等待量化信号'}</div><a class="section-link" href="#quant" data-open-tab="quant">查看量化信号 →</a></div>
-    <div class="kpi"><div class="kpi-label">定时任务</div><div class="kpi-val">${s?.cron?.active == null ? '暂无数据' : s.cron.active ? '已启用' : '未启用'}</div><div class="kpi-sub">下次运行：${esc(fmtTime(s?.cron?.next_run_utc))}</div></div>
-    <div class="kpi"><div class="kpi-label">ECS 可用内存</div><div class="kpi-val">${s?.host?.mem_avail_mb == null ? '暂无数据' : esc(s.host.mem_avail_mb) + ' MB'}</div><div class="kpi-sub">${s?.host?.disk_free_gb == null ? '暂无磁盘数据' : '磁盘剩余 ' + esc(s.host.disk_free_gb) + ' GB'}</div><a class="section-link" href="#ops" data-open-tab="ops">查看服务器运维 →</a></div>
-  `;
-  document.getElementById('artifact-tbody').innerHTML = flaggedFirst.map(r => `
-    <tr><td><code>${esc(r.path)}</code></td><td>${badge(r.status)}</td><td>${esc(fmtTime(r.updated_at))}</td><td>${r.age_hours != null ? esc(r.age_hours) + ' 小时前' : '—'}</td><td>${r.size_bytes != null ? (r.size_bytes/1024).toFixed(1)+' KB' : '—'}</td></tr>
-  `).join('') || '<tr><td colspan="5" class="hint">暂无产物状态，等待系统状态探针。</td></tr>';
-  document.getElementById('log-tail').textContent = s?.log_tail || '暂无执行日志。';
+  renderOverview(d);
+  const rows = selectItems(Object.values(arts).filter(object), {
+    priority: item => ALERTS.includes(item.status) ? 0 : 1
+  });
+  const artifactRows = rows.map((r,index) => {
+    const key = detail('artifact:' + index,r.path,['更新时间：' + fmtTime(r.updated_at), '大小：' + (r.size_bytes ?? '未知') + ' bytes'].join('\n'),[statusLabel[r.status] || r.status]);
+    return el('tr',{'data-row-detail':key},el('td',null,titleButton(r.path,key)),el('td',null,badge(r.status)),
+      el('td',null,fmtTime(r.updated_at)),el('td',null,r.age_hours == null ? '—' : r.age_hours + ' 小时前'),
+      el('td',null,typeof r.size_bytes === 'number' ? (r.size_bytes / 1024).toFixed(1) + ' KB' : '—'));
+  });
+  byId('artifact-tbody').replaceChildren(...(artifactRows.length ? artifactRows :
+    [tableEmpty(5,s ? noMatch() : empty(sourceMessage('sysStatus','暂无产物状态。'),'sysStatus'))]));
+  const log = byId('log-tail');
+  log.textContent = primitive(s?.log_tail) || '暂无执行日志。';
+  if (s?.log_stale) log.append(empty(s.log_tail ? '当前日志无法读取，显示上次采集内容。' : '当前日志无法读取。','sysStatus'));
   const marks = Object.values(state.marks);
   document.getElementById('radar-metrics').textContent = [
     ['原始候选', m.raw_count], ['去重跳过', m.dedup_skipped], ['历史去重池', m.history_pool_count],
@@ -388,86 +735,81 @@ async function renderArchStatus() {
   ].map(([label, value]) => label + ' ' + (value ?? '未记录')).join(' · ');
 
   if (!document.getElementById('topology-details').open) return;
-  const cAi = arts.curated_candidates?.status === 'ok' ? 'okNode' : 'warnNode';
-  const cFin = qOk ? 'okNode' : 'warnNode';
-  const liveFlow = `
+  const flow = document.getElementById('live-flow-diagram');
+  if (s) {
+    const node = status => status === 'ok' ? 'okNode' : status ? 'warnNode' : 'unknownNode';
+    const webhook = records(s.ops?.services).find(service => text(service.name).includes('Webhook'));
+    const graph = `
 flowchart LR
-    M["手机 Codex / Gemini<br/>需求拆解与提 PR"]:::okNode -->|"Merge 事件"| W["GitHub Webhook<br/>ECS 秒级自动拉取"]:::okNode
-    W --> HUB["ai-hub 引擎<br/>AI雷达 (${m.curated_count || 0}条) + 财务参谋"]:::${cAi}
-    W --> FIN["investment-research-system<br/>MA10/动量/估值护栏"]:::${cFin}
-    HUB & FIN --> BUS["vault/outputs/<br/>标准化 JSON 数据总线"]:::okNode
-    BUS --> UI["统一多域驾驶舱<br/>${state.demo ? '演示脱敏模式' : '实时生产模式'}"]:::okNode
-    BUS --> WX["微信端 Grok Bot<br/>定时简报与架构追问"]:::okNode
-    classDef okNode fill:#064e3b,stroke:#10b981,color:#ecfdf5,stroke-width:2px;
-    classDef warnNode fill:#78350f,stroke:#f59e0b,color:#fef3c7,stroke-width:2px;
+    W["部署 Webhook"]:::${node(webhook?.status)} --> HUB["情报雷达"]:::${node(arts.curated_candidates?.status)}
+    HUB --> BUS["数据总线"]
+    FIN["量化导出"]:::${node(qOk ? arts.quant_signals?.status || 'ok' : arts.quant_signals?.status)} --> BUS
+    BUS --> UI["驾驶舱 API"]:::${node(state.reachable ? 'ok' : 'error')}
+    classDef okNode stroke:#18804c,stroke-width:2px;
+    classDef warnNode stroke:#9b5c10,stroke-width:2px;
+    classDef unknownNode stroke-dasharray:4 3;
   `;
-  await renderMermaid('live-flow-diagram', liveFlow);
-
+    await renderMermaid('live-flow-diagram', graph);
+  } else {
+    flow.replaceChildren(empty(sourceMessage('sysStatus','暂无探针状态。'),'sysStatus'));
+  }
   const mmd = (d.arch || '').match(/```mermaid\s*([\s\S]*?)```/i);
-  const fallbackArch = `
-flowchart TB
-    subgraph L1["层级一：手机控制层"]
-      CDX["ChatGPT Codex (改仓提PR)"] --- GEM["Gemini App (架构拆解)"]
-    end
-    subgraph L2["层级二：GitHub 单一真源"]
-      R1["ai-hub (中枢与驾驶舱)"] --- R2["investment-research-system (量化)"] --- R3["social-media-radar (自媒体)"]
-    end
-    subgraph L3["层级三：ECS 自动化与 Vault 隔离层"]
-      EXE["Python 标准库 + 百炼千问"] --> VLT["/vault/ (SQLite + JSON 总线)"]
-    end
-    L1 --> L2 -->|"Webhook 自动部署"| L3
-  `;
-  await renderMermaid('arch-diagram', (mmd && mmd[1].trim()) ? mmd[1].trim() : fallbackArch);
-
-
+  byId('arch-diagram').replaceChildren(mmd?.[1].trim() ? el('pre',null,mmd[1].trim()) :
+    empty(sourceMessage('arch','架构文档暂无 Mermaid 图。'),'arch'));
 }
+
 
 function renderRoadmap() {
   const rm = viewData().roadmap;
   const ov = document.getElementById('roadmap-overview');
   const listEl = document.getElementById('roadmap-list');
   if (!rm || !Array.isArray(rm.tasks)) {
-    ov.innerHTML = '暂无任务路线图数据（等待 <code>outputs/roadmap_tasks.json</code>）。';
-    listEl.innerHTML = '';
+    ov.replaceChildren(empty(sourceMessage('roadmap','暂无任务路线图。'),'roadmap'));
+    listEl.replaceChildren();
     return;
   }
   const doneCnt = rm.tasks.filter(isTaskDone).length;
-  ov.innerHTML = `<strong>演进总览（已完成 ${doneCnt} / ${rm.tasks.length} · 更新：${esc(fmtTime(rm.updated_at))}）</strong>${esc(rm.overview || '')}`;
+  ov.replaceChildren(el('strong',null,'演进总览（已完成 ',doneCnt,' / ',rm.tasks.length,' · 更新：',fmtTime(rm.updated_at),'）'),
+    document.createTextNode(primitive(rm.overview)));
 
   const kw = document.getElementById('r-search').value.trim().toLowerCase();
   const pr = document.getElementById('r-prio').value;
   const st = document.getElementById('r-status').value;
 
-  const filtered = rm.tasks.filter(t => {
+  const filtered = selectItems(records(rm.tasks).filter(t => {
     const done = isTaskDone(t);
     if (pr && t.priority !== pr) return false;
     if (st === 'done' && !done) return false;
     if (st === 'todo' && done) return false;
     return !kw || `${t.id} ${t.domain} ${t.title} ${t.detail} ${t.target_repo}`.toLowerCase().includes(kw);
-  });
+  }), {pending: task => !isTaskDone(task), alert: task => task.priority === 'P0' && !isTaskDone(task),
+    priority: task => (isTaskDone(task) ? 10 : 0) + ({P0:0,P1:1,P2:2,P3:3}[task.priority] ?? 4)});
 
-  listEl.innerHTML = filtered.map(t => {
+  const cards = filtered.map((t,index) => {
     const done = isTaskDone(t);
-    return `
-      <article class="card ${done ? 'dimmed' : ''}">
-        <div class="card-head">
-          <div>
-            <span class="card-title ${done ? 'done-txt' : ''}">[${esc(t.id)}] ${esc(t.title)}</span>
-            <div class="card-sub">业务域：${esc(t.domain)} · 目标仓库：<code>${esc(t.target_repo)}</code></div>
-          </div>
-          <div class="card-tags">
-            ${badge(t.priority, t.priority)}
-            ${badge(done ? 'done' : 'todo')}
-          </div>
-        </div>
-        <div class="deep-row">${esc(t.detail)}</div>
-        <div class="card-actions">
-          <button data-tact="toggle" data-tid="${esc(t.id)}" class="${done ? 'on-adopt' : ''}">${done ? '✅ 已完成（点击恢复待办）' : '⬜ 标记为已完成'}</button>
-          <button data-tact="copy" data-prompt="${esc(t.prompt || '')}" class="copy-btn">📋 复制 Codex / 助手派活指令</button>
-        </div>
-      </article>
-    `;
-  }).join('') || '<p class="hint">没有匹配当前筛选条件的任务。</p>';
+    const key = detail('roadmap:' + index,t.title,[t.detail,t.prompt].filter(Boolean).join('\n\n'),[t.priority,t.domain,t.target_repo,done ? '已完成' : '待办'],safeRemote(t.url));
+    return el('article',{class:done ? 'card dimmed' : 'card','data-row-detail':key},
+      el('div',{class:'card-head'},
+        el('div',null,titleButton(t.title,key),el('div',{class:'card-sub'},'业务域：',t.domain,' · 目标仓库：',el('code',null,t.target_repo))),
+        el('div',{class:'card-tags'},badge(t.priority,t.priority),badge(done ? 'done' : 'todo'))),
+      el('div',{class:'deep-row'},t.detail),
+      el('div',{class:'card-actions'},
+        el('button',{type:'button','data-tact':'toggle','data-tid':t.id,class:done ? 'on-adopt' : ''},done ? '已完成（点击恢复待办）' : '标记为已完成'),
+        el('button',{type:'button','data-tact':'copy','data-prompt':t.prompt || '',class:'copy-btn'},'复制 Codex / 助手派活指令')));
+  });
+  listEl.replaceChildren(...(cards.length ? cards : [noMatch()]));
+}
+
+function quantMetric(label,value,suffix,valuation = false) {
+  const available = typeof value === 'number' && Number.isFinite(value);
+  const result = el('div',{class:'q-box'},el('div',null,label,el('b',null,available ? value + suffix : '—')));
+  if (available) {
+    const bar = el('div',{class:'bar-fill'});
+    bar.style.width = Math.min(100,Math.max(0,value)) + '%';
+    if (valuation && value > 75) bar.style.backgroundColor = '#f59e0b';
+    result.append(el('div',{class:'bar-bg'},bar));
+  }
+  return result;
 }
 
 function renderQuant() {
@@ -475,88 +817,84 @@ function renderQuant() {
   const ov = document.getElementById('quant-overview');
   const listEl = document.getElementById('quant-list');
   if (!q || !Array.isArray(q.signals)) {
-    ov.innerHTML = '<strong>策略框架锚点：MA10 趋势过滤 + 动量排序 + 估值护栏</strong>尚未检测到 <code>outputs/quant_signals.json</code>。可点击顶部<b>「🎭 演示模式」</b>预览效果，或执行路线图中的 <b>T03</b> 任务接入量化仓库导出。';
-    listEl.innerHTML = '';
+    ov.replaceChildren(empty(sourceMessage('quant','暂无量化信号。'),'quant'));
+    listEl.replaceChildren();
     return;
   }
-  ov.innerHTML = `<strong>策略锚点：${esc(q.strategy_framework || 'MA10趋势 + 动量 + 估值护栏')}（更新：${esc(fmtTime(q.updated_at))}）</strong>${esc(q.market_regime || '')}`;
+  ov.replaceChildren(el('strong',null,'策略锚点：',q.strategy_framework || 'MA10趋势 + 动量 + 估值护栏','（更新：',fmtTime(q.updated_at),'）'),
+    document.createTextNode(primitive(q.market_regime)));
   const kw = document.getElementById('q-search').value.trim().toLowerCase();
   const flt = document.getElementById('q-filter').value;
-  const rows = q.signals.filter(x => (!flt || x.guardrail_status === flt) && (!kw || `${x.asset} ${x.action_hint}`.toLowerCase().includes(kw)));
-  listEl.innerHTML = rows.length ? rows.map(item => `
-    <article class="card">
-      <div class="card-head">
-        <div><span class="card-title">${esc(item.asset)}</span></div>
-        <div class="card-tags">${badge(item.ma10_trend)} ${badge(item.guardrail_status)}</div>
-      </div>
-      <div class="q-metrics">
-        <div class="q-box"><div>动量排名分位：<b>${esc(item.momentum_rank ?? '-')} / 100</b></div><div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100, Math.max(0, Number(item.momentum_rank)||0))}%"></div></div></div>
-        <div class="q-box"><div>历史估值分位：<b>${esc(item.valuation_percentile ?? '-')}%</b></div><div class="bar-bg"><div class="bar-fill" style="width:${Math.min(100, Math.max(0, Number(item.valuation_percentile)||0))}%;background:${Number(item.valuation_percentile)>75?'#f59e0b':'#10b981'}"></div></div></div>
-      </div>
-      <div class="deep-row emp"><b>🧭 策略与护栏建议：</b>${esc(item.action_hint || '')}</div>
-      <div class="card-actions">
-        <button class="copy-btn" data-qprompt="${esc(`结合我的量化框架（MA10趋势 + 动量 + 估值护栏），帮我深度复盘标的「${item.asset}」：当前 MA10=${item.ma10_trend}，动量分位=${item.momentum_rank}，估值分位=${item.valuation_percentile}%，请分析潜在回撤风险与仓位调整建议。`)}">📋 复制量化复盘追问词</button>
-      </div>
-    </article>
-  `).join('') : '<p class="hint">没有匹配当前筛选条件的量化标的。</p>';
+  const rows = selectItems(records(q.signals).filter(x => (!flt || x.guardrail_status === flt) && (!kw || `${x.asset} ${x.action_hint}`.toLowerCase().includes(kw))),
+    {alert:item => ALERTS.includes(item.guardrail_status), priority:item => ({block:0,warn:1,ok:2}[item.guardrail_status] ?? 3)});
+  const cards = rows.map((item,index) => {
+    const key = detail('signal:' + index,item.asset,item.action_hint,[item.ma10_trend,item.guardrail_status,'动量 ' + (item.momentum_rank ?? '—'),'估值 ' + (item.valuation_percentile ?? '—')],safeRemote(item.url));
+    const prompt = `结合我的量化框架（MA10趋势 + 动量 + 估值护栏），帮我深度复盘标的「${primitive(item.asset)}」：当前 MA10=${primitive(item.ma10_trend)}，动量分位=${item.momentum_rank ?? '—'}，估值分位=${item.valuation_percentile ?? '—'}%，请分析潜在回撤风险与仓位调整建议。`;
+    return el('article',{class:'card','data-row-detail':key},
+      el('div',{class:'card-head'},titleButton(item.asset,key),el('div',{class:'card-tags'},badge(item.ma10_trend),badge(item.guardrail_status))),
+      el('div',{class:'q-metrics'},quantMetric('动量排名分位：',item.momentum_rank,' / 100'),quantMetric('历史估值分位：',item.valuation_percentile,'%',true)),
+      el('div',{class:'deep-row emp'},el('b',null,'策略与护栏建议：'),item.action_hint),
+      el('div',{class:'card-actions'},el('button',{type:'button',class:'copy-btn','data-qprompt':prompt},'复制量化复盘追问词')));
+  });
+  listEl.replaceChildren(...(cards.length ? cards : [noMatch()]));
 }
 
 function renderRadar() {
-  const d = viewData();
-  const isCur = state.mode === 'curated' && !!d.curated;
-  const ds = isCur ? d.curated : d.raw;
-  document.getElementById('mode-curated').classList.toggle('active', state.mode === 'curated');
-  document.getElementById('mode-raw').classList.toggle('active', state.mode === 'raw');
-  const ov = document.getElementById('radar-overview');
-  const listEl = document.getElementById('radar-list');
-  if (!ds || !Array.isArray(ds.candidates)) { ov.innerHTML = '暂无 AI 工程雷达数据。'; listEl.innerHTML = ''; return; }
+  const data = viewData();
+  const isReport = state.mode === 'reports';
+  const isCurated = state.mode === 'curated';
+  const source = isCurated ? data.curated : data.raw;
+  const weekly = data.report ? [{title:'AI 深度周报',body:data.report,summary:summary(data.report),source:'周报'}] : [];
+  const all = isReport ? [...records(data.reports?.items), ...weekly] : records(source?.candidates);
 
-  const cats = [...new Set(ds.candidates.map(c => isCur ? c.category : c.source).filter(Boolean))];
-  const sel = document.getElementById('cat-filter');
-  const prev = sel.value;
-  sel.innerHTML = `<option value="">全部分类 (${ds.candidates.length})</option>` + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
-  if (cats.includes(prev)) sel.value = prev;
+  for (const mode of ['curated','raw','reports']) {
+    const button = document.getElementById('mode-' + mode);
+    button.classList.toggle('active', state.mode === mode);
+    button.setAttribute('aria-pressed', String(state.mode === mode));
+  }
+  const overview = document.getElementById('radar-overview');
+  if (isCurated && source) overview.replaceChildren(el('strong',null,'本周技术风向 · ',fmtTime(source.curated_at)),el('p',null,source.weekly_overview));
+  else overview.replaceChildren(el('strong',null,isReport ? '研报' : '技术情报'),el('span',{class:'card-sub'},' · ',all.length,' 条'));
 
-  ov.innerHTML = isCur
-    ? `<strong>本周技术风向（精选 ${esc(ds.count)} / 原始 ${esc(ds.raw_count)} · ${esc(fmtTime(ds.curated_at))}）</strong>${esc(ds.weekly_overview || '')}`
-    : `<strong>原始候选全集（共 ${esc(ds.candidates.length)} 条）</strong>`;
+  const select = byId('cat-filter');
+  const previous = select.value;
+  const categories = [...new Set(all.map(item => text(item.category || item.source)).filter(Boolean))];
+  select.replaceChildren(el('option',{value:''},'全部分类'),...categories.map(value => el('option',{value},value)));
+  if (categories.includes(previous)) select.value = previous;
 
-  const kw = document.getElementById('search').value.trim().toLowerCase();
-  const catVal = sel.value;
-  const markVal = document.getElementById('mark-filter').value;
-  const items = ds.candidates.filter(item => {
-    if (catVal && (isCur ? item.category : item.source) !== catVal) return false;
-    const m = state.marks[item.url] || '';
-    if (markVal === 'unmarked' && m) return false;
-    if (markVal && markVal !== 'unmarked' && m !== markVal) return false;
-    return !kw || JSON.stringify(item).toLowerCase().includes(kw);
+  const keyword = document.getElementById('search').value.trim().toLowerCase();
+  const markFilter = document.getElementById('mark-filter').value;
+  const items = selectItems(all.filter(item => {
+    const mark = state.marks[radarMarkKey(item)] || '';
+    return (!select.value || (item.category || item.source) === select.value) &&
+      (!markFilter || (markFilter === 'unmarked' ? !mark : mark === markFilter)) &&
+      (!keyword || JSON.stringify(item).toLowerCase().includes(keyword));
+  }), {
+    pending: item => !state.marks[radarMarkKey(item)],
+    priority: item => -(Number(item.score) || 0),
+    date: item => item.published_at || item.updated_at || source?.curated_at
   });
   state.visibleItems = items;
-
-  listEl.innerHTML = items.map((item, idx) => {
-    const m = state.marks[item.url] || '';
-    if (!isCur) return `<article class="card"><a class="card-title" href="${esc(safeUrl(item.url))}" target="_blank">#${idx+1} ${esc(item.title)}</a><p>${esc(item.summary || '')}</p></article>`;
-    return `
-      <article class="card ${m === 'hide' ? 'dimmed' : ''}">
-        <div class="card-head">
-          <div><a class="card-title" href="${esc(safeUrl(item.url))}" target="_blank">#${idx+1} ${esc(item.cn_title)}</a><div class="card-sub">${esc(item.title)} · ${esc(item.source)}</div></div>
-          <div class="card-tags">${item.category ? `<span class="tag cat">${esc(item.category)}</span>` : ''}${item.arch_fit ? `<span class="tag">${esc(item.arch_fit)}</span>` : ''}</div>
-        </div>
-        <div class="deep-grid">
-          <div class="deep-row"><b>📌 在干什么：</b>${esc(item.what_it_does || '')}</div>
-          <div class="deep-row"><b>💡 创新点：</b>${esc(item.innovation_point || '')}</div>
-          <div class="deep-row"><b>⚙️ 工程点：</b>${esc(item.engineering_point || '')}</div>
-          <div class="deep-row emp"><b>🧩 体系赋能（${esc(item.arch_target || '')}）：</b>${esc(item.arch_empowerment || '')}</div>
-        </div>
-        <div class="card-actions">
-          <button data-act="mark" data-val="star" data-idx="${idx}" class="${m==='star'?'on-star':''}">⭐ 待深研</button>
-          <button data-act="mark" data-val="adopt" data-idx="${idx}" class="${m==='adopt'?'on-adopt':''}">✅ 已纳入</button>
-          <button data-act="mark" data-val="hide" data-idx="${idx}" class="${m==='hide'?'on-hide':''}">🙈 忽略</button>
-          <button data-act="copy" data-idx="${idx}" class="copy-btn">📋 复制架构追问词</button>
-        </div>
-      </article>`;
-  }).join('') || '<p class="hint">没有匹配条件的项目。</p>';
+  const cards = items.map((item,index) => {
+    const key = radarDetail(item,'radar:' + index);
+    const title = item.cn_title || item.title || item.name || '未命名条目';
+    const conclusion = sentences([item.what_it_does || item.conclusion || item.summary || item.body,item.innovation_point].filter(Boolean).join('。'));
+    const action = summary(item.action || item.action_hint || item.arch_empowerment);
+    const mark = state.marks[radarMarkKey(item)];
+    return el('article',{class:mark === 'hide' ? 'card dimmed' : 'card','data-row-detail':key},
+      el('div',{class:'card-head'},titleButton(title,key),el('span',{class:'tag'},item.score == null ? '未评分' : '评分 ' + primitive(item.score))),
+      el('p',{class:'digest'},conclusion || '暂无内容摘要。'),
+      action ? el('p',{class:'card-sub'},el('strong',null,'行动'),' ',action) : null,
+      el('div',{class:'card-actions'},
+        remoteLink(item.url || item.link,'原文 ↗'),
+        [['star','待深研'],['adopt','纳入'],['hide','忽略']].map(([value,label]) =>
+          el('button',{type:'button',class:mark === value ? 'on-' + value : '', 'aria-pressed':mark === value,
+            'data-act':'mark','data-val':value,'data-idx':index},label)),
+        el('button',{type:'button','data-act':'copy','data-idx':index},'复制追问')));
+  });
+  byId('radar-list').replaceChildren(...(cards.length ? cards : [all.length ? noMatch() : empty('暂无该类情报，请检查数据同步。','radar')]));
 }
+const radarMarkKey = item => item.url || item.link || 'title:' + (item.cn_title || item.title || item.name || '');
 
 const SCRIPT_DESC = {
   'health-check.sh': { desc: '对本地回环或 HTTPS 健康端点执行超时受控探测', cmd: 'bash ops/scripts/health-check.sh http://127.0.0.1:8765 /ai-hub/webhook' },
@@ -566,21 +904,14 @@ const SCRIPT_DESC = {
   'rollback.sh': { desc: '服务启动失败时按上一版 Manifest 回滚镜像，不触碰生产数据', cmd: 'cat ops/scripts/rollback.sh' }
 };
 
-async function loadOpsDoc(name) {
-  state.opsDocTab = name;
+function renderOpsDoc() {
+  const name = state.opsDocTab;
   document.querySelectorAll('[data-opsdoc]').forEach(b => b.classList.toggle('active', b.dataset.opsdoc === name));
   const box = document.getElementById('ops-doc-content');
-  if (state.demo) {
-    box.textContent = `【演示仿真】${name}：所有服务绑定 127.0.0.1 回环接口，SQLite 走在线备份并校验加密，敏感 .env 严格隔离于 /vault/ 目录。`;
-    return;
+  box.textContent = state.opsDocsCache[name] || '';
+  if (!state.opsDocsCache[name] || state.failures['doc:' + name]) {
+    box.append(empty(state.opsDocsCache[name] ? '本次同步失败，显示上次文档。' : '运维文档暂不可用。','opsDoc'));
   }
-  if (!state.opsDocsCache[name]) {
-    try {
-      const r = await fetch('./ops/docs/' + name, { cache: 'no-store' });
-      state.opsDocsCache[name] = r.ok ? await r.text() : '未读取到文档内容';
-    } catch (e) { state.opsDocsCache[name] = '读取文档失败'; }
-  }
-  box.textContent = state.opsDocsCache[name];
 }
 
 function renderOps() {
@@ -589,82 +920,255 @@ function renderOps() {
   const tbody = document.getElementById('ops-services-tbody');
   const assetsEl = document.getElementById('ops-assets-list');
   if (!s || !s.ops) {
-    kpiEl.innerHTML = '<p class="hint">正在等待运维状态探针数据...</p>';
+    kpiEl.replaceChildren(empty(sourceMessage('sysStatus','暂无运维状态探针。'),'sysStatus'));
+    tbody.replaceChildren(tableEmpty(4,'暂无服务状态。'));
+    assetsEl.textContent = '暂无纳管资产。';
+    renderOpsDoc();
     return;
   }
   const h = s.host || {}, ops = s.ops;
-  const svcs = ops.services || [];
+  const svcs = records(ops.services);
+  const shownServices = selectItems(svcs);
   const okSvc = svcs.filter(x => x.status === 'ok').length;
 
-  kpiEl.innerHTML = `
-    <div class="kpi"><div class="kpi-label"><span>主机可用内存</span>${badge(h.status, h.status === 'ok' ? '余量充足' : '偏紧')}</div><div class="kpi-val">${esc(h.mem_avail_mb || '-')} / ${esc(h.mem_total_mb || '-')} MB</div><div class="kpi-sub">小规格 ECS (2C/1.8G) 部署前必检项</div></div>
-    <div class="kpi"><div class="kpi-label"><span>根分区磁盘余量</span>${badge((h.disk_used_pct || 0) < 85 ? 'ok' : 'warn')}</div><div class="kpi-val">${esc(h.disk_free_gb || '-')} GB 可用</div><div class="kpi-sub">当前已用 ${esc(h.disk_used_pct || 0)}%</div></div>
-    <div class="kpi"><div class="kpi-label"><span>核心守护与探针</span>${badge(okSvc === svcs.length ? 'ok' : 'warn')}</div><div class="kpi-val">${okSvc} / ${svcs.length} 项正常</div><div class="kpi-sub">Webhook · Caddy · Cron · 安全基线</div></div>
-    <div class="kpi"><div class="kpi-label"><span>仓库安全审计基线</span>${badge(ops.security_clean ? 'ok' : 'error', ops.security_clean ? '已通过' : '发现风险')}</div><div class="kpi-val">${(ops.scripts || []).length} 脚本 · ${(ops.templates || []).length} 模板</div><div class="kpi-sub">零真实密钥入库 · 回环端口隔离</div></div>
-  `;
-
-  tbody.innerHTML = svcs.map(x => `
-    <tr><td><b>${esc(x.name)}</b></td><td><code>${esc(x.endpoint)}</code></td><td>${badge(x.status)}</td><td>${esc(x.detail)}</td></tr>
-  `).join('');
-
-  const scriptCards = (ops.scripts || []).map(sc => {
-    const info = SCRIPT_DESC[sc] || { desc: '运维自动化脚本', cmd: 'bash ops/scripts/' + sc };
-    return `
-      <div class="deep-row" style="margin-bottom:.55rem;display:flex;justify-content:space-between;align-items:center;gap:.7rem;flex-wrap:wrap">
-        <div><b>ops/scripts/${esc(sc)}</b>：${esc(info.desc)}<div class="card-sub"><code>${esc(info.cmd)}</code></div></div>
-        <button data-opscmd="${esc(info.cmd)}" style="font-size:.79rem;border-color:#3b82f6;color:#93c5fd">📋 复制执行命令</button>
-      </div>
-    `;
-  }).join('');
-
-  const tplList = (ops.templates || []).map(t => `<span class="tag" style="margin:.2rem .3rem .2rem 0"><code>${esc(t)}</code></span>`).join('');
-  assetsEl.innerHTML = scriptCards + `<div class="deep-row emp" style="margin-top:.6rem"><b>🧩 已纳管脱敏配置模板：</b><div style="margin-top:.35rem">${tplList || '暂无模板'}</div></div>`;
-  loadOpsDoc(state.opsDocTab);
+  kpiEl.replaceChildren(
+    kpi('主机可用内存', (h.mem_avail_mb ?? '—') + ' / ' + (h.mem_total_mb ?? '—') + ' MB',null,false,
+      h.mem_avail_mb == null ? badge('unknown','暂无探针') : badge(h.status,h.status === 'ok' ? '余量充足' : '偏紧')),
+    kpi('根分区磁盘余量',(h.disk_free_gb ?? '—') + ' GB 可用','当前已用 ' + (h.disk_used_pct ?? '—') + '%',false,
+      h.disk_used_pct == null ? badge('unknown','暂无探针') : badge(h.disk_used_pct < 85 ? 'ok' : 'warn')),
+    kpi('核心守护与探针',svcs.length ? okSvc + ' / ' + svcs.length + ' 项正常' : '—',null,false,
+      svcs.length ? badge(okSvc === svcs.length ? 'ok' : 'warn') : badge('unknown','暂无探针')),
+    kpi('仓库跟踪文件检查', (Array.isArray(ops.scripts) ? ops.scripts.length : '—') + ' 脚本 · ' + (Array.isArray(ops.templates) ? ops.templates.length : '—') + ' 模板',null,false,
+      ops.security_clean == null ? badge('unknown','尚未确认') : badge(ops.security_clean ? 'ok' : 'error',ops.security_clean ? '已通过' : '发现风险')));
+  const rows = shownServices.map((service,index) => {
+    const key = detail('service:' + index,service.name,service.detail,[service.endpoint,statusLabel[service.status] || service.status]);
+    return el('tr',{'data-row-detail':key},el('td',null,titleButton(service.name,key)),el('td',null,el('code',null,service.endpoint)),
+      el('td',null,badge(service.status)),el('td',null,service.detail));
+  });
+  tbody.replaceChildren(...(rows.length ? rows : [tableEmpty(4,'暂无匹配的服务状态。')]));
+  const scripts = (Array.isArray(ops.scripts) ? ops.scripts : []).filter(name =>
+    typeof name === 'string' && /^[A-Za-z0-9_-]+\.sh$/.test(name)).map(name => {
+    const info = SCRIPT_DESC[name] || {desc:'运维自动化脚本',cmd:'cat ops/scripts/' + name};
+    return el('div',{class:'deep-row ops-script'},
+      el('div',null,el('b',null,'ops/scripts/',name),'：',info.desc,el('div',{class:'card-sub'},el('code',null,info.cmd))),
+      el('button',{type:'button','data-opscmd':info.cmd},'复制命令'));
+  });
+  const templates = (Array.isArray(ops.templates) ? ops.templates : []).filter(item => typeof item === 'string')
+    .map(item => el('span',{class:'tag'},el('code',null,item)));
+  assetsEl.replaceChildren(...scripts,el('div',{class:'deep-row emp'},el('b',null,'已纳管脱敏配置模板：'),
+    el('div',{class:'card-tags'},templates.length ? templates : '暂无模板')));
+  renderOpsDoc();
 }
 
 function renderDocs() {
   const d = viewData();
   document.getElementById('doc-arch').classList.toggle('active', state.docTab === 'arch');
   document.getElementById('doc-report').classList.toggle('active', state.docTab === 'report');
-  document.getElementById('doc-content').textContent = state.docTab === 'arch' ? (d.arch || '暂无架构文档') : (d.report || '暂无周报内容');
+  const key = state.docTab === 'arch' ? 'arch' : 'report';
+  const content = d[key];
+  const title = key === 'arch' ? '架构档案' : 'AI 深度周报';
+  const container = document.getElementById('doc-content');
+  if (!content) container.replaceChildren(empty(sourceMessage(key,'暂无' + title + '。'),key));
+  else if (!selectItems([{title,content}]).length) container.replaceChildren(noMatch());
+  else container.replaceChildren(titleButton(title,detail('document:' + key,title,content)),el('pre',null,content));
 }
 
-async function renderAll() {
-  document.getElementById('demo-toggle').textContent = state.demo ? '🎭 演示模式：开启中' : '🎭 演示模式：关闭';
-  document.getElementById('demo-toggle').classList.toggle('demo-on', state.demo);
-  document.getElementById('demo-banner').classList.toggle('show', state.demo);
-  await renderArchStatus();
-  renderRoadmap();
-  renderQuant();
-  renderRadar();
-  renderOps();
-  renderDocs();
+class SourceError extends Error {
+  constructor(status) { super('HTTP ' + status); this.status = status; }
 }
+const OPTIONAL = new Set(['gates', 'reports']);
+let inFlight = false;
+let refreshOnReturn = false;
+let autoTimer;
+let autoRefresh = true;
+try { autoRefresh = localStorage.getItem('ai-hub-auto-refresh') !== 'off'; } catch {}
 
-async function loadRemote() {
+async function readAPI(path, kind) {
+  const query = new URLSearchParams({_t:String(Date.now())});
+  if (path) query.set('source', path);
+  const response = await fetch('./api/dashboard' + (path ? '' : '/health') + '?' + query, {
+    cache:'no-store', signal:AbortSignal.timeout(10000)
+  });
+  if (!response.ok) throw new SourceError(response.status);
+  const payload = await response.json();
+  if (!path) {
+    if (payload.ok !== true) throw new TypeError('服务响应无效');
+    return true;
+  }
+  const value = payload.data;
+  if (kind === 'text') {
+    if (!text(value)) throw new TypeError('内容为空');
+  } else if (typeof kind === 'string') {
+    if (!object(value) || !Array.isArray(value[kind])) throw new TypeError('数据结构不匹配');
+    value[kind] = records(value[kind]);
+  } else if (!object(value) && !(kind === true && Array.isArray(value))) {
+    throw new TypeError('需要 JSON 对象');
+  }
+  return value;
+}
+async function loadSource(key) {
+  const [path, kind] = SOURCES[key];
   try {
-    const [rCur, rRaw, rQuant, rRoad, rSys, rRep, rArch] = await Promise.all([
-      fetch('./outputs/curated_candidates.json', { cache: 'no-store' }),
-      fetch('./archives/latest_candidates.json', { cache: 'no-store' }),
-      fetch('./outputs/quant_signals.json', { cache: 'no-store' }),
-      fetch('./outputs/roadmap_tasks.json', { cache: 'no-store' }),
-      fetch('./outputs/system_status.json', { cache: 'no-store' }),
-      fetch('./outputs/latest_report.md', { cache: 'no-store' }),
-      fetch('./context/my_architecture.md', { cache: 'no-store' })
-    ]);
-    state.live.curated = rCur.ok ? await rCur.json() : null;
-    state.live.raw = rRaw.ok ? await rRaw.json() : null;
-    state.live.quant = rQuant.ok ? await rQuant.json() : null;
-    state.live.roadmap = rRoad.ok ? await rRoad.json() : null;
-    state.live.sysStatus = rSys.ok ? await rSys.json() : null;
-    state.live.report = rRep.ok ? await rRep.text() : '';
-    state.live.arch = rArch.ok ? await rArch.text() : '';
-  } catch (e) {}
-  await renderAll();
+    state.live[key] = await readAPI(path, kind);
+    if (key === 'github' && state.live.github.errors?.length) state.failures[key] = 'GitHub';
+    else if (key === 'sysStatus' && (state.live.sysStatus.host_stale || state.live.sysStatus.log_stale)) {
+      state.failures[key] = '部分主机或日志探针';
+    }
+    else delete state.failures[key];
+    return true;
+  } catch (error) {
+    if (!(OPTIONAL.has(key) && error.status === 404 && state.live[key] == null)) state.failures[key] = path;
+    return false;
+  }
 }
+async function loadModule(module) {
+  if (module.template === true || module.entry_type !== 'native_data' || !nativePath(module.source)) return false;
+  try {
+    if (module.source === SOURCES.quant[0]) {
+      if (state.failures.quant || !state.live.quant) throw new Error('量化源未就绪');
+      state.moduleData[module.id] = state.live.quant;
+    } else {
+      state.moduleData[module.id] = await readAPI(module.source, true);
+    }
+    delete state.moduleErrors[module.id];
+    return true;
+  } catch {
+    state.moduleErrors[module.id] = (Object.hasOwn(state.moduleData,module.id) ? '本次同步失败，显示上次数据 · ' : '暂无数据 · ') + module.source;
+    return false;
+  }
+}
+async function loadRegistry() {
+  try {
+    const registry = parseModules(await readAPI('config/dashboard_modules.json', true));
+    for (const old of state.modules) {
+      if (!registry.modules.some(item => item.id === old.id && item.source === old.source && item.entry_type === old.entry_type)) {
+        delete state.moduleData[old.id];
+        delete state.moduleErrors[old.id];
+      }
+    }
+    state.modules = registry.modules;
+    state.rejected = registry.rejected;
+    state.registryReady = true;
+    delete state.failures.modules;
+    return true;
+  } catch {
+    state.failures.modules = 'config/dashboard_modules.json';
+    return false;
+  }
+}
+async function loadOpsDoc(name) {
+  if (!OPS_DOCS.includes(name)) return false;
+  try {
+    state.opsDocsCache[name] = await readAPI('ops/docs/' + name, 'text');
+    delete state.failures['doc:' + name];
+    return true;
+  } catch {
+    state.failures['doc:' + name] = 'ops/docs/' + name;
+    return false;
+  }
+}
+function renderSync() {
+  const stale = Object.keys(state.failures).length || Object.keys(state.moduleErrors).length || state.rejected.length;
+  const status = !state.reachable ? 'error' : stale ? 'warn' : 'ok';
+  const label = !state.reachable ? '服务不可达' : stale ? '部分同步失败 · 保留已有数据' : '实时同步正常';
+  const clock = document.getElementById('sync-time');
+  clock.textContent = state.lastUpdated
+    ? state.lastUpdated.toLocaleTimeString('zh-CN', {hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'}) : '—';
+  byId('sync-indicator').replaceChildren(badge(status,label));
+}
+function renderAfterSync() {
+  const x = window.scrollX, y = window.scrollY;
+  renderBusinessNav();
+  renderCurrent();
+  if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x,y);
+  renderSync();
+}
+function renderSourceWarnings() {
+  const pageSources = {
+    arch_status:['sysStatus','roadmap','curated','raw','modules','github','baseline','gates'],
+    engineering:['sysStatus','github','baseline','gates'],
+    radar:['curated','raw','reports','report'],
+    business:['modules','quant'],
+    roadmap:['roadmap'],quant:['quant'],ops:['sysStatus'],docs:['arch','report']
+  };
+  const warning = document.getElementById('source-warnings');
+  const failures = pageSources[state.page].filter(key => state.failures[key]);
+  warning.hidden = !failures.length;
+  warning.replaceChildren(...failures.map(key => empty(sourceMessage(key,''),key)));
+}
+async function refreshSources(source, silent = false) {
+  if (inFlight) {
+    if (source === 'all' && silent) refreshOnReturn = true;
+    return;
+  }
+  inFlight = true;
+  const button = document.getElementById('refresh');
+  if (!silent) {
+    button.disabled = true;
+    button.textContent = '刷新中…';
+    button.setAttribute('aria-busy','true');
+  }
+  try {
+    state.reachable = await readAPI('').catch(() => false);
+    if (!state.reachable) return;
+    let results = [];
+    if (source.startsWith('module:')) {
+      const module = state.modules.find(entry => entry.id === source.slice(7));
+      if (module?.source === SOURCES.quant[0]) results.push(await loadSource('quant'));
+      if (module) results.push(await loadModule(module));
+    } else if (source === 'opsDoc') {
+      results = [await loadOpsDoc(state.opsDocTab)];
+    } else if (source === 'modules') {
+      results = [await loadRegistry(), ...await Promise.all(state.modules.map(loadModule))];
+    } else if (source === 'radar') {
+      results = await Promise.all(['curated','raw','reports','report'].map(loadSource));
+    } else if (Object.hasOwn(SOURCES, source)) {
+      results = [await loadSource(source)];
+      if (source === 'quant') results.push(...await Promise.all(state.modules.filter(entry => entry.source === SOURCES.quant[0]).map(loadModule)));
+    } else {
+      const docs = state.page === 'ops' ? [loadOpsDoc(state.opsDocTab)] : [];
+      results = await Promise.all([loadRegistry(), ...Object.keys(SOURCES).map(loadSource), ...docs]);
+      results.push(...await Promise.all(state.modules.map(loadModule)));
+    }
+    if (results.some(Boolean)) state.lastUpdated = new Date();
+  } finally {
+    inFlight = false;
+    button.disabled = false;
+    button.textContent = '手动刷新';
+    button.removeAttribute('aria-busy');
+    renderAfterSync();
+    if (refreshOnReturn) {
+      refreshOnReturn = false;
+      if (autoRefresh && !document.hidden) refreshSources('all',true);
+    }
+  }
+}
+function schedulePolling() {
+  clearInterval(autoTimer);
+  if (autoRefresh && !document.hidden) {
+    autoTimer = setInterval(() => {
+      if (!inFlight && !document.hidden) refreshSources('all',true);
+    },30000);
+  }
+}
+function renderAutoRefresh() {
+  const toggle = document.getElementById('auto-refresh');
+  toggle.setAttribute('aria-pressed',String(autoRefresh));
+  toggle.textContent = autoRefresh ? '自动刷新：开' : '自动刷新：关';
+}
+document.getElementById('auto-refresh').addEventListener('click', () => {
+  autoRefresh = !autoRefresh;
+  store('ai-hub-auto-refresh',autoRefresh ? 'on' : 'off');
+  renderAutoRefresh();
+  schedulePolling();
+  if (autoRefresh && !document.hidden) refreshSources('all',true);
+});
+document.addEventListener('visibilitychange',() => {
+  schedulePolling();
+  if (!document.hidden && autoRefresh) refreshSources('all',true);
+});
 
-document.getElementById('demo-toggle').addEventListener('click', () => { state.demo = !state.demo; renderAll(); });
-document.getElementById('refresh').addEventListener('click', loadRemote);
+document.getElementById('refresh').addEventListener('click', () => refreshSources('all'));
 document.getElementById('r-search').addEventListener('input', renderRoadmap);
 document.getElementById('r-prio').addEventListener('change', renderRoadmap);
 document.getElementById('r-status').addEventListener('change', renderRoadmap);
@@ -675,6 +1179,7 @@ document.getElementById('cat-filter').addEventListener('change', renderRadar);
 document.getElementById('mark-filter').addEventListener('change', renderRadar);
 document.getElementById('mode-curated').addEventListener('click', () => { state.mode = 'curated'; renderRadar(); });
 document.getElementById('mode-raw').addEventListener('click', () => { state.mode = 'raw'; renderRadar(); });
+document.getElementById('mode-reports').addEventListener('click', () => { state.mode = 'reports'; renderRadar(); });
 document.getElementById('doc-arch').addEventListener('click', () => { state.docTab = 'arch'; renderDocs(); });
 document.getElementById('doc-report').addEventListener('click', () => { state.docTab = 'report'; renderDocs(); });
 
@@ -687,21 +1192,18 @@ document.getElementById('roadmap-list').addEventListener('click', async e => {
     const cur = tasks.find(x => x.id === tid);
     const nextDone = cur ? !isTaskDone(cur) : true;
     state.doneTasks[tid] = nextDone;
-    localStorage.setItem(DONE_TASKS_KEY, JSON.stringify(state.doneTasks));
+    store(DONE_TASKS_KEY, JSON.stringify(state.doneTasks));
     renderRoadmap();
     renderArchStatus();
   } else if (btn.dataset.tact === 'copy') {
-    await navigator.clipboard.writeText(btn.dataset.prompt || '');
-    btn.textContent = '✅ 已复制派活指令';
-    setTimeout(() => { btn.textContent = '📋 复制 Codex / 助手派活指令'; }, 2000);
+    await copyText(btn, btn.dataset.prompt || '');
   }
 });
 
 document.getElementById('quant-list').addEventListener('click', async e => {
   const btn = e.target.closest('button[data-qprompt]');
   if (!btn) return;
-  await navigator.clipboard.writeText(btn.dataset.qprompt);
-  btn.textContent = '✅ 已复制追问词'; setTimeout(() => { btn.textContent = '📋 复制量化复盘追问词'; }, 2000);
+  await copyText(btn, btn.dataset.qprompt);
 });
 
 document.getElementById('radar-list').addEventListener('click', async e => {
@@ -710,54 +1212,124 @@ document.getElementById('radar-list').addEventListener('click', async e => {
   const item = state.visibleItems[Number(btn.dataset.idx)];
   if (!item) return;
   if (btn.dataset.act === 'mark') {
-    state.marks[item.url] = state.marks[item.url] === btn.dataset.val ? '' : btn.dataset.val;
-    localStorage.setItem(MARKS_KEY, JSON.stringify(state.marks));
+    const key = radarMarkKey(item);
+    state.marks[key] = state.marks[key] === btn.dataset.val ? '' : btn.dataset.val;
+    store(MARKS_KEY, JSON.stringify(state.marks));
     renderRadar(); renderArchStatus();
   } else if (btn.dataset.act === 'copy') {
     const txt = `请结合我的架构档案拆解项目「${item.cn_title}」（${item.url}）：${item.what_it_does}。如何接入 ${item.arch_target}？`;
-    await navigator.clipboard.writeText(txt);
-    btn.textContent = '✅ 已复制'; setTimeout(() => { btn.textContent = '📋 复制架构追问词'; }, 2000);
+    await copyText(btn, txt);
   }
 });
 
 document.getElementById('ops-assets-list').addEventListener('click', async e => {
   const btn = e.target.closest('button[data-opscmd]');
   if (!btn) return;
-  await navigator.clipboard.writeText(btn.dataset.opscmd);
-  btn.textContent = '✅ 已复制命令';
-  setTimeout(() => { btn.textContent = '📋 复制执行命令'; }, 2000);
+  await copyText(btn, btn.dataset.opscmd);
 });
 
-document.querySelectorAll('[data-opsdoc]').forEach(btn => btn.addEventListener('click', () => loadOpsDoc(btn.dataset.opsdoc)));
+document.querySelectorAll('[data-opsdoc]').forEach(btn => btn.addEventListener('click', () => {
+  state.opsDocTab = btn.dataset.opsdoc;
+  renderOpsDoc();
+  loadOpsDoc(state.opsDocTab).then(() => { if (state.page === 'ops') renderOpsDoc(); });
+}));
 
 function showPage(id) {
-  document.querySelectorAll('nav button').forEach(button => {
+  state.page = id;
+  document.querySelectorAll('nav button[data-tab]').forEach(button => {
     const active = button.dataset.tab === id;
     button.classList.toggle('active', active);
     if (active) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
   });
   document.querySelectorAll('main > section').forEach(section => { section.hidden = section.id !== id; });
-  if (id === 'arch_status') renderArchStatus();
+  renderCurrent();
+  if (id === 'ops') refreshSources('opsDoc',true);
 }
-
-document.querySelectorAll('nav button').forEach(button => {
-  button.addEventListener('click', () => showPage(button.dataset.tab));
+function renderCurrent() {
+  const render = {
+    arch_status:renderArchStatus, engineering:renderEngineering,
+    roadmap:renderRoadmap, quant:renderQuant, radar:renderRadar, ops:renderOps, docs:renderDocs, business:renderBusiness
+  }[state.page];
+  render?.();
+  renderSourceWarnings();
+}
+document.getElementById('theme-toggle').addEventListener('click', () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  store('ai-hub-theme', root.dataset.theme);
+  updateThemeButton();
+  if (state.page === 'arch_status') renderArchStatus();
 });
-document.getElementById('kpi-grid').addEventListener('click', event => {
-  const link = event.target.closest('[data-open-tab]');
-  if (!link) return;
-  event.preventDefault();
-  showPage(link.dataset.openTab);
-  const heading = document.querySelector(`#${link.dataset.openTab} h2`);
-  heading.tabIndex = -1;
-  heading.focus();
+function updateThemeButton() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const button = document.getElementById('theme-toggle');
+  button.textContent = dark ? '浅色' : '深色';
+  button.setAttribute('aria-pressed', String(dark));
+}
+const drawer = document.getElementById('detail-drawer');
+document.getElementById('drawer-close').addEventListener('click', () => drawer.close());
+drawer.addEventListener('click', event => {
+  if (event.target !== drawer) return;
+  const bounds = drawer.getBoundingClientRect();
+  if (event.clientX < bounds.left || event.clientX > bounds.right ||
+      event.clientY < bounds.top || event.clientY > bounds.bottom) drawer.close();
+});
+drawer.addEventListener('close', () => document.getElementById('detail-body').replaceChildren());
+document.getElementById('global-search').addEventListener('input', renderCurrent);
+document.getElementById('global-sort').addEventListener('change', renderCurrent);
+document.addEventListener('keydown', event => {
+  if (event.key === '/' && !event.altKey && !event.ctrlKey && !event.metaKey && !drawer.open &&
+      !event.target.closest?.('input, textarea, select, [contenteditable]')) {
+    event.preventDefault();
+    document.getElementById('global-search').focus();
+  }
+});
+document.addEventListener('click', event => {
+  const retry = event.target.closest('[data-retry]');
+  if (retry) { refreshSources(retry.dataset.retry); return; }
+  const filter = event.target.closest('[data-filter]');
+  if (filter) {
+    state.filter = filter.dataset.filter;
+    document.querySelectorAll('[data-filter]').forEach(button => {
+      button.classList.toggle('active', button === filter);
+      button.setAttribute('aria-pressed', String(button === filter));
+    });
+    renderCurrent();
+    return;
+  }
+  const module = event.target.closest('[data-module]');
+  if (module) {
+    // A navigation shortcut can open a module regardless of the current search filters.
+    showPage('business');
+    const entry = state.modules.find(item => item.id === module.dataset.module);
+    if (entry) openDetail(moduleDetail(entry));
+    return;
+  }
+  const navigation = event.target.closest('[data-open-tab], nav button[data-tab]');
+  if (navigation) {
+    event.preventDefault();
+    showPage(navigation.dataset.openTab || navigation.dataset.tab);
+    if (navigation.dataset.openTab) {
+      const heading = document.getElementById(navigation.dataset.openTab).querySelector('h2');
+      heading.tabIndex = -1;
+      heading.focus();
+    }
+    return;
+  }
+  const trigger = event.target.closest('[data-detail]');
+  const row = event.target.closest('[data-row-detail]');
+  if (trigger) openDetail(trigger.dataset.detail);
+  else if (row && !event.target.closest('button, a, input, select')) openDetail(row.dataset.rowDetail);
 });
 document.getElementById('topology-details').addEventListener('toggle', event => {
   if (event.target.open) renderArchStatus();
 });
+updateThemeButton();
+renderAutoRefresh();
+schedulePolling();
 showPage('arch_status');
-loadRemote();
+refreshSources('all');
 </script>
 </body>
 </html>
