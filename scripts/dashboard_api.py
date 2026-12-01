@@ -28,7 +28,7 @@ BIND_ADDRESS = "127.0.0.1"
 JSON_FILES = {
     "config/dashboard_modules.json", "evals/baseline.json", "archives/latest_candidates.json",
     *(f"outputs/{name}.json" for name in (
-        "system_status", "curated_candidates", "roadmap_tasks", "quant_signals",
+        "system_status", "curated_candidates", "roadmap_tasks", "quant_signals", "quant_sync_health",
         "research_reports", "pr_review_status",
     )),
 }

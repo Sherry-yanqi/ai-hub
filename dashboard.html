@@ -211,6 +211,7 @@ pre{white-space:pre-wrap;margin:0}
 
   <section id="quant" hidden>
     <div class="page-heading"><h2>量化信号</h2></div>
+    <div id="quant-health-banner"></div>
     <div id="quant-overview" class="overview"></div>
     <div class="controls">
       <input id="q-search" type="search" placeholder="搜索标的资产名称或建议...">
@@ -348,6 +349,7 @@ const SOURCES = {
   curated: ['outputs/curated_candidates.json', 'candidates'],
   raw: ['archives/latest_candidates.json', 'candidates'],
   quant: ['outputs/quant_signals.json', 'signals'],
+  quantHealth: ['outputs/quant_sync_health.json'],
   roadmap: ['outputs/roadmap_tasks.json', 'tasks'],
   sysStatus: ['outputs/system_status.json'],
   report: ['outputs/latest_report.md', 'text'],
@@ -863,7 +865,36 @@ function quantMetric(label,value,suffix,valuation = false) {
   return result;
 }
 
+function renderQuantHealthBanner() {
+  const box = document.getElementById('quant-health-banner');
+  if (!box) return;
+  const h = viewData().quantHealth;
+  const esc = s => String(s || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  if (!object(h) || !h.status) {
+    box.innerHTML = '';
+    return;
+  }
+  const st = String(h.status);
+  const ts = h.updated_at ? Date.parse(h.updated_at) : NaN;
+  const stale = Number.isFinite(ts) && (Date.now() - ts > 36 * 3600 * 1000);
+  let bg = '#ecfdf5', bd = '#10b981', fg = '#065f46', icon = '🟢', label = '定时同步正常';
+  if (st === 'failed') {
+    bg = '#fef2f2'; bd = '#ef4444'; fg = '#991b1b'; icon = '🔴'; label = '定时同步失败预警';
+  } else if (st === 'retrying' || stale) {
+    bg = '#fffbeb'; bd = '#f59e0b'; fg = '#92400e'; icon = '🟡'; label = st === 'retrying' ? '定时同步正在重试' : '同步数据超 36 小时未更新';
+  }
+  const logHtml = h.log_tail
+    ? `<details style="margin-top:8px;"><summary style="cursor:pointer;font-weight:600;">展开最近报错日志</summary><pre style="margin:6px 0 0;padding:8px;background:rgba(0,0,0,0.06);border-radius:6px;overflow-x:auto;font-size:12px;white-space:pre-wrap;">${esc(h.log_tail)}</pre></details>`
+    : '';
+  box.innerHTML = `<div style="margin:0 0 14px;padding:10px 14px;border-radius:8px;border:1px solid ${bd};background:${bg};color:${fg};font-size:13px;line-height:1.5;">
+    <strong>${icon} ${label}</strong>｜${esc(h.message || '')}
+    <span style="opacity:.8;margin-left:8px;">更新时间：${esc(h.updated_at || '-')}（尝试 ${esc(h.attempts || 1)} 次）</span>
+    ${logHtml}
+  </div>`;
+}
+
 function renderQuant() {
+  renderQuantHealthBanner();
   const q = viewData().quant;
   const ov = document.getElementById('quant-overview');
   const listEl = document.getElementById('quant-list');
