@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/scripts/pr_review.py'
+      - '.github/workflows/eval-pr-review.yml'
       - 'AGENTS.md'
       - 'evals/**'
       - 'ops/scripts/eval_pr_review.py'
