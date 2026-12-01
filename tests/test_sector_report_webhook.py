@@ -49,10 +49,33 @@ class SectorReportWebhookTest(unittest.TestCase):
         self.assertEqual(payload["error"], "unauthorized")
 
     def test_invalid_report_rejected(self):
-        with patch.dict(os.environ, {"SECTOR_WEBHOOK_TOKEN": "test-webhook-token", "DASHSCOPE_API_KEY": "test-key"}):
+        with patch.dict(os.environ, {
+            "SECTOR_WEBHOOK_TOKEN": "test-webhook-token",
+            "DASHSCOPE_API_KEY": "test-key",
+            "AI_HUB_ALLOW_SECTOR_LLM": "1",
+        }), patch.object(self.updater, "request_decision") as decision:
             status, payload = self._post({"title": "缺少链接", "summary": "测试"})
+        decision.assert_not_called()
         self.assertEqual(status, 400)
         self.assertEqual(payload["error"], "invalid_report")
+
+    def test_valid_bearer_does_not_call_model_without_authorization(self):
+        report = {
+            "title": "半导体设备资本开支跟踪",
+            "date": "2026-01-15",
+            "url": "https://example.com/reports/semi-capex-2026",
+            "summary": "晶圆厂上调资本开支预期。",
+        }
+        with patch.dict(os.environ, {
+            "SECTOR_WEBHOOK_TOKEN": "test-webhook-token",
+            "DASHSCOPE_API_KEY": "test-key",
+            "AI_HUB_ALLOW_SECTOR_LLM": "",
+        }), patch.object(self.updater, "request_decision") as decision:
+            status, payload = self._post(report)
+        decision.assert_not_called()
+        self.assertEqual(status, 503)
+        self.assertEqual(payload["error"], "llm_unauthorized")
+        self.assertEqual(payload["status"], "pending_review")
 
     def test_update_and_duplicate_skip(self):
         fake_decision = {
@@ -68,8 +91,11 @@ class SectorReportWebhookTest(unittest.TestCase):
             "url": "https://example.com/reports/semi-capex-2026",
             "summary": "晶圆厂上调资本开支预期。",
         }
-        with patch.dict(os.environ, {"SECTOR_WEBHOOK_TOKEN": "test-webhook-token", "DASHSCOPE_API_KEY": "test-key"}), \
-             patch.object(self.updater, "request_decision", return_value=fake_decision):
+        with patch.dict(os.environ, {
+            "SECTOR_WEBHOOK_TOKEN": "test-webhook-token",
+            "DASHSCOPE_API_KEY": "test-key",
+            "AI_HUB_ALLOW_SECTOR_LLM": "1",
+        }), patch.object(self.updater, "request_decision", return_value=fake_decision) as decision:
             status1, payload1 = self._post(report)
             status2, payload2 = self._post(report)
         self.assertEqual(status1, 200)
@@ -77,6 +103,7 @@ class SectorReportWebhookTest(unittest.TestCase):
         self.assertEqual(payload1["sector_id"], "semiconductors")
         self.assertEqual(status2, 200)
         self.assertEqual(payload2, {"status": "skipped", "reason": "duplicate"})
+        self.assertEqual(decision.call_count, 1)
 
 
 if __name__ == "__main__":

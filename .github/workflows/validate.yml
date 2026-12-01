@@ -9,7 +9,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   validate:
@@ -23,15 +22,8 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Run 39 core unit tests
+      - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
 
       - name: Validate templates and scripts
         run: bash ./ops/scripts/validate-repository.sh
-
-      - name: Cross-model AI PR Review (Qwen)
-        if: github.event_name == 'pull_request'
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
-        run: python3 .github/scripts/pr_review.py

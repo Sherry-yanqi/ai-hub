@@ -20,9 +20,15 @@ from urllib.error import HTTPError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 if __package__:
-    from .collect_status import host_metrics, ops_status, read_cron_state
+    from .collect_status import (
+        assess_freshness, cron_reason_code, host_metrics, ops_status, present_public_summary,
+        read_cron_state, strip_log_fields, summary_reason,
+    )
 else:
-    from collect_status import host_metrics, ops_status, read_cron_state
+    from collect_status import (
+        assess_freshness, cron_reason_code, host_metrics, ops_status, present_public_summary,
+        read_cron_state, strip_log_fields, summary_reason,
+    )
 
 ROOT = Path(__file__).resolve().parents[1]
 VAULT = Path("/home/lixianrui/vault")
@@ -31,10 +37,11 @@ BIND_ADDRESS = "127.0.0.1"
 JSON_FILES = {
     "config/dashboard_modules.json", "evals/baseline.json", "archives/latest_candidates.json",
     *(f"outputs/{name}.json" for name in (
-        "system_status", "curated_candidates", "roadmap_tasks", "quant_signals", "quant_sync_health",
-        "research_reports", "pr_review_status",
+        "system_status", "system_status.summary", "curated_candidates", "roadmap_tasks", "quant_signals",
+        "quant_sync_health", "research_reports", "pr_review_status",
     )),
 }
+SUMMARY_SOURCE = "outputs/system_status.summary.json"
 TEXT_FILES = {
     "outputs/latest_report.md", "context/my_architecture.md",
     *(f"ops/docs/{name}.md" for name in ("OPERATIONS", "BACKUP_RESTORE", "SECURITY_AUDIT")),
@@ -175,10 +182,10 @@ class DashboardData:
     def runtime_status(self):
         with self.probe_lock:
             if monotonic() >= self.probe_expires:
-                active = read_cron_state()
+                observed = read_cron_state()
                 self.probe = {
-                    "cron": {"active": active},
-                    "ops": ops_status(active),
+                    "cron": {"active": None, "reason_code": cron_reason_code(observed)},
+                    "ops": ops_status(observed),
                     "runtime_sampled_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 }
                 self.probe_expires = monotonic() + 30
@@ -247,8 +254,13 @@ class DashboardData:
             if source != SECTOR_CARDS_SOURCE:
                 raise
             value = self._read_file(SECTOR_CARDS_SEED, False)
+        if source == SUMMARY_SOURCE:
+            if not isinstance(value, dict):
+                raise ValueError("summary_unavailable")
+            return present_public_summary(value, datetime.now(timezone.utc))
         if source == "outputs/system_status.json" and isinstance(value, dict):
             now = datetime.now(timezone.utc)
+            value = strip_log_fields(value)
             value.update(self.runtime_status())
             try:
                 curated = self._read_file("outputs/curated_candidates.json", False)
@@ -267,20 +279,14 @@ class DashboardData:
             stages = [value["artifacts"][key]["status"] for key in ("curated_candidates", "wechat_digest")]
             value["pipeline_status"] = "ok" if all(status == "ok" for status in stages) else "stale"
             try:
-                log = self._published_file("logs/cron_radar.log")
-                with log.open("rb") as stream:
-                    size = stream.seek(0, os.SEEK_END)
-                    stream.seek(max(0, size - 32768))
-                    raw = stream.read().decode("utf-8", errors="replace")
-                lines = raw.splitlines()
-                value["log_tail"] = "\n".join((lines[1:] if size > 32768 else lines)[-30:])
-            except OSError:
-                value["log_stale"] = True  # Preserve the previously collected excerpt.
-            try:
                 value["host"] = host_metrics()
                 value["host_sampled_at"] = now.isoformat(timespec="seconds")
             except OSError:
                 value["host_stale"] = True
+            value["freshness"] = assess_freshness(value.get("generated_at"), now)
+            value["consistency"] = "unknown"
+            value["reason_code"] = summary_reason(value["freshness"])
+            value = strip_log_fields(value)
         return value
 
 
@@ -295,7 +301,18 @@ def load_sector_updater():
     return module
 
 
+def sector_llm_authorized():
+    """Automatic sector-report model calls stay off until this is exactly '1'."""
+    return os.environ.get("AI_HUB_ALLOW_SECTOR_LLM", "").strip() == "1"
+
+
+class LlmUnauthorized(RuntimeError):
+    """Raised when a sector report would have called a model without authorization."""
+
+
 def ingest_sector_report(payload, data_path, dashscope_key, updater=None):
+    if not sector_llm_authorized():
+        raise LlmUnauthorized("llm_unauthorized")
     updater = updater or load_sector_updater()
     if not isinstance(payload, dict):
         raise ValueError("请求体必须是 JSON 对象")
@@ -386,6 +403,9 @@ class Handler(BaseHTTPRequestHandler):
         except (UnicodeDecodeError, json.JSONDecodeError):
             self.reply(400, {"error": "invalid_json"})
             return
+        if not sector_llm_authorized():
+            self.reply(503, {"error": "llm_unauthorized", "status": "pending_review"})
+            return
         dashscope_key = os.environ.get("DASHSCOPE_API_KEY", "").strip()
         if not dashscope_key:
             self.reply(503, {"error": "llm_unconfigured"})
@@ -393,6 +413,8 @@ class Handler(BaseHTTPRequestHandler):
         data_path = getattr(self.server, "sector_data_path", None) or (self.server.vault / "outputs/sector_cards.json")
         try:
             result = ingest_sector_report(payload, data_path, dashscope_key, updater=getattr(self.server, "sector_updater", None))
+        except LlmUnauthorized:
+            self.reply(503, {"error": "llm_unauthorized", "status": "pending_review"})
         except ValueError as err:
             self.reply(400, {"error": "invalid_report", "detail": str(err)})
         except (OSError, KeyError, TypeError, IndexError):

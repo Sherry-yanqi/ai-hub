@@ -131,19 +131,77 @@ class DashboardApiTests(unittest.TestCase):
                 self.assertEqual(self.request(source)[0],404)
         self.assertEqual(self.request()[0],200)
 
-    def test_probe_reuses_snapshot_time_but_reads_current_log_and_host(self):
-        self.fixture("outputs/system_status.json",'{"generated_at":"snapshot", "log_tail":"old"}')
-        self.fixture("logs/cron_radar.log","first\nlatest\n",root=self.vault)
-        self.fixture("outputs/curated_candidates.json",'{"candidates":[]}')
+    def test_status_keeps_snapshot_time_and_host_without_reingesting_logs(self):
+        self.fixture("outputs/system_status.json", '{"generated_at":"snapshot", "log_tail":"old log line", "pipeline_status":"ok"}')
+        self.fixture("logs/cron_radar.log", "first\nLOG_SENTINEL_BODY\n", root=self.vault)
+        self.fixture("logs/cron_radar.log", "first\nLOG_SENTINEL_BODY\n")
+        self.fixture("outputs/curated_candidates.json", '{"candidates":[]}')
         with patch.object(dashboard_api, "host_metrics", return_value={"mem_avail_mb":2048}):
             status, _, body = self.request("outputs/system_status.json")
-        self.assertEqual(status,200)
-        self.assertEqual(body["data"]["generated_at"],"snapshot")
-        self.assertEqual(body["data"]["log_tail"],"first\nlatest")
-        self.assertEqual(body["data"]["host"]["mem_avail_mb"],2048)
-        self.assertTrue(body["data"]["cron"]["active"])
+        encoded = json.dumps(body, ensure_ascii=False)
+        self.assertEqual(status, 200)
+        self.assertEqual(body["data"]["generated_at"], "snapshot")
+        self.assertNotIn("log_tail", body["data"])
+        self.assertNotIn("LOG_SENTINEL_BODY", encoded)
+        self.assertNotIn("old log line", encoded)
+        self.assertEqual(body["data"]["host"]["mem_avail_mb"], 2048)
+        self.assertIsNone(body["data"]["cron"]["active"])
+        self.assertEqual(body["data"]["freshness"], "unknown")
+        self.assertEqual(body["data"]["consistency"], "unknown")
         self.assertIn("runtime_sampled_at", body["data"])
-        self.assertEqual(body["data"]["artifacts"]["curated_candidates"]["status"],"ok")
+        self.assertEqual(body["data"]["artifacts"]["curated_candidates"]["status"], "ok")
+
+    def test_old_snapshot_is_marked_stale_even_when_pipeline_is_ok(self):
+        self.fixture("outputs/system_status.json", json.dumps({
+            "generated_at": "2020-01-01T00:00:00+00:00",
+            "pipeline_status": "ok",
+            "consistency": "consistent",
+            "log_tail": "stale log",
+        }))
+        self.fixture("outputs/curated_candidates.json", '{"candidates":[]}')
+        self.fixture("outputs/wechat_digest.txt", "digest")
+        status, _, body = self.request("outputs/system_status.json")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["data"]["pipeline_status"], "ok")
+        self.assertEqual(body["data"]["freshness"], "stale")
+        self.assertEqual(body["data"]["reason_code"], "snapshot_stale")
+        self.assertEqual(body["data"]["consistency"], "unknown")
+        self.assertNotIn("log_tail", body["data"])
+        self.assertNotIn("stale log", json.dumps(body))
+
+    def test_summary_source_is_whitelist_and_expires(self):
+        self.fixture("outputs/system_status.summary.json", json.dumps({
+            "module_code": "employer-secret-name",
+            "collected_at": "2020-01-01T00:00:00+00:00",
+            "freshness": "fresh",
+            "consistency": "consistent",
+            "reason_code": "running_version_unverified",
+            "stale_count": 0,
+            "unresolved_count": 0,
+            "disk_used_pct": 10,
+            "mem_avail_mib": 100,
+            "log_tail": "SECRET_LOG",
+            "secret_path": "/tmp/secret",
+        }))
+        status, _, body = self.request("outputs/system_status.summary.json")
+        data = body["data"]
+        self.assertEqual(status, 200)
+        self.assertEqual(set(data), {
+            "module_code", "collected_at", "freshness", "consistency", "reason_code",
+            "stale_count", "unresolved_count", "disk_used_pct", "mem_avail_mib",
+        })
+        self.assertEqual(data["module_code"], "ai-hub")
+        self.assertEqual(data["collected_at"], "2020-01-01T00:00:00+00:00")
+        self.assertEqual(data["freshness"], "stale")
+        self.assertEqual(data["consistency"], "unknown")
+        self.assertGreaterEqual(data["stale_count"], 1)
+        self.assertEqual(data["disk_used_pct"], 10)
+        self.assertEqual(data["mem_avail_mib"], 100)
+        encoded = json.dumps(body, ensure_ascii=False)
+        self.assertNotIn("SECRET_LOG", encoded)
+        self.assertNotIn("/tmp/secret", encoded)
+        self.assertNotIn("employer-secret-name", encoded)
+        self.assertNotIn("consistent", encoded)
 
     def test_sector_seed_only_served_when_module_is_registered_and_runtime_is_missing(self):
         source = "outputs/sector_cards.json"
