@@ -27,9 +27,9 @@ SECTOR_ETF_MAP = {
     "silver-economy": ("1.512170", "医疗ETF"),
 }
 
-EASTMONEY_URL = (
-    "https://push2his.eastmoney.com/api/qt/stock/kline/get"
-    "?secid={secid}&fields1=f1,f2,f3&fields2=f51,f53&klt=103&fqt=1&end=20500101&lmt=15"
+TENCENT_URL = (
+    "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
+    "?param={symbol},month,,,15,qfq"
 )
 
 
@@ -40,31 +40,27 @@ def load_sector_updater():
     return module
 
 
+def secid_to_tencent_symbol(secid):
+    market, code = secid.split(".", 1)
+    return ("sh" if market == "1" else "sz") + code
+
+
 def fetch_monthly_closes(secid, timeout=10):
-    url = EASTMONEY_URL.format(secid=secid)
+    symbol = secid_to_tencent_symbol(secid)
+    url = TENCENT_URL.format(symbol=symbol)
     proc = subprocess.run(
-        [
-            "curl",
-            "--noproxy",
-            "*",
-            "-fsSL",
-            "--max-time",
-            str(timeout),
-            "-H",
-            "Referer: https://quote.eastmoney.com/",
-            url,
-        ],
+        ["curl", "--noproxy", "*", "-fsSL", "--max-time", str(timeout), url],
         capture_output=True,
         text=True,
         check=True,
     )
     payload = json.loads(proc.stdout)
-    klines = (payload.get("data") or {}).get("klines") or []
+    item = (payload.get("data") or {}).get(symbol) or {}
+    klines = item.get("qfqmonth") or item.get("month") or []
     closes = []
-    for item in klines:
-        parts = str(item).split(",")
-        if len(parts) >= 2:
-            closes.append(float(parts[1]))
+    for row in klines:
+        if isinstance(row, list) and len(row) >= 3:
+            closes.append(float(row[2]))
     return closes
 
 
