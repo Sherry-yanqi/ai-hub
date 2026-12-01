@@ -2,6 +2,9 @@
 """Read-only dashboard data API. Run behind the existing private dashboard route."""
 
 import argparse
+import hmac
+from importlib.util import module_from_spec, spec_from_file_location
+from types import SimpleNamespace
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.client import HTTPException
@@ -281,6 +284,51 @@ class DashboardData:
         return value
 
 
+
+MAX_REPORT_BODY = 65536
+
+
+def load_sector_updater():
+    spec = spec_from_file_location("update_sector_card", ROOT / "ops/scripts/update_sector_card.py")
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def ingest_sector_report(payload, data_path, dashscope_key, updater=None):
+    updater = updater or load_sector_updater()
+    if not isinstance(payload, dict):
+        raise ValueError("请求体必须是 JSON 对象")
+    raw_date = payload.get("date")
+    if not isinstance(raw_date, str) or not raw_date.strip() or raw_date.strip() in ("未知", "unknown", "null"):
+        report_date = datetime.now(updater.BEIJING).date().isoformat()
+    else:
+        report_date = raw_date.strip()
+    args = SimpleNamespace(
+        report_file=None,
+        text=payload.get("text") if payload.get("text") is not None else payload.get("summary"),
+        title=payload.get("title"),
+        source=payload.get("source") or "Muse 投研简报",
+        date=report_date,
+        url=payload.get("url"),
+        score=payload.get("score"),
+    )
+    cards = updater.read_cards(data_path)
+    report = updater.load_report(args)
+    if updater.duplicate(cards, report):
+        return {"status": "skipped", "reason": "duplicate"}
+    decision = updater.request_decision(cards, report, dashscope_key)
+    now = datetime.now(updater.BEIJING)
+    if not updater.apply_decision(cards, report, decision, now):
+        return {"status": "skipped", "reason": "no_marginal_change"}
+    with updater.write_lock(data_path):
+        current = updater.read_cards(data_path)
+        if not updater.apply_decision(current, report, decision, now):
+            return {"status": "skipped", "reason": "duplicate"}
+        updater.save_cards(data_path, current)
+    return {"status": "updated", "sector_id": decision.get("sector_id"), "kind": decision.get("kind")}
+
+
 class Handler(BaseHTTPRequestHandler):
     def reply(self, status, payload):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -312,6 +360,46 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.reply(200, {"data": data})
 
+
+    def do_POST(self):
+        if urlsplit(self.path).path != "/api/sector-report":
+            self.reply(404, {"error": "not_found"})
+            return
+        expected_token = os.environ.get("SECTOR_WEBHOOK_TOKEN", "").strip()
+        if not expected_token:
+            self.reply(503, {"error": "webhook_unconfigured"})
+            return
+        auth = self.headers.get("Authorization", "")
+        if not auth.startswith("Bearer ") or not hmac.compare_digest(auth[7:].strip(), expected_token):
+            self.reply(401, {"error": "unauthorized"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.reply(400, {"error": "invalid_content_length"})
+            return
+        if length <= 0 or length > MAX_REPORT_BODY:
+            self.reply(413 if length > MAX_REPORT_BODY else 400, {"error": "invalid_body_size"})
+            return
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self.reply(400, {"error": "invalid_json"})
+            return
+        dashscope_key = os.environ.get("DASHSCOPE_API_KEY", "").strip()
+        if not dashscope_key:
+            self.reply(503, {"error": "llm_unconfigured"})
+            return
+        data_path = getattr(self.server, "sector_data_path", None) or (self.server.vault / "outputs/sector_cards.json")
+        try:
+            result = ingest_sector_report(payload, data_path, dashscope_key, updater=getattr(self.server, "sector_updater", None))
+        except ValueError as err:
+            self.reply(400, {"error": "invalid_report", "detail": str(err)})
+        except (OSError, KeyError, TypeError, IndexError):
+            self.reply(502, {"error": "ingest_failed"})
+        else:
+            self.reply(200, result)
+
     def log_message(self, _format, *_args):
         pass
 
@@ -325,6 +413,7 @@ def main():
                           os.environ.get("DASHBOARD_GITHUB_TOKEN", ""))
     with ThreadingHTTPServer((BIND_ADDRESS, args.port), Handler) as server:
         server.dashboard = DashboardData(ROOT, args.vault, github)
+        server.vault = args.vault
         print(f"Dashboard API listening on 127.0.0.1:{args.port}", flush=True)
         server.serve_forever()
 
