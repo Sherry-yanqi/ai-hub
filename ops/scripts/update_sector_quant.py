@@ -7,8 +7,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 import json
 from pathlib import Path
 import sys
-from urllib.error import URLError
-from urllib.request import ProxyHandler, Request, build_opener
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_VAULT_DATA = Path("/home/lixianrui/vault/outputs/sector_cards.json")
@@ -43,10 +42,23 @@ def load_sector_updater():
 
 def fetch_monthly_closes(secid, timeout=10):
     url = EASTMONEY_URL.format(secid=secid)
-    req = Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    opener = build_opener(ProxyHandler({}))
-    with opener.open(req, timeout=timeout) as resp:
-        payload = json.loads(resp.read().decode("utf-8"))
+    proc = subprocess.run(
+        [
+            "curl",
+            "--noproxy",
+            "*",
+            "-fsSL",
+            "--max-time",
+            str(timeout),
+            "-H",
+            "Referer: https://quote.eastmoney.com/",
+            url,
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    payload = json.loads(proc.stdout)
     klines = (payload.get("data") or {}).get("klines") or []
     closes = []
     for item in klines:
@@ -108,11 +120,13 @@ def main(argv=None):
         try:
             closes = fetch_monthly_closes(secid)
             metrics_by_sector[sid] = compute_metrics(closes)
-        except (URLError, OSError, ValueError, KeyError, TypeError) as err:
+        except (subprocess.SubprocessError, OSError, ValueError, KeyError, TypeError) as err:
             failed.append(f"{sid}({label}): {err}")
 
     if not metrics_by_sector:
         print("所有板块行情拉取失败，已按 fail-closed 停止写入。", file=sys.stderr)
+        if failed:
+            print("失败明细：", "; ".join(failed), file=sys.stderr)
         return 1
 
     now = datetime.now(updater.BEIJING)
