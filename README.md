@@ -23,6 +23,7 @@
 - 本地数据每次请求重新读取。产物以最新已发布文件为准；Cron、Webhook、容器和仓库跟踪文件探针最多复用 30 秒，这些弱信号不会记成已验收运行版本。对外白名单摘要是 `outputs/system_status.summary.json`。评测基线是门槛配置，GitHub Actions 提供真实运行结论。标签实测计数需由导出方写入可选的 `outputs/pr_review_status.json`。
 - 只读验活命令为 `curl -fsS http://127.0.0.1:8766/api/dashboard/health`。代码合并后，现有静态站点还需完成服务启动和反代接入。
 - `POST /api/sector-report` 仍校验调用方令牌。未把 `AI_HUB_ALLOW_SECTOR_LLM` 设为 `1` 时，鉴权通过也只返回待审状态，不调用模型。采集脚本默认按产物权威侧单向同步；只有显式设置 `AI_HUB_SYNC_MODE=bidirectional` 才恢复按修改时间双向复制，板块卡文件始终不参与复制。
+- 工作账本默认关闭。ECS 上同时设置 `AI_HUB_WORK_LEDGER_PATH=<VAULT_DIR>/ledger/work_ledger.sqlite` 与 `AI_HUB_WORK_LEDGER_PLATFORM=ecs` 后，Webhook 才会把部署、补偿和回滚写入该库。驾驶舱只读源 `work_ledger` 返回分类、次数、耗时和失败率。回滚方式是去掉 `AI_HUB_WORK_LEDGER_PATH` 并重启进程，库文件留在 Vault，不删除。GitHub Actions 不能写生产库。采集很频繁，只有再设 `AI_HUB_WORK_LEDGER_RECORD_LOCAL=1` 才记录状态采集。
 
 ## 11 个核心板块状态卡
 

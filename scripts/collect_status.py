@@ -1337,16 +1337,40 @@ def publish_status(
     return document, summary
 
 
+def maybe_record_collection(started_at: datetime, *, result: str = "success", finished_at: datetime | None = None) -> bool:
+    """Opt-in ledger point for one collection. Off unless both env flags are set.
+
+    Collection runs often. Leaving this off keeps cron noise out of the ledger.
+    A ledger failure does not change the collector's result.
+    """
+    if os.environ.get("AI_HUB_WORK_LEDGER_RECORD_LOCAL", "").strip() != "1":
+        return False
+    try:
+        import work_ledger
+        return work_ledger.record_status_collection(
+            started_at,
+            finished_at or datetime.now(timezone.utc),
+            result,
+        )
+    except Exception:
+        return False
+
+
 def main() -> int:
     moment = datetime.now(timezone.utc)
     identity = capture_startup_identity(BASE_DIR, now=moment)
     configured = os.environ.get("AI_HUB_DEPLOY_STATE", "").strip()
     deploy_state = Path(configured) if configured else DEFAULT_DEPLOY_STATE
-    sync_vault()
-    publish_status(BASE_DIR, now=moment, collector_identity=identity, deploy_state_path=deploy_state)
-    sync_vault()
-    print("collect_status ok")
-    return 0
+    result = "failure"
+    try:
+        sync_vault()
+        publish_status(BASE_DIR, now=moment, collector_identity=identity, deploy_state_path=deploy_state)
+        sync_vault()
+        result = "success"
+        print("collect_status ok")
+        return 0
+    finally:
+        maybe_record_collection(moment, result=result)
 
 
 if __name__ == "__main__":

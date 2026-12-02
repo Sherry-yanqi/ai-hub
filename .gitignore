@@ -2,6 +2,10 @@
 .venv/
 __pycache__/
 *.pyc
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+*.db
 outputs
 archives
 logs

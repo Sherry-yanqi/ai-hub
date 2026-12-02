@@ -94,3 +94,78 @@ class DashboardModuleTests(unittest.TestCase):
           })()
         """)
         self.assertEqual(result, ["0", "—", "—", "—", "—", "—", "—"])
+
+    def test_work_ledger_projection_keeps_counts_and_drops_free_text(self):
+        projected = self.evaluate("projectWorkLedger(input)", {
+            "schema": "work_ledger_aggregate_v1",
+            "available": True,
+            "evaluation_coverage_denominator": "optimize_tasks_past_observation_due",
+            "evaluation_due_count": 1,
+            "evaluation_covered_count": 1,
+            "evaluation_coverage": 1,
+            "evaluated_task_count": 1,
+            "attainment_rate": 1,
+            "attained_task_count": 1,
+            "reason": "PRIVATE_NOTE_SENTINEL",
+            "log_tail": "INJECTED_LEDGER_LOG",
+            "groups": [
+                {
+                    "module_code": "webhook",
+                    "channel": "webhook",
+                    "task_type": "deploy",
+                    "task_count": 1,
+                    "run_count": 2,
+                    "failure_rate": 0.5,
+                    "machine_duration_seconds": 4,
+                    "output_ref": "/synthetic/secret/path",
+                    "note": "INJECTED_LEDGER_LOG",
+                },
+                {
+                    "module_code": "/synthetic/secret/path",
+                    "channel": "webhook",
+                    "task_type": "deploy",
+                    "task_count": 9,
+                    "run_count": 9,
+                    "failure_rate": 1,
+                    "machine_duration_seconds": 9,
+                },
+            ],
+            "totals": {
+                "task_count": 1,
+                "run_count": 2,
+                "failure_rate": 0.5,
+                "machine_duration_seconds": 4,
+                "saved_labor_seconds": 30,
+            },
+        })
+        encoded = json.dumps(projected, ensure_ascii=False)
+        self.assertNotIn("PRIVATE_NOTE_SENTINEL", encoded)
+        self.assertNotIn("INJECTED_LEDGER_LOG", encoded)
+        self.assertNotIn("/synthetic/secret/path", encoded)
+        self.assertNotIn("output_ref", encoded)
+        self.assertNotIn("reason", encoded)
+        self.assertEqual(projected["enabled"], True)
+        self.assertEqual(projected["denominatorKnown"], True)
+        self.assertEqual(projected["taskCount"], 1)
+        self.assertEqual(projected["runCount"], 2)
+        self.assertEqual(projected["failureRate"], 0.5)
+        self.assertEqual(projected["attainmentRate"], 1)
+        self.assertEqual(projected["savedLaborSeconds"], 30)
+        self.assertEqual(projected["rows"], [{
+            "moduleCode": "webhook",
+            "channel": "webhook",
+            "taskType": "deploy",
+            "taskCount": 1,
+            "runCount": 2,
+            "failureRate": 0.5,
+            "machineDurationSeconds": 4,
+        }])
+        blocked = self.evaluate("projectWorkLedger(input)", {
+            "schema": "work_ledger_aggregate_v1",
+            "available": True,
+            "evaluation_coverage_denominator": "/synthetic/secret/path",
+            "totals": {"task_count": 4},
+            "groups": [],
+        })
+        self.assertEqual(blocked["enabled"], False)
+        self.assertNotIn("/synthetic/secret/path", json.dumps(blocked))

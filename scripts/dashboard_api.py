@@ -182,11 +182,12 @@ def startup_identity_of(server):
 
 
 class DashboardData:
-    def __init__(self, root, vault, github, startup_identity=None):
+    def __init__(self, root, vault, github, startup_identity=None, ledger_path=None):
         self.root = Path(root).resolve()
         self.vault = Path(vault).resolve()
         self.github = github
         self.startup_identity = sanitize_identity(startup_identity)
+        self.ledger_path = ledger_path
         self.probe_lock = Lock()
         self.probe_expires = 0
         self.probe = {}
@@ -254,6 +255,8 @@ class DashboardData:
                 "size_bytes":metadata.st_size}
 
     def read(self, source):
+        if source == "work_ledger":
+            return self._work_ledger_aggregate()
         if source == "github":
             return self.github.latest()
         if source in TEXT_FILES:
@@ -306,6 +309,39 @@ class DashboardData:
             value = strip_log_fields(value)
         return value
 
+    def _work_ledger_aggregate(self):
+        """Closed counts only. Never returns ledger text, paths, or raw rows."""
+        try:
+            if __package__:
+                from . import work_ledger
+            else:
+                import work_ledger
+            path = self.ledger_path if self.ledger_path is not None else work_ledger.configured_path()
+            if path is None:
+                return work_ledger.empty_aggregate(available=False)
+            return work_ledger.read_aggregate(Path(path), now=datetime.now(timezone.utc))
+        except Exception:
+            return {
+                "schema": "work_ledger_aggregate_v1",
+                "available": False,
+                "evaluation_coverage_denominator": "optimize_tasks_past_observation_due",
+                "evaluation_due_count": 0,
+                "evaluation_covered_count": 0,
+                "evaluation_coverage": None,
+                "evaluated_task_count": 0,
+                "groups": [],
+                "totals": {
+                    "task_count": 0,
+                    "run_count": 0,
+                    "success_count": 0,
+                    "failure_count": 0,
+                    "canceled_count": 0,
+                    "unknown_count": 0,
+                    "terminal_run_count": 0,
+                    "failure_rate": None,
+                    "machine_duration_seconds": None,
+                },
+            }
 
 
 MAX_REPORT_BODY = 65536

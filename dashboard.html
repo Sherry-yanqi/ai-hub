@@ -247,6 +247,19 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
   <!-- 3. 系统运维 -->
   <section id="ops" hidden>
     <div id="ops-kpi" class="grid-4"></div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">工作账本</h2>
+        <span id="ops-ledger-sub" class="panel-sub"></span>
+      </div>
+      <div id="ops-ledger-kpi" class="grid-4"></div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>模块</th><th>通道</th><th>类型</th><th>任务</th><th>运行</th><th>失败率</th><th>机器耗时（秒）</th></tr></thead>
+          <tbody id="ops-ledger-tbody"></tbody>
+        </table>
+      </div>
+    </div>
     <div class="grid-2">
       <div class="panel">
         <div class="panel-head">
@@ -341,7 +354,7 @@ const state = {
   reachable: false,
   lastUpdated: null,
   opsDocsCache: {},
-  live: { sectors: null, curated: null, raw: null, quant: null, quantHealth: null, roadmap: null, sysStatus: null, report: '', arch: '', baseline: null, github: null, gates: null, reports: null },
+  live: { sectors: null, curated: null, raw: null, quant: null, quantHealth: null, roadmap: null, sysStatus: null, report: '', arch: '', baseline: null, github: null, gates: null, reports: null, workLedger: null },
   visibleIntel: [],
   marks: storedRecord(MARKS_KEY),
   doneTasks: storedRecord(DONE_TASKS_KEY)
@@ -392,6 +405,7 @@ const SOURCES = {
   arch: ['context/my_architecture.md', 'text'],
   baseline: ['evals/baseline.json'],
   github: ['github'],
+  workLedger: ['work_ledger'],
   gates: ['outputs/pr_review_status.json'],
   reports: ['outputs/research_reports.json', 'items']
 };
@@ -464,6 +478,53 @@ function metricValue(data, metric) {
   if (metric.format === 'datetime') return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? formatProbeTime(value) : '—';
   if (metric.format === 'number') return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('zh-CN') : '—';
   return ['string', 'boolean', 'number'].includes(typeof value) ? String(value) : '—';
+}
+
+const ledgerCode = value => typeof value === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(value) ? value : '';
+const ledgerNumber = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+function projectWorkLedger(data) {
+  const disabled = {
+    enabled: false, denominatorKnown: false, taskCount: null, runCount: null,
+    failureRate: null, machineDurationSeconds: null, evaluatedTaskCount: null,
+    attainmentRate: null, attainedTaskCount: null, evaluationDueCount: null,
+    evaluationCoveredCount: null, evaluationCoverage: null, savedLaborSeconds: null, rows: []
+  };
+  if (!object(data) || data.schema !== 'work_ledger_aggregate_v1' || data.available !== true) return disabled;
+  if (data.evaluation_coverage_denominator !== 'optimize_tasks_past_observation_due') return disabled;
+  const totals = object(data.totals) ? data.totals : null;
+  if (!totals) return disabled;
+  const rows = [];
+  for (const group of records(data.groups)) {
+    const moduleCode = ledgerCode(group.module_code);
+    const channel = ledgerCode(group.channel);
+    const taskType = ledgerCode(group.task_type);
+    if (!moduleCode || !channel || !taskType) continue;
+    rows.push({
+      moduleCode, channel, taskType,
+      taskCount: ledgerNumber(group.task_count),
+      runCount: ledgerNumber(group.run_count),
+      failureRate: ledgerNumber(group.failure_rate),
+      machineDurationSeconds: ledgerNumber(group.machine_duration_seconds)
+    });
+  }
+  const evaluated = ledgerNumber(data.evaluated_task_count);
+  return {
+    enabled: true,
+    denominatorKnown: true,
+    taskCount: ledgerNumber(totals.task_count),
+    runCount: ledgerNumber(totals.run_count),
+    failureRate: ledgerNumber(totals.failure_rate),
+    machineDurationSeconds: ledgerNumber(totals.machine_duration_seconds),
+    evaluatedTaskCount: evaluated,
+    attainmentRate: evaluated > 0 ? ledgerNumber(data.attainment_rate) : null,
+    attainedTaskCount: evaluated > 0 ? ledgerNumber(data.attained_task_count) : null,
+    evaluationDueCount: ledgerNumber(data.evaluation_due_count),
+    evaluationCoveredCount: ledgerNumber(data.evaluation_covered_count),
+    evaluationCoverage: ledgerNumber(data.evaluation_coverage),
+    savedLaborSeconds: ledgerNumber(totals.saved_labor_seconds),
+    rows
+  };
 }
 
 function selectItems(items, options = {}) {
@@ -976,6 +1037,52 @@ function renderOps() {
   )) : [tableEmpty(4, '暂无产物记录')]));
 
   renderOpsDoc();
+  renderWorkLedger();
+}
+
+function renderWorkLedger() {
+  const view = projectWorkLedger(state.live.workLedger);
+  const sub = byId('ops-ledger-sub');
+  const kpi = byId('ops-ledger-kpi');
+  const body = byId('ops-ledger-tbody');
+  if (!sub || !kpi || !body) return;
+  const count = value => value == null ? '—' : String(value);
+  const percent = value => value == null ? '—' : (Math.round(value * 1000) / 10) + '%';
+  if (!view.enabled) {
+    sub.textContent = '未启用';
+    kpi.replaceChildren();
+    body.replaceChildren(tableEmpty(7, '账本未启用'));
+    return;
+  }
+  sub.textContent = '评价覆盖率分母：已到观察期的优化任务';
+  const cards = [
+    ['任务数', count(view.taskCount)],
+    ['运行次数', count(view.runCount)],
+    ['失败率', percent(view.failureRate)],
+    ['机器耗时（秒）', count(view.machineDurationSeconds)]
+  ];
+  if (view.evaluatedTaskCount > 0 && view.attainmentRate != null) {
+    cards.push(['达标率（已评价任务）', percent(view.attainmentRate)]);
+  }
+  if (view.evaluationDueCount > 0) {
+    cards.push(['评价覆盖', count(view.evaluationCoveredCount) + ' / ' + count(view.evaluationDueCount)]);
+  }
+  if (view.savedLaborSeconds != null) {
+    cards.push(['节省人工（秒）', count(view.savedLaborSeconds)]);
+  }
+  kpi.replaceChildren(...cards.map(([label, value]) => el('div', { class: 'kpi-box' },
+    el('div', { class: 'kpi-title' }, label),
+    el('div', { class: 'kpi-num' }, value)
+  )));
+  body.replaceChildren(...(view.rows.length ? view.rows.map(row => el('tr', null,
+    el('td', null, row.moduleCode),
+    el('td', null, row.channel),
+    el('td', null, row.taskType),
+    el('td', null, count(row.taskCount)),
+    el('td', null, count(row.runCount)),
+    el('td', null, percent(row.failureRate)),
+    el('td', null, count(row.machineDurationSeconds))
+  )) : [tableEmpty(7, '暂无运行')]));
 }
 
 function renderOpsDoc() {
@@ -989,7 +1096,7 @@ function renderOpsDoc() {
 
 /* --- API Polling & Sync --- */
 class SourceError extends Error { constructor(status) { super('HTTP ' + status); this.status = status; } }
-const OPTIONAL = new Set(['gates', 'reports', 'quantHealth', 'quant']);
+const OPTIONAL = new Set(['gates', 'reports', 'quantHealth', 'quant', 'workLedger']);
 let inFlight = false, autoTimer = null, autoRefresh = true;
 try { autoRefresh = localStorage.getItem('ai-hub-auto-refresh') !== 'off'; } catch {}
 
