@@ -35,6 +35,7 @@
 执行对应任务前必须先读取技能说明并严格遵循其边界：
 - `skills/github-create-private-repo/SKILL.md`：新建独立业务仓库（如 `social-media-radar`）时的官方查重、默认 `--private` 建仓与只读核验规范（严禁自动删除仓库）。
 - `skills/task-evidence-acceptance/SKILL.md`：多步任务边界定义、交付证据清单（输入版本、实际动作、结果位置、检查结果、未确认项、`usage`）与“两正一反（陷阱）”验收规范。
+- `skills/muse-last30days-research/SKILL.md`：Muse 按需复用 `last30days-skill` v4.8.1 做近 30 天公开舆情抓取；强制本地排序，产物经 `ops/scripts/pack_muse_handoff.py` 打成 `muse_inbox_v1` 放入交接仓 `handoff/`，不直写生产看板。
 
 ## 5. 统一数据总线 JSON 契约
 外部独立业务库运行完毕后，将结果写入 `/home/lixianrui/vault/outputs/`（并同步至容器挂载的 `outputs/`），驾驶舱自动渲染：
