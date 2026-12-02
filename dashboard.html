@@ -106,6 +106,11 @@ main{max-width:1380px;margin:0 auto;padding:1.25rem clamp(1rem,3vw,2.2rem) 3rem}
 .status-pill.error,.status-pill.block,.status-pill.below,.status-pill.P0,.status-pill.failed{background:var(--red-soft);color:var(--red-text)}
 .card-note{margin:0;font-size:.82rem;color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .card-note.has-delta{color:var(--text)}
+.card-summary{margin:.35rem 0 0;font-size:.84rem;color:var(--text);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
+.item-card.is-open .card-summary{display:block;-webkit-line-clamp:unset;overflow:visible}
+.briefing-block{margin:.85rem 0}
+.briefing-block h3{margin:0 0 .3rem;font-size:.9rem}
+.fact-meta{margin:.15rem 0 .4rem;font-size:.75rem;color:var(--muted)}
 .mini-bar{height:4px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:.2rem}
 .mini-bar-fill{height:100%;background:var(--accent)}
 
@@ -156,6 +161,7 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
   <nav class="primary-nav" aria-label="主工作台">
     <button type="button" data-tab="cockpit" class="active">投研驾驶舱</button>
     <button type="button" data-tab="intel">情报与进展</button>
+    <button type="button" data-tab="arch">架构</button>
     <button type="button" data-tab="ops">系统运维</button>
   </nav>
   <div class="header-actions">
@@ -260,6 +266,25 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
     </div>
   </section>
 
+  <!-- 架构简报：默认视图，历史档案需另行打开 -->
+  <section id="arch" hidden>
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">当前架构简报</h2>
+        <button type="button" id="briefing-copy">复制给其他模型</button>
+      </div>
+      <div id="arch-briefing"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">历史档案</h2>
+        <button type="button" id="arch-archive-open">查看历史档案</button>
+      </div>
+      <p class="panel-sub">context/my_architecture.md 是历史档案，可能落后，不是当前架构。</p>
+      <pre id="arch-archive" class="log-box" hidden></pre>
+    </div>
+  </section>
+
   <!-- 3. 系统运维 -->
   <section id="ops" hidden>
     <div id="ops-kpi" class="grid-4"></div>
@@ -326,7 +351,6 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
           <button type="button" class="pill-btn active" data-opsdoc="OPERATIONS.md">OPERATIONS.md</button>
           <button type="button" class="pill-btn" data-opsdoc="BACKUP_RESTORE.md">BACKUP_RESTORE.md</button>
           <button type="button" class="pill-btn" data-opsdoc="SECURITY_AUDIT.md">SECURITY_AUDIT.md</button>
-          <button type="button" class="pill-btn" data-opsdoc="ARCH">架构文档</button>
         </div>
       </div>
       <div id="ops-doc-content" class="log-box"></div>
@@ -382,7 +406,8 @@ const state = {
   safeSummaryAttempted: false,
   lastUpdated: null,
   opsDocsCache: {},
-  live: { sectors: null, curated: null, raw: null, quant: null, quantHealth: null, roadmap: null, sysStatus: null, report: '', arch: '', baseline: null, github: null, gates: null, reports: null, workLedger: null, buildLog: null },
+  live: { sectors: null, curated: null, raw: null, quant: null, quantHealth: null, roadmap: null, sysStatus: null, report: '', briefing: null, deepDives: null, baseline: null, github: null, gates: null, reports: null, workLedger: null, buildLog: null },
+  repoProfiles: Object.create(null),
   buildLogFailed: false,
   visibleIntel: [],
   marks: storedRecord(MARKS_KEY),
@@ -431,7 +456,8 @@ const SOURCES = {
   roadmap: ['outputs/roadmap_tasks.json', 'tasks'],
   sysStatus: ['outputs/system_status.json'],
   report: ['outputs/latest_report.md', 'text'],
-  arch: ['context/my_architecture.md', 'text'],
+  briefing: ['architecture_briefing'],
+  deepDives: ['outputs/repo_deep_dives.json'],
   baseline: ['evals/baseline.json'],
   github: ['github'],
   workLedger: ['work_ledger'],
@@ -682,6 +708,118 @@ function safeStatusView(input) {
 }
 /* --- End safe summary card --- */
 
+/* --- Architecture briefing (tested) --- */
+const BRIEFING_PRIVACY = '本简报不包含雇主资料、密钥和原始日志。';
+const BRIEFING_COPY_LIMIT = 3500;
+const BRIEFING_AGENTS = ['ai-hub/AGENTS.md', 'investment-research-system/AGENTS.md'];
+const BRIEFING_PUBLIC_REPO = 'Sherry-yanqi/ai-hub';
+const BRIEFING_SHA = /^[0-9a-f]{40}$/;
+const BRIEFING_SECRET = new RegExp(
+  'sk-[A-Za-z0-9]{8,}|BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY|' +
+  'log' + '_tail|gh[pousr]_[A-Za-z0-9_]|github_pat_|AKIA[0-9A-Z]{16}|预期年化|预期收益|余额\\s*\\d|工资\\s*\\d|年收入\\s*\\d',
+  'i'
+);
+const BRIEFING_SUMMARY_LABELS = [
+  ['module_code', '模块代号'],
+  ['collected_at', '采集时间'],
+  ['freshness', '时效'],
+  ['consistency', '一致性'],
+  ['reason_code', '原因码'],
+  ['stale_count', '过期计数'],
+  ['unresolved_count', '未解决'],
+  ['disk_used_pct', '磁盘使用'],
+  ['mem_avail_mib', '可用内存']
+];
+function scrubBriefingLine(value) {
+  if (typeof value !== 'string') return '';
+  const line = value.replace(/\u0000/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!line || BRIEFING_SECRET.test(line)) return '';
+  return line
+    .replace(/\/home\/(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\/?/g, '〔路径已省略〕')
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '〔主机已省略〕')
+    .replace(/\b[A-Za-z0-9.-]+\.(?:local|internal|lan)\b/gi, '〔主机已省略〕')
+    .trim();
+}
+function projectArchitectureBriefing(raw) {
+  if (!object(raw)) return null;
+  const incoming = Array.isArray(raw.agents) ? raw.agents : [];
+  const agents = BRIEFING_AGENTS.map(label => {
+    const item = incoming.find(entry => entry && entry.path === label) || {};
+    const sha = typeof item.commit_sha === 'string' && BRIEFING_SHA.test(item.commit_sha) ? item.commit_sha : null;
+    const bullets = [];
+    for (const bullet of (Array.isArray(item.bullets) ? item.bullets : [])) {
+      if (!bullet || typeof bullet !== 'object') continue;
+      const heading = scrubBriefingLine(bullet.heading).slice(0, 80);
+      const text = scrubBriefingLine(bullet.text).slice(0, 240);
+      if (!heading || !text) continue;
+      bullets.push({ heading, text });
+      if (bullets.length >= 8) break;
+    }
+    return { path: label, commit_sha: sha, bullets };
+  });
+  const pulls = [];
+  for (const item of (Array.isArray(raw.merged_pulls) ? raw.merged_pulls : [])) {
+    if (!item || typeof item !== 'object' || !Number.isInteger(item.number) || item.number < 1) continue;
+    const merged = safeIso(item.merged_at);
+    const title = scrubBriefingLine(item.title).slice(0, 140);
+    const expected = 'https://github.com/' + BRIEFING_PUBLIC_REPO + '/pull/' + item.number;
+    if (!merged || !title || item.html_url !== expected) continue;
+    pulls.push({ number: item.number, title, merged_at: merged, html_url: expected });
+    if (pulls.length >= 8) break;
+  }
+  return {
+    generated_at: safeIso(raw.generated_at),
+    privacy_statement: BRIEFING_PRIVACY,
+    agents,
+    summary: raw.summary == null ? null : projectSafeSummary(raw.summary),
+    merged_pulls: pulls,
+    pulls_status: raw.pulls_status === 'ok' ? 'ok' : 'unavailable',
+    archive: {
+      path: 'context/my_architecture.md',
+      role: 'historical_archive',
+      used_as_default: false,
+      note: 'context/my_architecture.md 是历史档案，可能落后，不是当前架构。'
+    }
+  };
+}
+function briefingCopyText(view) {
+  if (!view) return '';
+  const lines = ['【架构简报】', '隐私声明：' + view.privacy_statement, '生成时间：' + (view.generated_at || '未采集'), ''];
+  for (const agent of view.agents) {
+    lines.push('【' + agent.path + '】');
+    lines.push('提交：' + (agent.commit_sha || '未采集'));
+    if (agent.bullets.length) {
+      lines.push('红线原文：');
+      for (const bullet of agent.bullets) lines.push('- （' + bullet.heading + '）' + bullet.text);
+    } else lines.push('红线原文：未采集');
+    lines.push('');
+  }
+  lines.push('【安全摘要白名单】');
+  if (!view.summary) lines.push('未采集');
+  else {
+    for (const [key, label] of BRIEFING_SUMMARY_LABELS) {
+      const value = view.summary[key];
+      const shown = value == null ? '未采集' : key === 'disk_used_pct' ? value + '%' : key === 'mem_avail_mib' ? value + ' MiB' : String(value);
+      lines.push(label + '：' + shown);
+    }
+  }
+  lines.push('');
+  lines.push('【ai-hub 最近已合并的公开 PR】');
+  if (view.merged_pulls.length) {
+    for (const item of view.merged_pulls) lines.push('- #' + item.number + ' ' + item.title + '（' + item.merged_at + '）');
+  } else lines.push(view.pulls_status === 'ok' ? '没有已合并的公开 PR' : '未采集');
+  lines.push('');
+  lines.push(view.archive.note);
+  return lines.join('\n');
+}
+function capBriefingCopy(value) {
+  const text = typeof value === 'string' ? value : '';
+  const note = '…（已按字数上限截断）';
+  if (text.length <= BRIEFING_COPY_LIMIT) return text;
+  return text.slice(0, BRIEFING_COPY_LIMIT - note.length) + note;
+}
+/* --- End architecture briefing --- */
+
 /* --- Update log (tested) --- */
 function parseBuildLog(markdown) {
   if (typeof markdown !== 'string' || !markdown.trim()) return [];
@@ -834,6 +972,27 @@ function valueTag(kind, item) {
     verify: '打开公开原文，对照 README 自述和仓库文件，确认它是否做这件事。'
   };
 }
+const DEEP_DIVE_VALUES = new Set(['强烈建议深研', '按需了解', '暂不投入']);
+function intelDetailFields(item) {
+  const record = item && typeof item === 'object' ? item : {};
+  const clean = value => omitExpectedReturn(typeof value === 'string' ? value : '').slice(0, 400);
+  return {
+    engineering_point: clean(record.engineering_point),
+    deep_dive: DEEP_DIVE_VALUES.has(record.deep_dive) ? record.deep_dive : '',
+    deep_dive_reason: omitExpectedReturn(typeof record.deep_dive_reason === 'string' ? record.deep_dive_reason : '').slice(0, 200),
+    arch_fit: VALUE_FIT.has(record.arch_fit) ? record.arch_fit : '',
+    arch_target: VALUE_TARGET.has(record.arch_target) ? record.arch_target : ''
+  };
+}
+function projectDeepDiveEntry(entry) {
+  if (!entry || typeof entry !== 'object' || entry.trigger !== 'operator_click') return null;
+  const source = entry.fields && typeof entry.fields === 'object' ? entry.fields : {};
+  const fields = intelDetailFields(source);
+  fields.what_it_does = omitExpectedReturn(typeof source.what_it_does === 'string' ? source.what_it_does : '').slice(0, 400);
+  const called = typeof entry.called_at === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(entry.called_at)
+    ? entry.called_at.slice(0, 40) : null;
+  return { trigger: 'operator_click', called_at: called, usage: null, fields };
+}
 /* --- End value tag --- */
 
 function detail(key, title, body, meta = [], url = '', extra = {}) {
@@ -881,6 +1040,24 @@ function openDetail(key) {
   article.textContent = primitive(item.body) || '暂无详情。';
   body.append(article);
 
+  if (Array.isArray(item.sections)) {
+    for (const section of item.sections) {
+      if (!section || !section.title || !section.body) continue;
+      body.append(el('div', { class: 'drawer-section' },
+        el('h3', null, primitive(section.title)),
+        el('p', null, primitive(section.body))
+      ));
+    }
+  }
+  if (item.repo) body.append(renderProfileSection(item.repo));
+  if (item.diveUrl) {
+    body.append(el('div', { class: 'drawer-section' },
+      el('h3', null, '千问深挖'),
+      el('p', { class: 'panel-sub' }, '只有点击才会调用千问，定时任务不会调用。'),
+      el('button', { type: 'button', 'data-qwen-dive': item.diveUrl, 'data-detail': key }, '用千问深挖')
+    ));
+  }
+
   if (Array.isArray(item.evidence)) {
     const sec = el('div', { class: 'drawer-section' }, el('h3', null, `研报证据链（${item.evidence.length} 条）`));
     if (item.evidence.length) {
@@ -900,6 +1077,7 @@ function openDetail(key) {
     body.append(sec);
   }
 
+  dialog.dataset.key = key;
   const link = document.getElementById('drawer-link');
   const url = safeRemote(item.url);
   if (url) link.href = url; else link.removeAttribute('href');
@@ -1184,6 +1362,117 @@ function renderCockpit() {
   }
 }
 
+/* --- Repo profile (tested) --- */
+const PROFILE_FACT_KEYS = ['languages', 'topics', 'license', 'pushed_at', 'released_at', 'readme_excerpt', 'tree', 'signals', 'dependencies'];
+function profileTime(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : value;
+}
+function profileSource(value, repo) {
+  if (typeof value !== 'string' || value.includes('..') || value.includes('://')) return '';
+  if (!value.startsWith('/repos/' + repo)) return '';
+  if (!/^\/repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.~+/-]*)?(?:\?per_page=1)?$/.test(value)) return '';
+  return value;
+}
+function profileLanguages(value) {
+  if (!Array.isArray(value)) return null;
+  const rows = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || typeof item.language !== 'string' || !item.language.trim()) continue;
+    if (typeof item.bytes !== 'number' || !Number.isInteger(item.bytes) || item.bytes < 0) continue;
+    const share = item.share == null ? null : (typeof item.share === 'number' && Number.isFinite(item.share) ? item.share : null);
+    rows.push({ language: item.language.slice(0, 40), bytes: item.bytes, share });
+    if (rows.length >= 20) break;
+  }
+  return rows;
+}
+function profileStrings(value) {
+  if (!Array.isArray(value)) return null;
+  return value.filter(item => typeof item === 'string' && item.trim()).map(item => item.slice(0, 80)).slice(0, 30);
+}
+function profileSignals(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const flag = key => value[key] === true;
+  return { tests: flag('tests'), docs: flag('docs'), examples: flag('examples'), ci: flag('ci') };
+}
+function profileDependencies(value) {
+  if (!Array.isArray(value)) return null;
+  const rows = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || typeof item.path !== 'string') continue;
+    const source = typeof item.source === 'string' ? item.source.slice(0, 180) : '';
+    const lines = Array.isArray(item.lines) ? item.lines.filter(line => typeof line === 'string').map(line => line.slice(0, 200)).slice(0, 8) : null;
+    rows.push({ path: item.path.slice(0, 80), lines, source, fetched_at: profileTime(item.fetched_at) });
+    if (rows.length >= 3) break;
+  }
+  return rows;
+}
+function profileTree(value) {
+  if (!Array.isArray(value)) return null;
+  const rows = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || typeof item.name !== 'string' || typeof item.type !== 'string') continue;
+    rows.push({ name: item.name.slice(0, 80), type: item.type === 'dir' ? 'dir' : 'file' });
+    if (rows.length >= 40) break;
+  }
+  return rows;
+}
+function projectRepoProfile(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const repo = typeof raw.repo === 'string' && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(raw.repo) ? raw.repo : '';
+  if (!repo || repo.split('/').some(part => part === '.' || part === '..')) return null;
+  const incoming = raw.facts && typeof raw.facts === 'object' ? raw.facts : {};
+  const facts = {};
+  for (const key of PROFILE_FACT_KEYS) {
+    const fact = incoming[key];
+    const source = fact && profileSource(fact.source, repo);
+    const fetched = fact ? profileTime(fact.fetched_at) : null;
+    if (!source) {
+      facts[key] = { value: null, source: '/repos/' + repo, fetched_at: null };
+      continue;
+    }
+    let value = null;
+    if (key === 'languages') value = profileLanguages(fact.value);
+    else if (key === 'topics') value = profileStrings(fact.value);
+    else if (key === 'license') value = typeof fact.value === 'string' ? fact.value.slice(0, 80) : null;
+    else if (key === 'pushed_at' || key === 'released_at') value = profileTime(fact.value);
+    else if (key === 'readme_excerpt') value = typeof fact.value === 'string' ? fact.value.slice(0, 1200) : null;
+    else if (key === 'tree') value = profileTree(fact.value);
+    else if (key === 'signals') value = profileSignals(fact.value);
+    else if (key === 'dependencies') value = profileDependencies(fact.value);
+    const projected = { value, source, fetched_at: fetched };
+    if (key === 'readme_excerpt' && typeof value === 'string' && /\d/.test(value)) {
+      if (!value.includes('仓库自述，未验证')) projected.value = value + '（仓库自述，未验证）';
+      projected.verification = 'unverified_repo_statement';
+    } else if (fact.verification === 'unverified_repo_statement') {
+      projected.verification = 'unverified_repo_statement';
+    }
+    facts[key] = projected;
+  }
+  const status = raw.status === 'ok' ? 'ok' : raw.status === 'missing' ? 'missing' : 'unavailable';
+  return { schema: 'repo_profile_v1', repo, status, facts };
+}
+function githubRepo(value) {
+  if (typeof value !== 'string') return '';
+  const token = value.trim();
+  if (!/^https:\/\/github\.com\//i.test(token)) return '';
+  try {
+    const url = new URL(token);
+    if (url.protocol !== 'https:' || url.hostname !== 'github.com' || url.username || url.password) return '';
+    const parts = url.pathname.split('/').filter(Boolean);
+    if (parts.length < 2) return '';
+    const owner = parts[0];
+    const repo = parts[1].replace(/\.git$/, '');
+    if (!/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(repo)) return '';
+    if (owner === '.' || repo === '.' || owner === '..' || repo === '..') return '';
+    return owner + '/' + repo;
+  } catch {
+    return '';
+  }
+}
+/* --- End repo profile --- */
+
 /* --- 2. Intel & Roadmap Workbench --- */
 const radarMarkKey = item => item.url || item.link || 'title:' + (item.cn_title || item.title || item.name || '');
 function isTaskDone(t) {
@@ -1294,20 +1583,33 @@ function renderIntel() {
 
   listEl.replaceChildren(...(shown.length ? shown.map((item, idx) => {
     const title = item.cn_title || item.title || item.name || '未命名条目';
-    const intelTag = valueTag('情报', item);
+    const canonical = text(item.url || item.link).replace(/\/+$/, '');
+    const savedDive = projectDeepDiveEntry(state.live.deepDives && state.live.deepDives[canonical]);
+    const record = savedDive ? Object.assign({}, item, savedDive.fields) : item;
+    const intelTag = valueTag('情报', record);
+    const fields = intelDetailFields(record);
+    const sections = [];
+    if (fields.engineering_point) sections.push({ title: '关键工程点', body: fields.engineering_point });
+    const diveLine = [fields.deep_dive, fields.deep_dive_reason].filter(Boolean).join(' — ');
+    if (diveLine) sections.push({ title: '深研评估', body: diveLine });
+    const fitLine = [fields.arch_fit, fields.arch_target].filter(Boolean).join(' · ');
+    if (fitLine) sections.push({ title: '体系落点', body: fitLine });
     const body = [
-      omitExpectedReturn(item.summary),
-      omitExpectedReturn(item.what_it_does || item.conclusion),
-      omitExpectedReturn(item.innovation_point),
-      omitExpectedReturn(item.engineering_point),
-      omitExpectedReturn(item.body),
+      omitExpectedReturn(record.summary),
+      omitExpectedReturn(record.what_it_does || record.conclusion),
+      omitExpectedReturn(record.innovation_point),
+      omitExpectedReturn(record.body),
       '价值标签：' + intelTag.label,
       '验证：' + intelTag.verify
     ].filter(Boolean).join('\n\n');
-    const url = safeRemote(item.url || item.link);
-    const key = detail('intel:' + idx, title, body, [item.source, item.category, item.score != null ? `评分 ${item.score}` : ''], url);
+    const url = safeRemote(record.url || record.link);
+    const repo = githubRepo(url);
+    const key = detail('intel:' + idx, title, body, [record.source, record.category, record.score != null ? `评分 ${record.score}` : ''], url, {
+      sections, repo, diveUrl: repo ? canonical : ''
+    });
     const mark = state.marks[radarMarkKey(item)];
-    const digest = omitExpectedReturn(text(item.what_it_does || item.conclusion || item.summary || item.body)).slice(0, 180);
+    const digest = omitExpectedReturn(text(record.what_it_does || record.conclusion || record.summary || record.body));
+    const expandable = digest.length > 180 || fields.engineering_point.length > 80;
 
     const card = el('article', { class: 'item-card' + (mark === 'hide' ? ' dimmed' : '') },
       el('div', { class: 'card-top' },
@@ -1317,14 +1619,17 @@ function renderIntel() {
           item.score != null ? el('span', { class: 'rank-badge top3' }, `评分 ${item.score}`) : null
         )
       ),
-      digest ? el('p', { class: 'card-note has-delta', style: 'margin-top:.3rem' }, digest) : null,
+      digest ? el('p', { class: 'card-summary' }, digest) : null,
+      fields.engineering_point ? el('p', { class: 'card-summary' }, '工程点：' + fields.engineering_point) : null,
       el('p', { class: 'panel-sub' }, '价值标签：' + intelTag.label),
       el('p', { class: 'panel-sub' }, '验证：' + intelTag.verify),
       el('div', { class: 'item-actions' },
         url ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, '原文 ↗') : null,
+        expandable ? el('button', { type: 'button', 'data-expand': 'summary' }, '展开简介') : null,
         [['star', '待深研'], ['adopt', '纳入'], ['hide', '忽略']].map(([v, l]) =>
           el('button', { type: 'button', class: mark === v ? 'on-mark' : '', 'data-act': 'mark', 'data-val': v, 'data-idx': idx }, l)
         ),
+        repo ? el('button', { type: 'button', 'data-qwen-dive': canonical, 'data-detail': key }, '用千问深挖') : null,
         jarvisButton({
           type: '情报', title, id: url || '', module: 'ai-hub',
           context: [item.summary, item.what_it_does || item.conclusion].filter(Boolean).join(' '),
@@ -1498,17 +1803,81 @@ function renderWorkLedger() {
   )) : [tableEmpty(7, '暂无运行')]));
 }
 
+function renderProfileSection(repo) {
+  const profile = projectRepoProfile(state.repoProfiles[repo]);
+  const sec = el('div', { class: 'drawer-section' },
+    el('h3', null, '公开仓库画像'),
+    el('button', { type: 'button', 'data-repo-profile': repo }, '读取公开仓库画像')
+  );
+  if (!profile || profile.status !== 'ok') {
+    const message = profile && profile.status === 'missing' ? '仓库不存在或未公开。' : '尚未读取。画像只在点击后请求 GitHub。';
+    sec.append(el('p', { class: 'panel-sub' }, message));
+    return sec;
+  }
+  const labels = {
+    languages: '语言占比', topics: '主题', license: '许可证', pushed_at: '最近推送', released_at: '最近发布',
+    readme_excerpt: 'README 节选', tree: '一级目录', signals: '目录线索', dependencies: '依赖文件'
+  };
+  for (const key of PROFILE_FACT_KEYS) {
+    const fact = profile.facts[key];
+    sec.append(el('h3', null, labels[key]));
+    sec.append(el('p', { class: 'fact-meta' }, '来源 ' + fact.source + ' · 读取 ' + (fact.fetched_at ? fmtTime(fact.fetched_at) : '未采集')));
+    if (fact.verification === 'unverified_repo_statement') sec.append(el('p', { class: 'panel-sub' }, '仓库自述，未验证'));
+    const shown = fact.value == null ? '缺测' : typeof fact.value === 'string' ? fact.value : JSON.stringify(fact.value, null, 2);
+    sec.append(el('pre', { class: 'log-box' }, shown));
+  }
+  return sec;
+}
+function renderArchitecture() {
+  const box = byId('arch-briefing');
+  if (!box) return;
+  const view = projectArchitectureBriefing(state.live.briefing);
+  if (!view) {
+    box.replaceChildren(empty('架构简报尚未读取。', 'briefing'));
+    return;
+  }
+  const blocks = [
+    el('p', { class: 'safe-status-sentence' }, view.privacy_statement),
+    el('p', { class: 'panel-sub' }, '生成时间：' + (view.generated_at ? fmtTime(view.generated_at) : '未采集'))
+  ];
+  for (const agent of view.agents) {
+    const list = agent.bullets.length
+      ? el('ul', null, ...agent.bullets.map(bullet => el('li', null, '（' + bullet.heading + '）' + bullet.text)))
+      : el('p', { class: 'panel-sub' }, '红线原文：未采集');
+    blocks.push(el('div', { class: 'briefing-block' },
+      el('h3', null, agent.path),
+      el('p', { class: 'fact-meta' }, '提交：' + (agent.commit_sha || '未采集')),
+      list
+    ));
+  }
+  blocks.push(el('div', { class: 'briefing-block' },
+    el('h3', null, '安全摘要'),
+    view.summary
+      ? el('div', { class: 'safe-fields' }, ...SAFE_FIELD_LABELS.map(([key, label]) => el('div', null,
+          el('span', { class: 'safe-k' }, label),
+          el('span', { class: 'safe-v' }, formatSafeField(key, view.summary))
+        )))
+      : el('p', { class: 'panel-sub' }, '安全摘要未采集')
+  ));
+  const pulls = view.merged_pulls.length
+    ? el('ul', null, ...view.merged_pulls.map(item => el('li', null,
+        el('a', { href: item.html_url, target: '_blank', rel: 'noopener noreferrer' }, '#' + item.number + ' ' + item.title),
+        '（' + fmtTime(item.merged_at) + '）'
+      )))
+    : el('p', { class: 'panel-sub' }, view.pulls_status === 'ok' ? '没有已合并的公开 PR' : '公开 PR 未采集');
+  blocks.push(el('div', { class: 'briefing-block' }, el('h3', null, '最近已合并的公开 PR'), pulls));
+  box.replaceChildren(...blocks);
+}
 function renderOpsDoc() {
   const tab = state.opsDocTab;
   document.querySelectorAll('[data-opsdoc]').forEach(b => b.classList.toggle('active', b.dataset.opsdoc === tab));
   const box = byId('ops-doc-content');
-  if (tab === 'ARCH') box.textContent = state.live.arch || '暂无架构文档。';
-  else box.textContent = state.opsDocsCache[tab] || '加载中或暂无文档内容。';
+  box.textContent = state.opsDocsCache[tab] || '加载中或暂无文档内容。';
 }
 
 /* --- API Polling & Sync --- */
 class SourceError extends Error { constructor(status) { super('HTTP ' + status); this.status = status; } }
-const OPTIONAL = new Set(['gates', 'reports', 'quantHealth', 'quant', 'workLedger']);
+const OPTIONAL = new Set(['gates', 'reports', 'quantHealth', 'quant', 'workLedger', 'deepDives']);
 let inFlight = false, autoTimer = null, autoRefresh = true;
 try { autoRefresh = localStorage.getItem('ai-hub-auto-refresh') !== 'off'; } catch {}
 
@@ -1703,6 +2072,7 @@ function renderCurrent() {
   renderSafeStatus();
   if (state.page === 'cockpit') renderCockpit();
   else if (state.page === 'intel') renderIntel();
+  else if (state.page === 'arch') renderArchitecture();
   else if (state.page === 'ops') renderOps();
   renderSync();
 }
@@ -1776,10 +2146,82 @@ byId('intel-search').addEventListener('input', renderIntel);
 byId('intel-cat').addEventListener('change', renderIntel);
 byId('intel-status').addEventListener('change', renderIntel);
 
+byId('briefing-copy').addEventListener('click', () => {
+  const button = byId('briefing-copy');
+  const view = projectArchitectureBriefing(state.live.briefing);
+  copyText(button, view ? capBriefingCopy(briefingCopyText(view)) : '');
+});
+byId('arch-archive-open').addEventListener('click', async () => {
+  const box = byId('arch-archive');
+  box.hidden = false;
+  box.textContent = '正在读取历史档案…';
+  try {
+    box.textContent = await readAPI('context/my_architecture.md', 'text');
+  } catch {
+    box.textContent = '历史档案没有读到。';
+  }
+});
+
 document.addEventListener('click', e => {
   const ask = e.target.closest('[data-jarvis]');
   if (ask) {
     copyText(ask, jarvisPrompts.get(ask.dataset.jarvis) || '');
+    return;
+  }
+  const expand = e.target.closest('[data-expand]');
+  if (expand) {
+    const card = expand.closest('.item-card');
+    if (!card) return;
+    card.classList.toggle('is-open');
+    expand.textContent = card.classList.contains('is-open') ? '收起简介' : '展开简介';
+    return;
+  }
+  const profileBtn = e.target.closest('[data-repo-profile]');
+  if (profileBtn) {
+    const repo = profileBtn.dataset.repoProfile;
+    const detailKey = byId('detail-drawer').dataset.key || '';
+    profileBtn.disabled = true;
+    const query = new URLSearchParams({ source: 'repo_profile:' + repo, _t: String(Date.now()) });
+    fetch('./api/dashboard?' + query, { cache: 'no-store', signal: AbortSignal.timeout(25000) }).then(async response => {
+      if (!response.ok) throw new Error('profile');
+      const payload = await response.json();
+      if (!payload || payload.data === null || typeof payload.data !== 'object' || Array.isArray(payload.data)) throw new Error('profile');
+      state.repoProfiles[repo] = payload.data;
+      if (detailKey) openDetail(detailKey);
+    }).catch(() => {
+      state.repoProfiles[repo] = { repo, status: 'unavailable', facts: {} };
+      if (detailKey) openDetail(detailKey);
+    }).finally(() => { profileBtn.disabled = false; });
+    return;
+  }
+  const diveBtn = e.target.closest('[data-qwen-dive]');
+  if (diveBtn) {
+    const diveUrl = diveBtn.dataset.qwenDive;
+    const detailKey = diveBtn.dataset.detail || '';
+    diveBtn.disabled = true;
+    fetch('./api/repo-deep-dive', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trigger: 'operator_click', url: diveUrl }),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(120000)
+    }).then(async response => {
+      const payload = await response.json();
+      if (!response.ok) throw payload;
+      if (!projectDeepDiveEntry(payload)) throw { error: 'deep_dive_failed' };
+      const storeKey = diveUrl.replace(/\/+$/, '');
+      state.live.deepDives = state.live.deepDives && typeof state.live.deepDives === 'object' ? state.live.deepDives : {};
+      state.live.deepDives[storeKey] = payload;
+      if (detailKey) openDetail(detailKey);
+      if (state.page === 'intel') renderIntel();
+    }).catch(error => {
+      const code = error && error.error;
+      diveBtn.textContent = code === 'llm_unconfigured'
+        ? '未配置千问，本次没有调用'
+        : code === 'interactive_only'
+          ? '只有人工点击才会调用千问'
+          : '千问没有返回可用结果';
+    }).finally(() => { diveBtn.disabled = false; });
     return;
   }
 

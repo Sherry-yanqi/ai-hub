@@ -40,7 +40,7 @@ JSON_FILES = {
     "config/dashboard_modules.json", "evals/baseline.json", "archives/latest_candidates.json",
     *(f"outputs/{name}.json" for name in (
         "system_status", "system_status.summary", "curated_candidates", "roadmap_tasks", "quant_signals",
-        "quant_sync_health", "research_reports", "pr_review_status",
+        "quant_sync_health", "research_reports", "pr_review_status", "repo_deep_dives",
     )),
 }
 SUMMARY_SOURCE = "outputs/system_status.summary.json"
@@ -191,6 +191,22 @@ class DashboardData:
         self.probe_lock = Lock()
         self.probe_expires = 0
         self.probe = {}
+        self.pull_lock = Lock()
+        self.pull_expires = 0
+        self.pull_cache = None
+        cache_path = None
+        for parent in (self.vault / "outputs", self.root / "outputs"):
+            if parent.is_dir() and not parent.is_symlink():
+                cache_path = parent / ".repo-profile-cache.json"
+                break
+        if __package__:
+            from .repo_profile import RepoProfiles
+        else:
+            from repo_profile import RepoProfiles
+        self.profiles = RepoProfiles(
+            cache_path=cache_path,
+            token=os.environ.get("DASHBOARD_GITHUB_TOKEN", "").strip(),
+        )
 
     def runtime_status(self):
         with self.probe_lock:
@@ -254,11 +270,63 @@ class DashboardData:
                 "updated_at":modified.isoformat(timespec="seconds"), "age_hours":age,
                 "size_bytes":metadata.st_size}
 
+    def _raw_summary(self):
+        try:
+            value = self._read_file(SUMMARY_SOURCE, False)
+        except (OSError, ValueError):
+            return None
+        return value if isinstance(value, dict) else None
+
+    def _cached_pulls(self):
+        if __package__:
+            from .architecture_briefing import fetch_merged_pulls
+        else:
+            from architecture_briefing import fetch_merged_pulls
+        now = monotonic()
+        with self.pull_lock:
+            if self.pull_cache is not None and now < self.pull_expires:
+                return self.pull_cache
+            payload = fetch_merged_pulls()
+            self.pull_cache = payload
+            self.pull_expires = now + (300 if payload.get("status") == "ok" else 30)
+            return payload
+
+    def architecture_view(self):
+        if __package__:
+            from .architecture_briefing import build_briefing
+        else:
+            from architecture_briefing import build_briefing
+        return build_briefing(
+            self.root,
+            now=datetime.now(timezone.utc),
+            summary=self._raw_summary(),
+            pulls=self._cached_pulls(),
+        )
+
+    def deep_dive_directory(self):
+        vault_out = self.vault / "outputs"
+        if vault_out.is_dir() and not vault_out.is_symlink():
+            return vault_out
+        root_out = self.root / "outputs"
+        root_out.mkdir(parents=True, exist_ok=True)
+        return root_out
+
     def read(self, source):
         if source == "work_ledger":
             return self._work_ledger_aggregate()
         if source == "github":
             return self.github.latest()
+        if source == "architecture_briefing":
+            return self.architecture_view()
+        profile = re.fullmatch(r"repo_profile:([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)", source or "")
+        if profile:
+            owner, repo = profile.group(1), profile.group(2)
+            if owner in {".", ".."} or repo in {".", ".."}:
+                raise FileNotFoundError(source)
+            try:
+                return self.profiles.one(owner, repo, datetime.now(timezone.utc))
+            except ValueError:
+                raise FileNotFoundError(source) from None
         if source in TEXT_FILES:
             return self._read_file(source, True)
         if source not in JSON_FILES and not self._is_native(source):
@@ -437,6 +505,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
     def do_POST(self):
+        if urlsplit(self.path).path == "/api/repo-deep-dive":
+            self.reply_repo_deep_dive()
+            return
         if urlsplit(self.path).path != "/api/sector-report":
             self.reply(404, {"error": "not_found"})
             return
@@ -479,6 +550,65 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(502, {"error": "ingest_failed"})
         else:
             self.reply(200, result)
+
+    def reply_repo_deep_dive(self):
+        if __package__:
+            from .qwen_deep_dive import (
+                InteractiveOnly, LlmUnconfigured, configured_api_key, interactive_deep_dive, save_deep_dive,
+            )
+            from .repo_profile import parse_github_url
+        else:
+            from qwen_deep_dive import (
+                InteractiveOnly, LlmUnconfigured, configured_api_key, interactive_deep_dive, save_deep_dive,
+            )
+            from repo_profile import parse_github_url
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.reply(400, {"error": "invalid_content_length"})
+            return
+        if length <= 0 or length > 8192:
+            self.reply(413 if length > 8192 else 400, {"error": "invalid_body_size"})
+            return
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self.reply(400, {"error": "invalid_json"})
+            return
+        if not isinstance(payload, dict) or payload.get("trigger") != "operator_click":
+            self.reply(403, {"error": "interactive_only"})
+            return
+        parsed = parse_github_url(payload.get("url"))
+        if parsed is None:
+            self.reply(400, {"error": "invalid_github_url"})
+            return
+        api_key = configured_api_key()
+        if not api_key:
+            self.reply(503, {"error": "llm_unconfigured"})
+            return
+        owner, repo = parsed
+        url = f"https://github.com/{owner}/{repo}"
+        try:
+            profile = self.server.dashboard.profiles.one(owner, repo, datetime.now(timezone.utc))
+        except (OSError, ValueError, TypeError):
+            profile = None
+        try:
+            record = interactive_deep_dive(
+                trigger="operator_click",
+                url=url,
+                hub=self.server.dashboard.root,
+                api_key=api_key,
+                profile=profile,
+            )
+            save_deep_dive(self.server.dashboard.deep_dive_directory(), record)
+        except LlmUnconfigured:
+            self.reply(503, {"error": "llm_unconfigured"})
+        except InteractiveOnly:
+            self.reply(403, {"error": "interactive_only"})
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            self.reply(502, {"error": "deep_dive_failed"})
+        else:
+            self.reply(200, record)
 
     def log_message(self, _format, *_args):
         pass

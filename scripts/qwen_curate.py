@@ -17,7 +17,6 @@ from urllib.request import Request, urlopen
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_IN = BASE_DIR / "archives" / "latest_candidates.json"
 DEFAULT_HISTORY = BASE_DIR / "archives" / "seen_history.json"
-DEFAULT_ARCH = BASE_DIR / "context" / "my_architecture.md"
 DEFAULT_OUT_JSON = BASE_DIR / "outputs" / "curated_candidates.json"
 DEFAULT_OUT_MD = BASE_DIR / "outputs" / "latest_report.md"
 DEFAULT_OUT_WX = BASE_DIR / "outputs" / "wechat_digest.txt"
@@ -289,6 +288,18 @@ def render_wechat_digest(curated: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def load_arch_text() -> str:
+    """Cited public redlines. The historical architecture file is not the prompt."""
+    try:
+        if __package__:
+            from .architecture_briefing import public_model_context
+        else:
+            from architecture_briefing import public_model_context
+        return public_model_context(BASE_DIR)
+    except (OSError, ValueError):
+        return "（暂无架构档案）"
+
+
 def write_failure_notice(reason: str) -> None:
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     msg = (
@@ -318,7 +329,7 @@ def main(argv: list[str] | None = None) -> int:
         write_failure_notice("未找到最新抓取存档")
         return 1
 
-    arch_text = DEFAULT_ARCH.read_text(encoding="utf-8") if DEFAULT_ARCH.exists() else "（暂无架构档案）"
+    arch_text = load_arch_text()
     raw_doc = json.loads(DEFAULT_IN.read_text(encoding="utf-8"))
     raw_candidates = raw_doc.get("candidates", [])
     if not raw_candidates:
