@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+import work_ledger
 from collect_status import (
     ACCEPTANCE_NOT_ACCEPTED,
     ACCEPTANCE_PENDING,
@@ -473,6 +474,7 @@ class DeployService:
         log=None,
         clock=None,
         max_body: int = MAX_BODY_BYTES,
+        work_ledger=None,
     ) -> None:
         self.store = store
         self.repos = dict(repos or REPO_PATHS)
@@ -485,6 +487,8 @@ class DeployService:
         self.log = log or log_msg
         self.clock = clock or (lambda: datetime.now(timezone.utc))
         self.max_body = max_body
+        self.work_ledger = work_ledger
+        self._ledger_seq = 0
 
     def _now(self) -> datetime:
         moment = self.clock()
@@ -529,6 +533,7 @@ class DeployService:
             return 500, {"ok": False, "error": "persist_failed"}, None
         if outcome == "existing":
             self.log(f"INFO delivery {delivery_id} duplicate")
+            self._ledger_duplicate(delivery_id)
             return 200, stored, None
         self.log(f"INFO delivery {delivery_id} {stored.get('disposition') or 'queued'}")
         if stored.get("disposition") != "queued" or stored.get("repo") not in self.repos:
@@ -573,6 +578,7 @@ class DeployService:
             return self._deploy_and_record(repo, target_sha, mode=mode, delivery_id=delivery_id, action=action)
 
     def _deploy_and_record(self, repo: str, target_sha: str, *, mode: str, delivery_id: str | None, action: str) -> dict:
+        started = self._now()
         try:
             result = execute_deploy(
                 repo,
@@ -606,11 +612,54 @@ class DeployService:
             self._record(repo, delivery_id, result, action=action)
         else:
             self._record(repo, delivery_id, result, action=action)
+        self._ledger_deploy(repo, delivery_id, action, target_sha, result, started, self._now())
         self.log(
             f"INFO repo {repo} delivery {delivery_id or '-'} "
             f"result {result.get('deploy_result')} reason {result.get('deploy_reason')}"
         )
         return result
+
+    def _ledger_run_id(self, action: str, delivery_id: str | None) -> str:
+        if isinstance(delivery_id, str) and delivery_id:
+            return "dlv-" + delivery_id
+        self._ledger_seq += 1
+        safe_action = action if action in {"deploy", "rollback", "compensate"} else "deploy"
+        return f"{safe_action}-{self._ledger_seq}"
+
+    def _ledger_duplicate(self, delivery_id: str) -> None:
+        if self.work_ledger is None:
+            return
+        try:
+            self.work_ledger.note_delivery(delivery_id)
+        except Exception:
+            self.log("WARN ledger_duplicate_skipped")
+
+    def _ledger_deploy(
+        self,
+        repo: str,
+        delivery_id: str | None,
+        action: str,
+        target_sha: str,
+        result: dict,
+        started,
+        finished,
+    ) -> None:
+        if self.work_ledger is None:
+            return
+        try:
+            work_ledger.record_deploy_attempt(
+                self.work_ledger,
+                repo=repo,
+                target_sha=target_sha if isinstance(target_sha, str) else None,
+                delivery_id=delivery_id,
+                run_id=self._ledger_run_id(action, delivery_id),
+                action=action,
+                deploy_result=result.get("deploy_result") if isinstance(result.get("deploy_result"), str) else None,
+                started_at=started,
+                finished_at=finished,
+            )
+        except Exception:
+            self.log("WARN ledger_deploy_skipped")
 
     def record_acceptance(self, repo: str, *, version_id: str, responded_version_id: str, accepted_at: str, ok: bool) -> dict:
         """Bind a live check to the version that responded and to the landed SHA."""
@@ -722,7 +771,15 @@ PUBLIC_RESULT_KEYS = (
 
 def build_service() -> DeployService:
     configured = os.environ.get("AI_HUB_DEPLOY_STATE", "").strip()
-    return DeployService(DeliveryStore(Path(configured) if configured else DEFAULT_DEPLOY_STATE))
+    ledger = None
+    try:
+        ledger = work_ledger.open_configured()
+    except (work_ledger.LedgerError, OSError):
+        ledger = None
+    return DeployService(
+        DeliveryStore(Path(configured) if configured else DEFAULT_DEPLOY_STATE),
+        work_ledger=ledger,
+    )
 
 
 def run_maintenance(argv: list[str], service: DeployService) -> int | None:
