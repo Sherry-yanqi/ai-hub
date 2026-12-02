@@ -311,6 +311,14 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
 
     <div class="panel">
       <div class="panel-head">
+        <h2 class="panel-title">功能更新记录</h2>
+        <span id="update-log-sub" class="panel-sub"></span>
+      </div>
+      <div id="update-log"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
         <h2 class="panel-title">运维规程与执行日志</h2>
         <div class="pill-bar">
           <button type="button" class="pill-btn active" data-opsdoc="OPERATIONS.md">OPERATIONS.md</button>
@@ -371,7 +379,8 @@ const state = {
   safeSummaryAttempted: false,
   lastUpdated: null,
   opsDocsCache: {},
-  live: { sectors: null, curated: null, raw: null, quant: null, quantHealth: null, roadmap: null, sysStatus: null, report: '', arch: '', baseline: null, github: null, gates: null, reports: null, workLedger: null },
+  live: { sectors: null, curated: null, raw: null, quant: null, quantHealth: null, roadmap: null, sysStatus: null, report: '', arch: '', baseline: null, github: null, gates: null, reports: null, workLedger: null, buildLog: null },
+  buildLogFailed: false,
   visibleIntel: [],
   marks: storedRecord(MARKS_KEY),
   doneTasks: storedRecord(DONE_TASKS_KEY)
@@ -669,6 +678,62 @@ function safeStatusView(input) {
   };
 }
 /* --- End safe summary card --- */
+
+/* --- Update log (tested) --- */
+function parseBuildLog(markdown) {
+  if (typeof markdown !== 'string' || !markdown.trim()) return [];
+  const heading = /^#{1,6}[ \t]+(\d{4}-\d{2}-\d{2})(?=[ \t｜|:：]|$)/gm;
+  const marks = [...markdown.matchAll(heading)];
+  const notes = [];
+  for (let index = 0; index < marks.length; index += 1) {
+    const start = marks[index].index;
+    const end = index + 1 < marks.length ? marks[index + 1].index : markdown.length;
+    const block = markdown.slice(start, end).trim();
+    const firstLine = block.split(/\r?\n/, 1)[0];
+    const title = firstLine.replace(/^#{1,6}[ \t]+\d{4}-\d{2}-\d{2}[ \t]*[｜|:：]?[ \t]*/, '').trim();
+    if (!title) continue;
+    const field = name => {
+      const found = block.match(new RegExp('^- ' + name + '：([^\\n]+)$', 'm'));
+      return found ? found[1].trim() : '';
+    };
+    notes.push({
+      date: marks[index][1],
+      title: title.slice(0, 160),
+      problem: field('问题'),
+      change: field('改动'),
+      check: field('验证'),
+      source: 'build-log'
+    });
+  }
+  return notes.sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+}
+function deployCountRows(rows) {
+  if (!Array.isArray(rows)) return [];
+  const code = value => typeof value === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(value) ? value : '';
+  const count = value => typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
+  const rate = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
+  const result = [];
+  for (const row of rows) {
+    if (!row || row.taskType !== 'deploy') continue;
+    const moduleCode = code(row.moduleCode);
+    const channel = code(row.channel);
+    if (!moduleCode || !channel) continue;
+    result.push({
+      moduleCode,
+      channel,
+      taskCount: count(row.taskCount),
+      runCount: count(row.runCount),
+      failureRate: rate(row.failureRate)
+    });
+  }
+  return result;
+}
+function updateLogView(notes, ledgerView) {
+  const list = Array.isArray(notes) ? notes.filter(note => note && note.date && note.title && note.source === 'build-log') : [];
+  const enabled = !!(ledgerView && ledgerView.enabled === true);
+  return { notes: list, ledgerEnabled: enabled, deployments: enabled ? deployCountRows(ledgerView.rows) : [] };
+}
+/* --- End update log --- */
 
 function detail(key, title, body, meta = [], url = '', extra = {}) {
   state.details.set(key, { title, body, meta, url, ...extra });
@@ -1111,6 +1176,47 @@ function renderIntel() {
 }
 
 /* --- 3. Ops Workbench --- */
+function renderUpdateLog() {
+  const box = byId('update-log');
+  const sub = byId('update-log-sub');
+  if (!box || !sub) return;
+  const view = updateLogView(parseBuildLog(state.live.buildLog), projectWorkLedger(state.live.workLedger));
+  sub.textContent = '搭建日记是记录，不代表已部署';
+  const blocks = [];
+  if (state.live.buildLog == null && !state.buildLogFailed) {
+    blocks.push(el('p', { class: 'panel-sub' }, '搭建日记尚未读取。'));
+  } else if (!view.notes.length) {
+    blocks.push(el('p', { class: 'panel-sub' }, state.buildLogFailed ? '搭建日记没有读到。' : '搭建日记里没有带日期的条目。'));
+  } else {
+    for (const note of view.notes) {
+      blocks.push(el('article', { class: 'item-card' },
+        el('div', { class: 'card-top' },
+          el('strong', null, note.title),
+          el('span', { class: 'tier-tag' }, note.date + ' · 搭建日记')
+        ),
+        note.problem ? el('p', { class: 'card-note has-delta' }, '问题：' + note.problem) : null,
+        note.change ? el('p', { class: 'card-note' }, '改动：' + note.change) : null,
+        note.check ? el('p', { class: 'card-note' }, '验证：' + note.check) : null
+      ));
+    }
+  }
+  blocks.push(el('h3', { class: 'panel-sub', style: 'margin:.8rem 0 .35rem' }, '账本部署计数'));
+  if (!view.ledgerEnabled) {
+    blocks.push(el('p', { class: 'panel-sub' }, '工作账本未启用，没有部署计数。'));
+  } else if (!view.deployments.length) {
+    blocks.push(el('p', { class: 'panel-sub' }, '账本里没有部署类运行。'));
+  } else {
+    for (const row of view.deployments) {
+      const rate = row.failureRate == null ? '—' : (Math.round(row.failureRate * 1000) / 10) + '%';
+      blocks.push(el('p', { class: 'panel-sub' },
+        '模块 ' + row.moduleCode + ' · 通道 ' + row.channel + ' · 任务 ' + (row.taskCount == null ? '—' : row.taskCount) + ' · 运行 ' + (row.runCount == null ? '—' : row.runCount) + ' · 失败率 ' + rate
+      ));
+    }
+    blocks.push(el('p', { class: 'panel-sub' }, '只有次数，没有单次日期，因此不排进上面的日记。'));
+  }
+  box.replaceChildren(...blocks);
+}
+
 function renderOps() {
   const s = state.live.sysStatus;
   const h = s?.host || {};
@@ -1174,6 +1280,7 @@ function renderOps() {
 
   renderOpsDoc();
   renderWorkLedger();
+  renderUpdateLog();
 }
 
 function renderWorkLedger() {
@@ -1328,6 +1435,18 @@ async function loadSafeSummary() {
   else delete state.failures.safeSummary;
   return !next.failed;
 }
+async function loadBuildLog() {
+  try {
+    state.live.buildLog = await readAPI('docs/build-log.md', 'text');
+    state.buildLogFailed = false;
+    delete state.failures.buildLog;
+    return true;
+  } catch {
+    state.buildLogFailed = true;
+    state.failures.buildLog = '搭建日记';
+    return false;
+  }
+}
 
 function formatSafeField(key, summary) {
   const value = summary[key];
@@ -1420,7 +1539,7 @@ async function refreshSources(source = 'all', silent = false) {
     if (Object.hasOwn(SOURCES, source)) {
       results = [await loadSource(source)];
     } else if (source === 'opsDoc') {
-      results = [await loadOpsDoc(state.opsDocTab)];
+      results = await Promise.all([loadOpsDoc(state.opsDocTab), loadBuildLog()]);
     } else if (source === 'safeSummary') {
       results = [await loadSafeSummary()];
     } else {
@@ -1428,6 +1547,7 @@ async function refreshSources(source = 'all', silent = false) {
       results = await Promise.all([loadRegistry(), ...Object.keys(SOURCES).map(loadSource), ...docs]);
       results.push(...await Promise.all(state.modules.map(loadModule)));
       results.push(await loadSafeSummary());
+      results.push(await loadBuildLog());
     }
     if (results.some(Boolean)) state.lastUpdated = new Date();
   } finally {
