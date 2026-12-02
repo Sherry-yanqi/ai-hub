@@ -208,6 +208,14 @@ class DashboardData:
             cache_path=cache_path,
             token=os.environ.get("DASHBOARD_GITHUB_TOKEN", "").strip(),
         )
+        if __package__:
+            from .quota_observer import RefreshGate
+        else:
+            from quota_observer import RefreshGate
+        self.quota_gate = RefreshGate()
+        self.quota_memory = None
+        self.deepseek_query = None
+        self.qwen_query = None
 
     def runtime_status(self):
         with self.probe_lock:
@@ -312,6 +320,42 @@ class DashboardData:
         root_out.mkdir(parents=True, exist_ok=True)
         return root_out
 
+    def _quota_module(self):
+        if __package__:
+            from . import quota_observer
+        else:
+            import quota_observer
+        return quota_observer
+
+    def read_quota(self):
+        observer = self._quota_module()
+        try:
+            return observer.read_quota_status(
+                root=self.root,
+                vault=self.vault,
+                env=os.environ,
+                memory=self.quota_memory,
+            )
+        except Exception:
+            return observer.empty_board()
+
+    def refresh_quota(self, trigger):
+        observer = self._quota_module()
+        if trigger != observer.OPERATOR_CLICK:
+            raise observer.InteractiveOnly("interactive_only")
+        if not self.quota_gate.allow():
+            raise observer.RateLimited("rate_limited")
+        board = observer.refresh_quota_status(
+            trigger,
+            root=self.root,
+            vault=self.vault,
+            env=os.environ,
+            deepseek_query=self.deepseek_query,
+            qwen_query=self.qwen_query,
+        )
+        self.quota_memory = board
+        return board
+
     def inbox_pending_summary(self):
         """Counts and timestamps only. Never returns message text or absolute paths."""
         empty = {"count": 0, "newest_at": None, "oldest_at": None}
@@ -343,6 +387,8 @@ class DashboardData:
         }
 
     def read(self, source):
+        if source == "quota_status":
+            return self.read_quota()
         if source == INBOX_SUMMARY_SOURCE:
             return self.inbox_pending_summary()
         if source == "work_ledger":
@@ -538,6 +584,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
     def do_POST(self):
+        if urlsplit(self.path).path == "/api/quota-refresh":
+            self.reply_quota_refresh()
+            return
         if urlsplit(self.path).path == "/api/repo-deep-dive":
             self.reply_repo_deep_dive()
             return
@@ -583,6 +632,33 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(502, {"error": "ingest_failed"})
         else:
             self.reply(200, result)
+
+    def reply_quota_refresh(self):
+        observer = self.server.dashboard._quota_module()
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.reply(400, {"error": "invalid_content_length"})
+            return
+        if length <= 0 or length > 4096:
+            self.reply(413 if length > 4096 else 400, {"error": "invalid_body_size"})
+            return
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self.reply(400, {"error": "invalid_json"})
+            return
+        trigger = payload.get("trigger") if isinstance(payload, dict) else None
+        try:
+            board = self.server.dashboard.refresh_quota(trigger)
+        except observer.InteractiveOnly:
+            self.reply(403, {"error": "interactive_only"})
+        except observer.RateLimited:
+            self.reply(429, {"error": "rate_limited"})
+        except Exception:
+            self.reply(503, {"error": "quota_unavailable"})
+        else:
+            self.reply(200, {"data": board})
 
     def reply_repo_deep_dive(self):
         if __package__:

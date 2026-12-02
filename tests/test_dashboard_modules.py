@@ -40,9 +40,25 @@ class DashboardModuleTests(unittest.TestCase):
         result = self.parse(json.loads(path.read_text(encoding="utf-8")))
         self.assertEqual(result["rejected"], [])
         self.assertEqual([item["id"] for item in result["modules"]], [
-            "quant", "sector-cards", "media", "native-template", "external-template",
+            "quant", "sector-cards", "media", "quota", "native-template", "external-template",
         ])
         self.assertEqual(sum(item["template"] for item in result["modules"]), 2)
+
+    def test_virtual_readonly_accepts_only_the_quota_source(self):
+        base = {
+            "id": "quota", "name": "额度观测", "category": "运维", "icon": "◔",
+            "summary": "快照", "status": "active",
+            "entry_type": "virtual_readonly", "source": "quota_status",
+            "metrics": [{"label": "快照", "path": "provider_count", "format": "number"}],
+        }
+        result = self.parse([
+            base,
+            {**base, "id": "other", "source": "github"},
+            {**base, "id": "fileish", "source": "outputs/quota_status.json"},
+        ])
+        self.assertEqual(result["rejected"], [2, 3])
+        self.assertEqual([item["id"] for item in result["modules"]], ["quota"])
+        self.assertEqual(result["modules"][0]["entry_type"], "virtual_readonly")
 
     def test_invalid_entries_do_not_hide_valid_siblings(self):
         base = {

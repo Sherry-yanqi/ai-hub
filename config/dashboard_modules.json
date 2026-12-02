@@ -38,6 +38,17 @@
     "metrics": [{"label": "同步时间", "path": "updated_at", "format": "datetime"}]
   },
   {
+    "id": "quota",
+    "name": "额度观测",
+    "category": "运维",
+    "icon": "◔",
+    "status": "active",
+    "summary": "查看 DeepSeek、千问 Token Plan 与本机 CLI 的额度快照。未知用量保持缺测，千问不自动轮询。",
+    "entry_type": "virtual_readonly",
+    "source": "quota_status",
+    "metrics": [{"label": "快照", "path": "provider_count", "format": "number"}]
+  },
+  {
     "id": "native-template",
     "name": "模板 · 原生数据",
     "category": "接入模板",
