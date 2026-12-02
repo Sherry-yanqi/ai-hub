@@ -137,7 +137,7 @@ def public_delivery(record: object) -> dict:
         delivery_id = None
     repo = document.get("repo") if document.get("repo") in REPO_FULL_NAMES else None
     acceptance_state = _closed(document.get("acceptance_state"), ACCEPTANCE_STATES)
-    return {
+    projected = {
         "ok": True,
         "delivery_id": delivery_id,
         "repo": repo,
@@ -154,6 +154,12 @@ def public_delivery(record: object) -> dict:
         "acceptance_state": acceptance_state,
         "release_accepted": acceptance_state == "accepted",
     }
+    try:
+        from guards.outbound_guard import guard_outbound
+    except ImportError:  # repo-root import of scripts.webhook_deploy
+        from scripts.guards.outbound_guard import guard_outbound
+    guard_outbound(projected, channel="webhook_public")
+    return projected
 
 
 def empty_state() -> dict:

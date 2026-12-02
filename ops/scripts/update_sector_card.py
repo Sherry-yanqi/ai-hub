@@ -14,6 +14,9 @@ from urllib.parse import urlsplit, urlunsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+from guards.outbound_guard import OutboundBlocked, guard_outbound
 
 SEED = ROOT / "config/sector_cards.seed.json"
 DATA_SOURCE = Path("outputs/sector_cards.json")
@@ -161,6 +164,7 @@ def write_lock(path):
 
 
 def save_cards(path, cards):
+    guard_outbound(cards, channel="content_export")
     staging = None
     try:
         with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, prefix=".sector-cards-", delete=False) as stream:
@@ -206,12 +210,18 @@ def main(argv=None):
         if args.dry_run:
             print("dry-run：输入校验通过，未调用千问或改动文件。")
             return 0
+    except OutboundBlocked as error:
+        print(error.safe_message)
+        return 1
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"输入或板块文件校验失败（{type(error).__name__}）。")
         return 1
 
     try:
         decision = request_decision(cards, report, key)
+    except OutboundBlocked as error:
+        print(error.safe_message)
+        return 1
     except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
         print(f"千问请求失败（{type(error).__name__}），未改动文件。")
         return 1
@@ -227,6 +237,9 @@ def main(argv=None):
                 print("skip：原文 URL 已收录。")
                 return 0
             save_cards(args.data, current)
+    except OutboundBlocked as error:
+        print(error.safe_message)
+        return 1
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"板块更新失败（{type(error).__name__}）。")
         return 1

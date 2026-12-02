@@ -359,6 +359,11 @@ class DashboardData:
     def inbox_pending_summary(self):
         """Counts and timestamps only. Never returns message text or absolute paths."""
         empty = {"count": 0, "newest_at": None, "oldest_at": None}
+        try:
+            from guards.outbound_guard import guard_outbound
+        except ImportError:  # repo-root import of scripts.dashboard_api
+            from scripts.guards.outbound_guard import guard_outbound
+        guard_outbound(empty, channel="readonly_summary")
         pending = self.vault / "inbox" / "muse" / "pending"
         try:
             if pending.is_symlink() or not pending.is_dir():
@@ -380,11 +385,13 @@ class DashboardData:
             return empty
         if not times:
             return empty
-        return {
+        summary = {
             "count": len(times),
             "newest_at": max(times).isoformat(timespec="seconds"),
             "oldest_at": min(times).isoformat(timespec="seconds"),
         }
+        guard_outbound(summary, channel="readonly_summary")
+        return summary
 
     def read(self, source):
         if source == "quota_status":

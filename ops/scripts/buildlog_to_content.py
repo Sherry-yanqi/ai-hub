@@ -12,6 +12,9 @@ import sys
 from tempfile import NamedTemporaryFile
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+from guards.outbound_guard import OutboundBlocked, guard_outbound
 BUILD_LOG = ROOT / "docs/build-log.md"
 DEFAULT_OUTPUT = ROOT / "outputs/content_drafts/latest_drafts.md"
 ENTRY_HEADING = re.compile(r"^#{1,6}[ \t]+(\d{4}-\d{2}-\d{2})(?=[ \t｜|：:]|$)", re.MULTILINE)
@@ -91,6 +94,7 @@ def render_drafts(response, key):
 
 
 def write_drafts(path, markdown):
+    guard_outbound(markdown, channel="content_export")
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
     try:
@@ -138,6 +142,9 @@ def main(argv=None):
         return 1
     try:
         write_drafts(args.output, markdown)
+    except OutboundBlocked as exc:
+        print(exc.safe_message)
+        return 1
     except OSError:
         print("无法写入草稿，请检查目标目录权限或磁盘空间。")
         return 1

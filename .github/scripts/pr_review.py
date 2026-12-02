@@ -5,11 +5,17 @@ import argparse
 import json
 import os
 import re
+import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from itertools import groupby
 from pathlib import Path
 from urllib.error import HTTPError
+
+_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+if str(_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS))
+from guards.outbound_guard import OutboundBlocked, guard_outbound
 
 PROVIDERS = {
     "qwen": ("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", "qwen-plus", "DASHSCOPE_API_KEY"),
@@ -240,6 +246,7 @@ def call_provider(provider, api_key, rules, pr, diff, supplemental=False):
         ],
         "temperature": 0.2,
     }
+    guard_outbound(payload, channel="model_egress")
     request = urllib.request.Request(
         url, data=json.dumps(payload, ensure_ascii=False).encode(),
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
@@ -271,6 +278,9 @@ def run_review(provider, keys, rules, pr, diff, changed_files, *, redaction_valu
             if error.code in (402, 429):
                 print("模型服务报告额度或限流问题，停止本次跨模型路由。")
                 raise ReviewBudgetExceeded from None
+            return None
+        except OutboundBlocked as error:
+            print(error.safe_message)
             return None
         except (OSError, ValueError, KeyError, IndexError, TypeError) as error:
             print(f"{LABELS[name]} 审核失败（{type(error).__name__}）。")
@@ -311,6 +321,7 @@ def update_comment(repo_url, pr_number, token, provider, sections, head_sha):
     )
     reviewed_at = datetime.now(BEIJING_TIME).strftime("%Y-%m-%d %H:%M:%S")
     body += f"\n\n---\n*审核签名 · PR head `{head_sha[:7]}` · 北京时间（UTC+8）{reviewed_at}*"
+    guard_outbound(body, channel="content_export")
     comments_url = f"{repo_url}/issues/{pr_number}/comments"
     author_login = os.environ.get("PR_REVIEW_COMMENT_AUTHOR", "").strip() or "github-actions[bot]"
     target_id = None
@@ -378,7 +389,11 @@ def main(argv=None):
     if gh_api(pr_url, token)["head"]["sha"] != head_sha:
         print(f"PR #{pr_number} 的 head 在审核期间更新，跳过发布旧结果。")
         return 0
-    update_comment(repo_url, pr_number, token, args.provider, sections, head_sha)
+    try:
+        update_comment(repo_url, pr_number, token, args.provider, sections, head_sha)
+    except OutboundBlocked as exc:
+        print(exc.safe_message)
+        return 1
     print(f"已更新 PR #{pr_number} 的 {args.provider} 审核评论。")
     return 0
 

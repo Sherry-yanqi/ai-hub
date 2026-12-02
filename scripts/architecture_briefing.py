@@ -17,9 +17,16 @@ from pathlib import Path
 if __package__:
     from .collect_status import SAFETY_SUMMARY_KEYS, present_public_summary
     from .repo_profile import public_github_json
+    from .guards.outbound_guard import guard_outbound
 else:
-    from collect_status import SAFETY_SUMMARY_KEYS, present_public_summary
-    from repo_profile import public_github_json
+    try:
+        from collect_status import SAFETY_SUMMARY_KEYS, present_public_summary
+        from repo_profile import public_github_json
+        from guards.outbound_guard import guard_outbound
+    except ImportError:  # repo-root import of scripts.architecture_briefing
+        from scripts.collect_status import SAFETY_SUMMARY_KEYS, present_public_summary
+        from scripts.repo_profile import public_github_json
+        from scripts.guards.outbound_guard import guard_outbound
 
 PUBLIC_REPOSITORY = "Sherry-yanqi/ai-hub"
 HUB_AGENTS = "ai-hub/AGENTS.md"
@@ -270,9 +277,10 @@ def render_copy(briefing: dict) -> str:
     lines.append("")
     lines.append(ARCHIVE_NOTE)
     text = "\n".join(lines)
-    if len(text) <= COPY_LIMIT:
-        return text
-    return text[: COPY_LIMIT - len(COPY_NOTE)] + COPY_NOTE
+    if len(text) > COPY_LIMIT:
+        text = text[: COPY_LIMIT - len(COPY_NOTE)] + COPY_NOTE
+    guard_outbound(text, channel="content_export")
+    return text
 
 
 def public_model_context(hub: Path, limit: int = 2500) -> str:

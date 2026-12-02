@@ -13,6 +13,11 @@ from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+try:
+    from guards.outbound_guard import OutboundBlocked, guard_outbound
+except ImportError:  # repo-root import of scripts.ai_radar
+    from scripts.guards.outbound_guard import OutboundBlocked, guard_outbound
+
 TIMEOUT_SECONDS = 10
 
 
@@ -80,6 +85,7 @@ def render_report(candidates: list[dict], sources: list[str], warnings: list[str
 
 def write_archive(path: Path, queries: list[str], source_names: list[str], candidates: list[dict]) -> None:
     payload = {"fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "queries": queries, "sources": source_names, "count": len(candidates), "candidates": candidates}
+    guard_outbound(payload, channel="archive_export")
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
@@ -106,12 +112,19 @@ def run_radar(source_names: list[str], top: int, summarize_cmd: str | None = Non
     if archive_out:
         try:
             write_archive(archive_out, queries, source_names, all_candidates)
+        except OutboundBlocked:
+            return "", 1, ["outbound_blocked"]
         except OSError as exc:
             return "", 1, [f"archive failed: {type(exc).__name__}"]
     candidates = all_candidates[:top]
     external_summary = None
     if summarize_cmd and not dry_run:
-        result = subprocess.run(shlex.split(summarize_cmd), input=_candidate_text(candidates), text=True, capture_output=True, check=False)
+        candidate_text = _candidate_text(candidates)
+        try:
+            guard_outbound(candidate_text, channel="model_egress")
+        except OutboundBlocked:
+            return "", 1, ["outbound_blocked"]
+        result = subprocess.run(shlex.split(summarize_cmd), input=candidate_text, text=True, capture_output=True, check=False)
         if result.returncode != 0:
             return "", 1, [f"summarize command failed with exit code {result.returncode}"]
         external_summary = result.stdout
