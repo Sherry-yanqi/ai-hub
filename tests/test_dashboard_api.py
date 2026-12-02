@@ -172,6 +172,14 @@ class DashboardApiTests(unittest.TestCase):
         self.assertNotIn("log_tail", body["data"])
         self.assertNotIn("stale log", json.dumps(body))
 
+    def test_build_log_is_served_as_repo_text(self):
+        self.fixture("docs/build-log.md", "### 2026-11-30｜示例记录\n- 问题：公开问题\n")
+        self.fixture("docs/build-log.md", "VAULT_DIARY", root=self.vault)
+        status, _, body = self.request("docs/build-log.md")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["data"], "### 2026-11-30｜示例记录\n- 问题：公开问题\n")
+        self.assertNotIn("VAULT_DIARY", body["data"])
+
     def test_summary_source_is_whitelist_and_expires(self):
         self.fixture("outputs/system_status.summary.json", json.dumps({
             "module_code": "employer-secret-name",

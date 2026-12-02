@@ -45,7 +45,7 @@ JSON_FILES = {
 }
 SUMMARY_SOURCE = "outputs/system_status.summary.json"
 TEXT_FILES = {
-    "outputs/latest_report.md", "context/my_architecture.md",
+    "outputs/latest_report.md", "context/my_architecture.md", "docs/build-log.md",
     *(f"ops/docs/{name}.md" for name in ("OPERATIONS", "BACKUP_RESTORE", "SECURITY_AUDIT")),
 }
 RUNTIME_ROOTS = {"outputs", "archives", "context", "logs"}
