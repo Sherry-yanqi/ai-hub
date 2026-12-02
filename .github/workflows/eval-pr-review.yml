@@ -1,13 +1,11 @@
+# 模型评测默认关闭。
+# 须先确认按量产品授权、预算与硬停之后，才允许恢复 eval_pr_review.py。
+# 在完成授权与硬停之前，本工作流只保留手动 workflow_dispatch，
+# 不会注入模型密钥，也不会调用评测脚本。未授权前不要手动改回模型步骤。
+
 name: PR Review Evaluation
 
 on:
-  pull_request:
-    paths:
-      - '.github/scripts/pr_review.py'
-      - '.github/workflows/eval-pr-review.yml'
-      - 'AGENTS.md'
-      - 'evals/**'
-      - 'ops/scripts/eval_pr_review.py'
   workflow_dispatch:
 
 permissions:
@@ -17,13 +15,7 @@ jobs:
   evaluate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Check per-tag Qwen review baseline
-        env:
-          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
-        run: python3 ops/scripts/eval_pr_review.py
+      - name: Model evaluation is disabled until authorization
+        run: |
+          echo "模型评测未启用：须先完成按量授权与预算硬停。"
+          exit 1
