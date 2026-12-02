@@ -54,6 +54,7 @@ main{max-width:1380px;margin:0 auto;padding:1.25rem clamp(1rem,3vw,2.2rem) 3rem}
 .safe-k{display:block;font-size:.75rem;color:var(--muted)}
 .safe-v{display:block;font-size:.92rem;font-weight:650;overflow-wrap:anywhere}
 .safe-status-sentence{margin:0 0 .75rem;font-size:.95rem;font-weight:700;color:var(--amber-text)}
+#copy-fallback{position:fixed;right:1rem;bottom:1rem;z-index:30;width:min(32rem,calc(100vw - 2rem));height:11rem;padding:.6rem;background:var(--panel);color:var(--text)}
 #safe-status-mark{display:inline-flex;align-items:center;gap:.45rem;flex-wrap:wrap}
 #safe-status[data-tone="unconfirmed"],#safe-status[data-tone="stale"]{border-color:var(--amber)}
 
@@ -174,6 +175,7 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
     <div class="panel-head">
       <h2 class="panel-title">安全状态</h2>
       <span id="safe-status-mark" class="panel-sub"></span>
+      <span id="safe-status-ask"></span>
     </div>
     <p id="safe-status-sentence" class="safe-status-sentence" aria-live="polite" hidden></p>
     <div id="safe-status-fields" class="safe-fields"></div>
@@ -332,6 +334,7 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
   </section>
 </main>
 
+<textarea id="copy-fallback" hidden readonly aria-label="请手动复制"></textarea>
 <dialog id="detail-drawer" class="drawer" aria-labelledby="detail-title">
   <div class="drawer-head">
     <div>
@@ -735,6 +738,80 @@ function updateLogView(notes, ledgerView) {
 }
 /* --- End update log --- */
 
+/* --- Follow-up prompt (tested) --- */
+const JARVIS_TYPES = new Set(['情报', '板块', '任务', '运维']);
+function followUpLine(value, max) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+function followUpId(value) {
+  if (typeof value !== 'string') return '';
+  const token = value.trim();
+  if (/^https:\/\//i.test(token)) {
+    try {
+      const url = new URL(token);
+      if (url.protocol !== 'https:' || url.username || url.password) return '';
+      url.search = '';
+      url.hash = '';
+      const href = url.origin + url.pathname;
+      return href.length > 200 ? '' : href;
+    } catch { return ''; }
+  }
+  return /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,80}$/.test(token) ? token : '';
+}
+function followUpRepo(value) {
+  if (typeof value !== 'string') return '';
+  const token = value.trim();
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(token) || token.includes('..')) return '';
+  return token;
+}
+function followUpRepoFromUrl(value) {
+  const id = followUpId(value);
+  if (!id.startsWith('https://')) return '';
+  try {
+    const url = new URL(id);
+    if (url.hostname !== 'github.com') return '';
+    const parts = url.pathname.split('/').filter(Boolean);
+    return parts.length >= 2 ? followUpRepo(parts[0] + '/' + parts[1]) : '';
+  } catch { return ''; }
+}
+function followUpTime(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? value : '';
+}
+function redactFollowUp(value) {
+  let text = followUpLine(value, 600);
+  text = text.replace(/\/(?:home|tmp|var|opt|Users)\/\S+/g, '');
+  text = text.replace(/https?:\/\/(?:127\.0\.0\.1|localhost|0\.0\.0\.0)(?::\d+)?\S*/gi, '');
+  text = text.replace(/\b(?:sk-|ghp_|github_pat_|AKIA)[A-Za-z0-9_-]{8,}\b/g, '');
+  text = text.replace(new RegExp('log_' + 'tail\\s*[:：]?\\s*\\S*', 'gi'), '');
+  text = text.replace(/预期(?:收益|年化|回报)[^。；;]*/g, '');
+  text = text.replace(/预计(?:收益|年化)[^。；;]*/g, '');
+  return text.replace(/\s+/g, ' ').trim();
+}
+function jarvisPrompt(input) {
+  const card = input && typeof input === 'object' ? input : {};
+  const type = JARVIS_TYPES.has(card.type) ? card.type : '情报';
+  const title = followUpLine(card.title, 120) || '未命名';
+  const id = followUpId(card.id) || 'unknown';
+  const moduleCode = typeof card.module === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(card.module) ? card.module : 'ai-hub';
+  const repo = followUpRepo(card.repo) || followUpRepoFromUrl(id);
+  const version = followUpTime(card.version) || 'unknown';
+  const context = redactFollowUp(card.context);
+  const lines = [
+    '【驾驶舱追问】',
+    '类型：' + type,
+    '条目：' + title,
+    'ID：' + id,
+    '模块：' + moduleCode
+  ];
+  if (repo) lines.push('仓库：' + repo);
+  lines.push('版本：' + version);
+  lines.push('事实摘要：' + (context || '无'));
+  lines.push('我想问：', '☐ 为什么值得关注', '☐ 能否接入我的体系', '☐ 对比同类', '☐ 风险与验证办法', '☐ 自由输入：');
+  return lines.join('\n');
+}
+/* --- End follow-up prompt --- */
+
 function detail(key, title, body, meta = [], url = '', extra = {}) {
   state.details.set(key, { title, body, meta, url, ...extra });
   return key;
@@ -812,9 +889,32 @@ function openDetail(key) {
 
 async function copyText(button, value) {
   const label = button.textContent;
-  try { await navigator.clipboard.writeText(value); button.textContent = '已复制'; }
-  catch { button.textContent = '复制失败'; }
+  const fallback = byId('copy-fallback');
+  try {
+    await navigator.clipboard.writeText(value);
+    if (fallback) fallback.hidden = true;
+    button.textContent = '已复制';
+  } catch {
+    if (fallback) {
+      fallback.hidden = false;
+      fallback.value = typeof value === 'string' ? value : '';
+      fallback.focus();
+      fallback.select();
+    }
+    button.textContent = '请手动复制';
+  }
   setTimeout(() => { button.textContent = label; }, 1600);
+}
+const jarvisPrompts = new Map();
+let jarvisSeq = 0;
+function followUpVersion() {
+  const collected = state.safeSummary && state.safeSummary.collected_at;
+  return typeof collected === 'string' ? collected : '';
+}
+function jarvisButton(spec) {
+  const id = String(++jarvisSeq);
+  jarvisPrompts.set(id, jarvisPrompt(spec));
+  return el('button', { type: 'button', 'data-jarvis': id }, '问贾维斯');
 }
 
 /* --- SVG Charts for Cockpit --- */
@@ -1008,10 +1108,16 @@ function renderCockpit() {
         typeof q.valuation_pct === 'number'
           ? el('div', { class: 'mini-bar' }, el('div', { class: 'mini-bar-fill', style: `width:${Math.min(100, Math.max(0, q.valuation_pct))}%;${q.valuation_pct > 75 ? 'background:var(--amber)' : ''}` }))
           : null,
-        el('p', { class: 'card-note' + (delta ? ' has-delta' : '') }, delta || '点击查看详细逻辑与研报证据链 →')
+        el('p', { class: 'card-note' + (delta ? ' has-delta' : '') }, delta || '点击查看详细逻辑与研报证据链 →'),
+        el('div', { class: 'item-actions' }, jarvisButton({
+          type: '板块', title: s.name, id: s.id, module: 'ai-hub', context: delta, version: followUpVersion()
+        }))
       );
-      card.addEventListener('click', () => openDetail(key));
-      card.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(key); } });
+      card.addEventListener('click', e => { if (e.target.closest('button')) return; openDetail(key); });
+      card.addEventListener('keydown', e => {
+        if (e.target.closest('button')) return;
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(key); }
+      });
       return card;
     }));
   }
@@ -1037,9 +1143,13 @@ function renderCockpit() {
           typeof item.momentum_rank === 'number' ? el('span', { class: 'panel-sub' }, `动量 ${item.momentum_rank}/100`) : null,
           typeof item.valuation_percentile === 'number' ? el('span', { class: 'panel-sub' }, `估值 ${item.valuation_percentile}%`) : null
         ),
-        item.action_hint ? el('p', { class: 'card-note has-delta' }, item.action_hint) : null
+        item.action_hint ? el('p', { class: 'card-note has-delta' }, item.action_hint) : null,
+        el('div', { class: 'item-actions' }, jarvisButton({
+          type: '板块', title: item.asset, id: item.symbol || item.ticker || '', module: 'ai-hub',
+          repo: '', context: item.action_hint || '', version: followUpVersion()
+        }))
       );
-      card.addEventListener('click', () => openDetail(key));
+      card.addEventListener('click', e => { if (e.target.closest('button')) return; openDetail(key); });
       return card;
     }));
   }
@@ -1104,7 +1214,11 @@ function renderIntel() {
         t.detail ? el('p', { class: 'card-note has-delta' }, t.detail) : null,
         el('div', { class: 'item-actions' },
           el('button', { type: 'button', 'data-tact': 'toggle', 'data-tid': t.id, class: done ? 'on-mark' : '' }, done ? '已完成' : '标记完成'),
-          t.prompt ? el('button', { type: 'button', 'data-tact': 'copy', 'data-prompt': t.prompt }, '复制派活指令') : null
+          t.prompt ? el('button', { type: 'button', 'data-tact': 'copy', 'data-prompt': t.prompt }, '复制派活指令') : null,
+          jarvisButton({
+            type: '任务', title: t.title, id: t.id, module: 'ai-hub', repo: t.target_repo,
+            context: t.detail, version: followUpVersion()
+          })
         )
       );
       card.addEventListener('click', e => { if (!e.target.closest('button,a')) openDetail(key); });
@@ -1167,7 +1281,12 @@ function renderIntel() {
         url ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, '原文 ↗') : null,
         [['star', '待深研'], ['adopt', '纳入'], ['hide', '忽略']].map(([v, l]) =>
           el('button', { type: 'button', class: mark === v ? 'on-mark' : '', 'data-act': 'mark', 'data-val': v, 'data-idx': idx }, l)
-        )
+        ),
+        jarvisButton({
+          type: '情报', title, id: url || '', module: 'ai-hub',
+          context: [item.summary, item.what_it_does || item.conclusion].filter(Boolean).join(' '),
+          version: state.live.curated && state.live.curated.curated_at
+        })
       )
     );
     card.addEventListener('click', e => { if (!e.target.closest('button,a')) openDetail(key); });
@@ -1250,8 +1369,16 @@ function renderOps() {
 
   byId('ops-services-tbody').replaceChildren(...(svcs.length ? svcs.map((svc, i) => {
     const key = detail('svc:' + i, svc.name, svc.detail || '正常', [svc.endpoint, statusLabel[svc.status]]);
-    const tr = el('tr', { style: 'cursor:pointer' }, el('td', null, svc.name), el('td', null, el('code', null, svc.endpoint || '—')), el('td', null, badge(svc.status)));
-    tr.addEventListener('click', () => openDetail(key));
+    const serviceStatus = ['ok', 'warn', 'error', 'unknown', 'stale', 'missing'].includes(svc.status) ? svc.status : 'unknown';
+    const tr = el('tr', { style: 'cursor:pointer' },
+      el('td', null, svc.name, jarvisButton({
+        type: '运维', title: svc.name, id: '', module: 'ai-hub', version: followUpVersion(),
+        context: '状态 ' + serviceStatus
+      })),
+      el('td', null, el('code', null, svc.endpoint || '—')),
+      el('td', null, badge(svc.status))
+    );
+    tr.addEventListener('click', e => { if (e.target.closest('button')) return; openDetail(key); });
     return tr;
   }) : [tableEmpty(3, '暂无服务状态')]));
 
@@ -1472,6 +1599,18 @@ function renderSafeStatus() {
   });
   card.dataset.tone = view.tone;
   card.dataset.kind = view.kind;
+  const ask = byId('safe-status-ask');
+  if (ask) {
+    const summary = view.summary;
+    ask.replaceChildren(jarvisButton({
+      type: '运维',
+      title: '安全状态',
+      id: 'ai-hub',
+      module: summary && summary.module_code || 'ai-hub',
+      version: summary && summary.collected_at,
+      context: summary ? SAFE_FIELD_LABELS.map(([key, label]) => label + ' ' + formatSafeField(key, summary)).join('；') : ''
+    }));
+  }
   sentence.hidden = !view.sentence;
   sentence.textContent = view.sentence;
   const retry = view.sentence ? el('button', { type: 'button', class: 'icon-btn', 'data-retry': 'safeSummary' }, '重试') : null;
@@ -1516,6 +1655,8 @@ function renderSync() {
 }
 
 function renderCurrent() {
+  jarvisPrompts.clear();
+  jarvisSeq = 0;
   renderSafeStatus();
   if (state.page === 'cockpit') renderCockpit();
   else if (state.page === 'intel') renderIntel();
@@ -1593,6 +1734,12 @@ byId('intel-cat').addEventListener('change', renderIntel);
 byId('intel-status').addEventListener('change', renderIntel);
 
 document.addEventListener('click', e => {
+  const ask = e.target.closest('[data-jarvis]');
+  if (ask) {
+    copyText(ask, jarvisPrompts.get(ask.dataset.jarvis) || '');
+    return;
+  }
+
   const tab = e.target.closest('.primary-nav button[data-tab]');
   if (tab) { showPage(tab.dataset.tab); return; }
 

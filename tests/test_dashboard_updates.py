@@ -118,3 +118,87 @@ class DashboardUpdateLogTests(unittest.TestCase):
         disabled = self.evaluate("updateLogView([], input)", {"enabled": False, "rows": view["deployments"]})
         self.assertEqual(disabled["deployments"], [])
         self.assertEqual(disabled["ledgerEnabled"], False)
+
+
+@unittest.skipUnless(NODE, "Node is needed to build the follow-up prompt")
+class DashboardFollowUpTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        html = DASHBOARD.read_text(encoding="utf-8")
+        cls.html = html
+        cls.script = block(html, "/* --- Follow-up prompt (tested) --- */", "/* --- End follow-up prompt --- */")
+
+    def evaluate(self, expression, payload=None):
+        script = self.script + """
+        const fs = require('node:fs');
+        const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+        try {
+          console.log(JSON.stringify(""" + expression + """));
+        } catch (error) {
+          console.log(JSON.stringify({ error: String(error && error.message || error) }));
+        }
+        """
+        completed = subprocess.run(
+            [NODE, "-e", script],
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=10,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        result = json.loads(completed.stdout)
+        if isinstance(result, dict):
+            self.assertNotIn("error", result)
+        return result
+
+    def test_prompt_keeps_public_fields_and_drops_secrets(self):
+        prompt = self.evaluate("jarvisPrompt(input)", {
+            "type": "情报",
+            "title": "示例项目",
+            "id": "https://github.com/example/demo/blob/main/README.md?token=secret",
+            "module": "ai-hub",
+            "version": "2026-12-02T03:06:42+00:00",
+            "context": "公开说明。预期年化 12%。日志 log_tail: SECRET_LOG 路径 /home/lixianrui/vault/secret sk-abcdefghij",
+        })
+        self.assertIn("【驾驶舱追问】", prompt)
+        self.assertIn("类型：情报", prompt)
+        self.assertIn("条目：示例项目", prompt)
+        self.assertIn("仓库：example/demo", prompt)
+        self.assertIn("版本：2026-12-02T03:06:42+00:00", prompt)
+        self.assertIn("☐ 风险与验证办法", prompt)
+        self.assertIn("☐ 自由输入：", prompt)
+        self.assertNotIn("SECRET_LOG", prompt)
+        self.assertNotIn("/home/", prompt)
+        self.assertNotIn("sk-", prompt)
+        self.assertNotIn("预期年化", prompt)
+        self.assertNotIn("token=", prompt)
+        self.assertNotIn("webhook", prompt.lower())
+        leaked = self.evaluate("jarvisPrompt(input)", {
+            "type": "运维",
+            "title": "探针",
+            "id": "http://127.0.0.1/admin",
+            "module": "/tmp/secret",
+            "repo": "../secret",
+            "version": "not-a-time",
+            "context": "端点 http://127.0.0.1/admin",
+        })
+        self.assertIn("ID：unknown", leaked)
+        self.assertIn("模块：ai-hub", leaked)
+        self.assertIn("版本：unknown", leaked)
+        self.assertNotIn("127.0.0.1", leaked)
+        self.assertNotIn("../secret", leaked)
+        self.assertNotIn("仓库：", leaked)
+
+    def test_buttons_do_not_copy_ops_endpoints_or_task_prompts(self):
+        html = self.html
+        self.assertIn("问贾维斯", html)
+        self.assertIn('id="copy-fallback"', html)
+        service = html[html.index("const serviceStatus"):html.index("const tr = el('tr'")]
+        self.assertNotIn("svc.endpoint", service)
+        self.assertNotIn("svc.detail", service)
+        roadmap = html[html.index("type: '任务'"):html.index("type: '任务'") + 240]
+        self.assertIn("context: t.detail", roadmap)
+        self.assertNotIn("t.prompt", roadmap)
+        digest = (ROOT / "scripts/qwen_curate.py").read_text(encoding="utf-8")
+        self.assertNotIn("微信追问技巧", digest)

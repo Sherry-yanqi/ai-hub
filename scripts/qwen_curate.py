@@ -282,7 +282,7 @@ def render_wechat_digest(curated: dict) -> str:
     lines.extend(
         [
             "",
-            "💬 微信追问技巧：直接回复「结合我的架构深挖第X个」或发任意仓库链接，贾维斯会自动拉取你的最新架构档案展开推演。",
+            "追问：在驾驶舱对应卡片上点「问贾维斯」，复制追问后再发给助手。不要粘贴日志、密钥或本机路径。",
             f"📊 完整 {curated.get('count', 0)} 条桌面决策看板：{DASHBOARD_URL}",
         ]
     )
