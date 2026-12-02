@@ -20,8 +20,93 @@ DEFAULT_HISTORY = BASE_DIR / "archives" / "seen_history.json"
 DEFAULT_OUT_JSON = BASE_DIR / "outputs" / "curated_candidates.json"
 DEFAULT_OUT_MD = BASE_DIR / "outputs" / "latest_report.md"
 DEFAULT_OUT_WX = BASE_DIR / "outputs" / "wechat_digest.txt"
-DASHBOARD_URL = "https://123.57.102.35/ai-hub/dashboard.html"
 DEDUP_DAYS = 45
+ENV_ORIGIN_HOST = "AI_HUB_ORIGIN_HOST"
+_ORIGIN_FORBIDDEN_CHARS = "@?/#" + chr(92)
+_ORIGIN_HOST_LABEL_RE = re.compile(
+    r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$"
+)
+
+
+def _origin_host_is_valid_ipv4(host: str) -> bool:
+    parts = host.split(".")
+    if len(parts) != 4:
+        return False
+
+    for part in parts:
+        if not part or len(part) > 3 or not part.isdigit():
+            return False
+        if len(part) > 1 and part[0] == "0":
+            return False
+        if int(part) > 255:
+            return False
+
+    return True
+
+
+def _origin_host_is_valid_hostname(host: str) -> bool:
+    if not host or len(host) > 253:
+        return False
+
+    for label in host.split("."):
+        if not label or len(label) > 63:
+            return False
+        if not _ORIGIN_HOST_LABEL_RE.match(label):
+            return False
+
+    return True
+
+
+def dashboard_url(env=None) -> str | None:
+    """Dashboard link built from AI_HUB_ORIGIN_HOST; None when unset or invalid."""
+    if env is None:
+        env = os.environ
+
+    raw = env.get(ENV_ORIGIN_HOST)
+    if raw is None:
+        return None
+
+    value = raw.strip()
+    if not value:
+        return None
+
+    if any(ch.isspace() for ch in value):
+        return None
+
+    if not value.isascii():
+        return None
+
+    if any(ch in value for ch in _ORIGIN_FORBIDDEN_CHARS):
+        return None
+
+    colon_count = value.count(":")
+    if colon_count > 1:
+        return None
+
+    if colon_count == 1:
+        host, port_text = value.rsplit(":", 1)
+        if not port_text or len(port_text) > 5 or not port_text.isdigit():
+            return None
+
+        port = int(port_text)
+        if not 1 <= port <= 65535:
+            return None
+    else:
+        host = value
+        port = None
+
+    if not host:
+        return None
+
+    if "." in host and host.replace(".", "").isdigit():
+        if not _origin_host_is_valid_ipv4(host):
+            return None
+    else:
+        if not _origin_host_is_valid_hostname(host):
+            return None
+
+    netloc = host if port is None else f"{host}:{port}"
+    return f"https://{netloc}/ai-hub/dashboard.html"
 
 
 def load_dotenv(env_path: Path) -> None:
@@ -278,11 +363,17 @@ def render_wechat_digest(curated: dict) -> str:
             f"• 价值依据：[{item['arch_fit']} → {item['arch_target']}] {item['arch_empowerment']}\n"
             f"• 链接：{item['url']}"
         )
+    count = curated.get("count", 0)
+    link = dashboard_url()
+    if link:
+        dashboard_line = f"📊 完整 {count} 条桌面决策看板：{link}"
+    else:
+        dashboard_line = f"📊 完整 {count} 条桌面决策看板：地址未配置（在 Vault .env 设置 AI_HUB_ORIGIN_HOST）"
     lines.extend(
         [
             "",
             "追问：在驾驶舱对应卡片上点「问贾维斯」，复制追问后再发给助手。不要粘贴日志、密钥或本机路径。",
-            f"📊 完整 {curated.get('count', 0)} 条桌面决策看板：{DASHBOARD_URL}",
+            dashboard_line,
         ]
     )
     return "\n".join(lines) + "\n"
