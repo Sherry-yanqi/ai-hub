@@ -50,6 +50,12 @@ h1{font-size:1.02rem;margin:0;font-weight:720;letter-spacing:-.02em}
 /* Layout */
 main{max-width:1380px;margin:0 auto;padding:1.25rem clamp(1rem,3vw,2.2rem) 3rem}
 .warning-bar{margin-bottom:.9rem;padding:.55rem .85rem;border-radius:8px;background:var(--amber-soft);color:var(--amber-text);border:1px solid var(--amber);font-size:.82rem;display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap}
+.safe-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem 1rem}
+.safe-k{display:block;font-size:.75rem;color:var(--muted)}
+.safe-v{display:block;font-size:.92rem;font-weight:650;overflow-wrap:anywhere}
+.safe-status-sentence{margin:0 0 .75rem;font-size:.95rem;font-weight:700;color:var(--amber-text)}
+#safe-status-mark{display:inline-flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+#safe-status[data-tone="unconfirmed"],#safe-status[data-tone="stale"]{border-color:var(--amber)}
 
 /* Cards & Grids */
 .grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.9rem;margin-bottom:.9rem}
@@ -136,8 +142,8 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
 .evidence-item{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:.6rem .75rem;margin-bottom:.5rem}
 .drawer iframe{width:100%;height:52vh;border:1px solid var(--line);border-radius:8px;margin-top:.6rem}
 
-@media(max-width:960px){.grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:680px){.grid-2,.grid-3,.grid-4{grid-template-columns:minmax(0,1fr)}.primary-nav{order:3;width:100%;justify-content:space-between}.primary-nav button{flex:1;text-align:center}}
+@media(max-width:960px){.grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-4,.safe-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.grid-2,.grid-3,.grid-4,.safe-fields{grid-template-columns:minmax(0,1fr)}.primary-nav{order:3;width:100%;justify-content:space-between}.primary-nav button{flex:1;text-align:center}}
 </style>
 </head>
 <body>
@@ -164,6 +170,14 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
 
 <main>
   <div id="source-warnings" class="warning-bar" aria-live="polite" hidden></div>
+  <div id="safe-status" class="panel" aria-label="安全状态">
+    <div class="panel-head">
+      <h2 class="panel-title">安全状态</h2>
+      <span id="safe-status-mark" class="panel-sub"></span>
+    </div>
+    <p id="safe-status-sentence" class="safe-status-sentence" aria-live="polite" hidden></p>
+    <div id="safe-status-fields" class="safe-fields"></div>
+  </div>
 
   <!-- 1. 投研驾驶舱（默认首页） -->
   <section id="cockpit">
@@ -303,7 +317,6 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
           <button type="button" class="pill-btn" data-opsdoc="BACKUP_RESTORE.md">BACKUP_RESTORE.md</button>
           <button type="button" class="pill-btn" data-opsdoc="SECURITY_AUDIT.md">SECURITY_AUDIT.md</button>
           <button type="button" class="pill-btn" data-opsdoc="ARCH">架构文档</button>
-          <button type="button" class="pill-btn" data-opsdoc="LOG">探针日志</button>
         </div>
       </div>
       <div id="ops-doc-content" class="log-box"></div>
@@ -352,6 +365,10 @@ const state = {
   moduleErrors: Object.create(null),
   registryReady: false,
   reachable: false,
+  safeSummary: null,
+  safeSummarySavedAt: null,
+  safeSummaryFailed: false,
+  safeSummaryAttempted: false,
   lastUpdated: null,
   opsDocsCache: {},
   live: { sectors: null, curated: null, raw: null, quant: null, quantHealth: null, roadmap: null, sysStatus: null, report: '', arch: '', baseline: null, github: null, gates: null, reports: null, workLedger: null },
@@ -533,6 +550,125 @@ function selectItems(items, options = {}) {
   return items.filter(item => !keyword || JSON.stringify(item).toLowerCase().includes(keyword));
 }
 /* --- End Registry Parser Contract --- */
+
+/* --- Safe summary card (tested) --- */
+const SAFE_SUMMARY_CACHE_KEY = 'ai-hub-last-safe-summary-v1';
+const SAFE_SUMMARY_SOURCE = 'outputs/system_status.summary.json';
+const UNCONFIRMED_STATUS_TEXT = '上次状态，当前无法确认';
+const SAFE_SUMMARY_KEYS = [
+  'module_code', 'collected_at', 'freshness', 'consistency', 'reason_code',
+  'stale_count', 'unresolved_count', 'disk_used_pct', 'mem_avail_mib'
+];
+const SAFE_FIELD_LABELS = [
+  ['module_code', '模块代号'],
+  ['consistency', '一致性'],
+  ['reason_code', '原因码'],
+  ['collected_at', '采集时间'],
+  ['freshness', '时效'],
+  ['stale_count', '过期计数'],
+  ['unresolved_count', '未解决'],
+  ['disk_used_pct', '磁盘使用'],
+  ['mem_avail_mib', '可用内存']
+];
+const SAFE_FRESHNESS = new Set(['fresh', 'stale', 'unknown']);
+const SAFE_CONSISTENCY = new Set(['unknown']);
+const SAFE_REASON = new Set(['snapshot_stale', 'snapshot_time_unknown', 'running_version_unverified']);
+const MODULE_CODE_RE = /^[a-z][a-z0-9_-]{0,31}$/;
+const ISO_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function safeOwn(record, key) {
+  return Object.prototype.hasOwnProperty.call(record, key);
+}
+function safeIso(value) {
+  if (typeof value !== 'string' || !ISO_TIME_RE.test(value)) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : value;
+}
+function safeCount(value) {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 1000000000 ? value : null;
+}
+function safeMetric(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+function projectSafeSummary(raw) {
+  if (!object(raw) || !safeOwn(raw, 'module_code') || !safeOwn(raw, 'collected_at') || !SAFE_FRESHNESS.has(raw.freshness)) return null;
+  const collectedAt = safeIso(raw.collected_at);
+  const freshness = raw.freshness === 'fresh' && collectedAt == null ? 'unknown' : raw.freshness;
+  return {
+    module_code: typeof raw.module_code === 'string' && MODULE_CODE_RE.test(raw.module_code) ? raw.module_code : null,
+    collected_at: collectedAt,
+    freshness,
+    consistency: SAFE_CONSISTENCY.has(raw.consistency) ? raw.consistency : 'unknown',
+    reason_code: SAFE_REASON.has(raw.reason_code) ? raw.reason_code : null,
+    stale_count: safeCount(raw.stale_count),
+    unresolved_count: safeCount(raw.unresolved_count),
+    disk_used_pct: safeMetric(raw.disk_used_pct),
+    mem_avail_mib: safeMetric(raw.mem_avail_mib)
+  };
+}
+function readSafeSummaryCache(storage) {
+  if (!storage || typeof storage.getItem !== 'function') return null;
+  try {
+    const raw = storage.getItem(SAFE_SUMMARY_CACHE_KEY);
+    if (typeof raw !== 'string' || !raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!object(parsed)) return null;
+    const summary = projectSafeSummary(parsed.summary);
+    const savedAt = safeIso(parsed.saved_at);
+    if (!summary || !savedAt) return null;
+    return { summary, saved_at: savedAt };
+  } catch {
+    return null;
+  }
+}
+function writeSafeSummaryCache(storage, summary, savedAt) {
+  const safe = projectSafeSummary(summary);
+  const saved = safeIso(savedAt);
+  if (!safe || !saved || !storage || typeof storage.setItem !== 'function') return false;
+  try {
+    storage.setItem(SAFE_SUMMARY_CACHE_KEY, JSON.stringify({ summary: safe, saved_at: saved }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+// 只缓存成功读到的白名单摘要。失败不得覆盖此键。
+function applySafeSummaryFetch(storage, held, fetched, savedAt) {
+  const heldRecord = object(held) ? held : {};
+  const previousSummary = projectSafeSummary(heldRecord.summary);
+  const previousSaved = safeIso(heldRecord.savedAt);
+  if (object(fetched) && fetched.ok === true) {
+    const summary = projectSafeSummary(fetched.summary);
+    if (summary) {
+      writeSafeSummaryCache(storage, summary, savedAt);
+      return { summary, savedAt: safeIso(savedAt) || previousSaved, failed: false, attempted: true };
+    }
+  }
+  if (previousSummary) return { summary: previousSummary, savedAt: previousSaved, failed: true, attempted: true };
+  const cached = readSafeSummaryCache(storage);
+  if (cached) return { summary: cached.summary, savedAt: cached.saved_at, failed: true, attempted: true };
+  return { summary: null, savedAt: null, failed: true, attempted: true };
+}
+function safeStatusView(input) {
+  const current = object(input) ? input : {};
+  const summary = projectSafeSummary(current.summary);
+  if (current.attempted !== true) {
+    return { kind: 'pending', tone: 'pending', sentence: '', summary: null, savedAt: null, showSummary: false };
+  }
+  if (current.reachable === true && current.failed !== true && summary) {
+    const tone = summary.freshness === 'stale' ? 'stale' : summary.freshness === 'fresh' ? 'fresh' : 'unknown';
+    return { kind: tone, tone, sentence: '', summary, savedAt: null, showSummary: true };
+  }
+  return {
+    kind: summary ? 'cached' : 'empty',
+    tone: 'unconfirmed',
+    sentence: UNCONFIRMED_STATUS_TEXT,
+    summary,
+    savedAt: summary ? safeIso(current.savedAt) : null,
+    showSummary: Boolean(summary)
+  };
+}
+/* --- End safe summary card --- */
 
 function detail(key, title, body, meta = [], url = '', extra = {}) {
   state.details.set(key, { title, body, meta, url, ...extra });
@@ -1090,7 +1226,6 @@ function renderOpsDoc() {
   document.querySelectorAll('[data-opsdoc]').forEach(b => b.classList.toggle('active', b.dataset.opsdoc === tab));
   const box = byId('ops-doc-content');
   if (tab === 'ARCH') box.textContent = state.live.arch || '暂无架构文档。';
-  else if (tab === 'LOG') box.textContent = primitive(state.live.sysStatus?.log_tail) || '暂无探针日志。';
   else box.textContent = state.opsDocsCache[tab] || '加载中或暂无文档内容。';
 }
 
@@ -1170,6 +1305,76 @@ async function loadOpsDoc(name) {
   } catch { return false; }
 }
 
+function browserStorage() {
+  try { return window.localStorage; } catch { return null; }
+}
+function heldSafeSummary() {
+  return { summary: state.safeSummary, savedAt: state.safeSummarySavedAt };
+}
+function storeHeld(next) {
+  state.safeSummary = next.summary;
+  state.safeSummarySavedAt = next.savedAt;
+  state.safeSummaryFailed = next.failed === true;
+  state.safeSummaryAttempted = next.attempted === true;
+}
+async function loadSafeSummary() {
+  let fetched = { ok: false };
+  try {
+    fetched = { ok: true, summary: await readAPI(SAFE_SUMMARY_SOURCE) };
+  } catch {}
+  const next = applySafeSummaryFetch(browserStorage(), heldSafeSummary(), fetched, new Date().toISOString());
+  storeHeld(next);
+  if (next.failed) state.failures.safeSummary = '安全摘要';
+  else delete state.failures.safeSummary;
+  return !next.failed;
+}
+
+function formatSafeField(key, summary) {
+  const value = summary[key];
+  if (value == null) return '—';
+  if (key === 'collected_at') return fmtTime(value);
+  if (key === 'disk_used_pct') return String(value) + '%';
+  if (key === 'mem_avail_mib') return String(value) + ' MiB';
+  return String(value);
+}
+
+function renderSafeStatus() {
+  const card = byId('safe-status');
+  const sentence = byId('safe-status-sentence');
+  const mark = byId('safe-status-mark');
+  const fields = byId('safe-status-fields');
+  if (!card || !sentence || !mark || !fields) return;
+  const view = safeStatusView({
+    attempted: state.safeSummaryAttempted,
+    reachable: state.reachable,
+    failed: state.safeSummaryFailed,
+    summary: state.safeSummary,
+    savedAt: state.safeSummarySavedAt
+  });
+  card.dataset.tone = view.tone;
+  card.dataset.kind = view.kind;
+  sentence.hidden = !view.sentence;
+  sentence.textContent = view.sentence;
+  const retry = view.sentence ? el('button', { type: 'button', class: 'icon-btn', 'data-retry': 'safeSummary' }, '重试') : null;
+  if (!view.showSummary || !view.summary) {
+    mark.replaceChildren(view.kind === 'pending' ? '正在确认' : (retry || ''));
+    fields.replaceChildren();
+    return;
+  }
+  const collected = formatSafeField('collected_at', view.summary);
+  if (view.tone === 'stale') mark.replaceChildren(badge('stale', '已过期'), collected);
+  else if (view.tone === 'unknown') mark.replaceChildren(badge('unknown', '时间未知'), collected);
+  else if (view.tone === 'fresh') mark.replaceChildren(badge('fresh', '未过期'), collected);
+  else {
+    const saved = view.savedAt ? '本地保存 ' + fmtTime(view.savedAt) : '';
+    mark.replaceChildren(saved, retry || '');
+  }
+  fields.replaceChildren(...SAFE_FIELD_LABELS.map(([key, label]) => el('div', null,
+    el('span', { class: 'safe-k' }, label),
+    el('span', { class: 'safe-v' }, formatSafeField(key, view.summary))
+  )));
+}
+
 function renderSync() {
   const stale = Object.keys(state.failures).length > 0;
   const status = !state.reachable ? 'error' : stale ? 'warn' : 'ok';
@@ -1192,6 +1397,7 @@ function renderSync() {
 }
 
 function renderCurrent() {
+  renderSafeStatus();
   if (state.page === 'cockpit') renderCockpit();
   else if (state.page === 'intel') renderIntel();
   else if (state.page === 'ops') renderOps();
@@ -1205,16 +1411,23 @@ async function refreshSources(source = 'all', silent = false) {
   if (!silent) { btn.disabled = true; btn.textContent = '刷新中…'; }
   try {
     state.reachable = await readAPI('').catch(() => false);
-    if (!state.reachable) return;
+    if (!state.reachable) {
+      storeHeld(applySafeSummaryFetch(browserStorage(), heldSafeSummary(), { ok: false }, null));
+      delete state.failures.safeSummary;
+      return;
+    }
     let results = [];
     if (Object.hasOwn(SOURCES, source)) {
       results = [await loadSource(source)];
     } else if (source === 'opsDoc') {
       results = [await loadOpsDoc(state.opsDocTab)];
+    } else if (source === 'safeSummary') {
+      results = [await loadSafeSummary()];
     } else {
       const docs = state.page === 'ops' ? [loadOpsDoc(state.opsDocTab)] : [];
       results = await Promise.all([loadRegistry(), ...Object.keys(SOURCES).map(loadSource), ...docs]);
       results.push(...await Promise.all(state.modules.map(loadModule)));
+      results.push(await loadSafeSummary());
     }
     if (results.some(Boolean)) state.lastUpdated = new Date();
   } finally {
@@ -1305,6 +1518,11 @@ document.addEventListener('click', e => {
   }
 });
 
+const restoredSafeSummary = readSafeSummaryCache(browserStorage());
+if (restoredSafeSummary) {
+  state.safeSummary = restoredSafeSummary.summary;
+  state.safeSummarySavedAt = restoredSafeSummary.saved_at;
+}
 showPage('cockpit');
 refreshSources('all');
 </script>
