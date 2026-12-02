@@ -228,6 +228,15 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
       <div id="sector-grid" class="grid-3"></div>
     </div>
 
+    <div class="panel" id="quota-panel">
+      <div class="panel-head">
+        <h2 class="panel-title">额度观测</h2>
+        <span id="quota-sub" class="panel-sub">快照只读 · 点击后单次刷新 · 千问不自动轮询</span>
+        <button type="button" id="quota-refresh" class="icon-btn">按需刷新</button>
+      </div>
+      <div id="quota-grid" class="grid-3" aria-live="polite"></div>
+    </div>
+
     <div id="quant-panel" class="panel" hidden>
       <div class="panel-head">
         <h2 class="panel-title">量化标的护栏信号</h2>
@@ -406,7 +415,8 @@ const state = {
   safeSummaryAttempted: false,
   lastUpdated: null,
   opsDocsCache: {},
-  live: { sectors: null, curated: null, raw: null, quant: null, quantHealth: null, roadmap: null, sysStatus: null, report: '', briefing: null, deepDives: null, baseline: null, github: null, gates: null, reports: null, workLedger: null, buildLog: null },
+  live: { sectors: null, curated: null, raw: null, quant: null, quantHealth: null, roadmap: null, sysStatus: null, report: '', briefing: null, deepDives: null, baseline: null, github: null, gates: null, reports: null, workLedger: null, buildLog: null, quota: null },
+  quotaHold: false,
   repoProfiles: Object.create(null),
   buildLogFailed: false,
   visibleIntel: [],
@@ -483,6 +493,7 @@ const nativePath = value => typeof value === 'string' && !value.includes('..') &
   /^(outputs|archives)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.json$/.test(value);
 const metricParts = path => typeof path === 'string' && /^[\w-]+(?:\.[\w-]+)*$/.test(path) &&
   path.split('.').every(part => !forbiddenMetricParts.has(part)) ? path.split('.') : [];
+const virtualReadonly = value => value === 'quota_status';
 
 function parseModules(payload) {
   if (!Array.isArray(payload)) throw new TypeError('注册表必须是数组');
@@ -493,7 +504,9 @@ function parseModules(payload) {
     const type = item?.entry_type;
     const validSource = type === 'native_data'
       ? nativePath(source)
-      : ['iframe', 'external_link'].includes(type) && Boolean(safeRemote(source));
+      : type === 'virtual_readonly'
+        ? virtualReadonly(source)
+        : ['iframe', 'external_link'].includes(type) && Boolean(safeRemote(source));
     const metrics = item?.metrics;
     const validMetrics = Array.isArray(metrics) && metrics.every(metric =>
       object(metric) && text(metric.label) &&
@@ -588,6 +601,72 @@ function selectItems(items, options = {}) {
   return items.filter(item => !keyword || JSON.stringify(item).toLowerCase().includes(keyword));
 }
 /* --- End Registry Parser Contract --- */
+
+/* --- Quota observer (tested) --- */
+const QUOTA_ORDER = ['deepseek', 'qwen_token_plan', 'codex', 'grok', 'gemini', 'antigravity'];
+const QUOTA_NAMES = {
+  deepseek: 'DeepSeek',
+  qwen_token_plan: '千问 Token Plan',
+  codex: 'Codex',
+  grok: 'Grok',
+  gemini: 'Gemini',
+  antigravity: 'Antigravity'
+};
+const QUOTA_MODE = {
+  deepseek: 'on_demand',
+  qwen_token_plan: 'manual_only',
+  codex: 'snapshot',
+  grok: 'snapshot',
+  gemini: 'snapshot',
+  antigravity: 'snapshot'
+};
+const QUOTA_STATUS = new Set(['ok', 'unconfigured', 'unavailable', 'stale']);
+const QUOTA_STATUS_LABEL = { ok: '正常', unconfigured: '未配置', unavailable: '缺测', stale: '已过期' };
+const QUOTA_MODE_LABEL = { manual_only: '仅人工', on_demand: '按需', snapshot: '快照' };
+function quotaText(value) {
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  if (!text || text.length > 64) return null;
+  if (/[\\/\n\r]/.test(text) || /sk-|bearer|cookie|api[_ -]?key|traceback/i.test(text)) return null;
+  if (!/^[\w .,%¥$€£+-]+$/u.test(text)) return null;
+  return text;
+}
+function quotaTime(value) {
+  if (typeof value !== 'string') return null;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : value;
+}
+function quotaPercent(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100) return null;
+  return value;
+}
+function projectQuotaBoard(payload) {
+  const incoming = object(payload) && Array.isArray(payload.providers) ? payload.providers : [];
+  const byId = Object.create(null);
+  for (const item of incoming) {
+    if (!object(item) || typeof item.provider !== 'string') continue;
+    if (!Object.prototype.hasOwnProperty.call(QUOTA_MODE, item.provider)) continue;
+    if (!Object.prototype.hasOwnProperty.call(byId, item.provider)) byId[item.provider] = item;
+  }
+  return {
+    providers: QUOTA_ORDER.map(id => {
+      const item = byId[id] || {};
+      const status = QUOTA_STATUS.has(item.status) ? item.status : 'unconfigured';
+      return {
+        provider: id,
+        display_name: QUOTA_NAMES[id],
+        status,
+        used_percent: quotaPercent(item.used_percent),
+        remaining_display: quotaText(item.remaining_display),
+        reset_at: quotaTime(item.reset_at),
+        collected_at: quotaTime(item.collected_at),
+        refresh_mode: QUOTA_MODE[id]
+      };
+    })
+  };
+}
+/* --- End quota observer --- */
 
 /* --- Safe summary card (tested) --- */
 const SAFE_SUMMARY_CACHE_KEY = 'ai-hub-last-safe-summary-v1';
@@ -1360,6 +1439,30 @@ function renderCockpit() {
       return card;
     }));
   }
+  renderQuota();
+}
+
+function renderQuota() {
+  const box = byId('quota-grid');
+  if (!box) return;
+  const view = projectQuotaBoard(state.live.quota);
+  const sub = byId('quota-sub');
+  if (sub) sub.textContent = '快照只读 · 点击后单次刷新 · 千问不自动轮询';
+  box.replaceChildren(...view.providers.map(item => {
+    const used = item.used_percent;
+    return el('article', { class: 'sector-card' },
+      el('div', { class: 'card-top' },
+        el('span', { class: 'sector-name' }, item.display_name),
+        badge(item.status, QUOTA_STATUS_LABEL[item.status] || '缺测')
+      ),
+      el('p', { class: 'card-note' }, '已用 ' + (used == null ? '缺测' : used + '%')),
+      used == null ? null : el('div', { class: 'mini-bar' }, el('div', { class: 'mini-bar-fill', style: 'width:' + used + '%' })),
+      el('p', { class: 'panel-sub' }, '剩余 ' + (item.remaining_display == null ? '缺测' : item.remaining_display)),
+      el('p', { class: 'panel-sub' }, '重置 ' + (item.reset_at ? fmtTime(item.reset_at) : '—')),
+      el('p', { class: 'panel-sub' }, '采集 ' + (item.collected_at ? fmtTime(item.collected_at) : '—')),
+      el('p', { class: 'panel-sub' }, QUOTA_MODE_LABEL[item.refresh_mode] || '快照')
+    );
+  }));
 }
 
 /* --- Repo profile (tested) --- */
@@ -1963,6 +2066,17 @@ function storeHeld(next) {
   state.safeSummaryFailed = next.failed === true;
   state.safeSummaryAttempted = next.attempted === true;
 }
+async function loadQuotaSnapshot() {
+  if (state.quotaHold) return true;
+  try {
+    state.live.quota = projectQuotaBoard(await readAPI('quota_status'));
+    delete state.failures.quota;
+    return true;
+  } catch {
+    state.failures.quota = '额度观测';
+    return false;
+  }
+}
 async function loadSafeSummary() {
   let fetched = { ok: false };
   try {
@@ -2096,12 +2210,15 @@ async function refreshSources(source = 'all', silent = false) {
       results = await Promise.all([loadOpsDoc(state.opsDocTab), loadBuildLog()]);
     } else if (source === 'safeSummary') {
       results = [await loadSafeSummary()];
+    } else if (source === 'quota') {
+      results = [await loadQuotaSnapshot()];
     } else {
       const docs = state.page === 'ops' ? [loadOpsDoc(state.opsDocTab)] : [];
       results = await Promise.all([loadRegistry(), ...Object.keys(SOURCES).map(loadSource), ...docs]);
       results.push(...await Promise.all(state.modules.map(loadModule)));
       results.push(await loadSafeSummary());
       results.push(await loadBuildLog());
+      if (!silent) results.push(await loadQuotaSnapshot());
     }
     if (results.some(Boolean)) state.lastUpdated = new Date();
   } finally {
@@ -2163,6 +2280,38 @@ byId('arch-archive-open').addEventListener('click', async () => {
 });
 
 document.addEventListener('click', e => {
+  const quotaBtn = e.target.closest('#quota-refresh');
+  if (quotaBtn) {
+    if (quotaBtn.disabled) return;
+    quotaBtn.disabled = true;
+    quotaBtn.textContent = '刷新中…';
+    state.quotaHold = true;
+    fetch('./api/quota-refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trigger: 'operator_click' }),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15000)
+    }).then(async response => {
+      const payload = await response.json();
+      if (!response.ok) throw payload;
+      state.live.quota = projectQuotaBoard(payload && payload.data);
+      delete state.failures.quota;
+      renderQuota();
+    }).catch(error => {
+      const code = error && error.error;
+      quotaBtn.textContent = code === 'rate_limited'
+        ? '请稍后再试'
+        : code === 'interactive_only'
+          ? '仅人工点击'
+          : '本次未刷新';
+    }).finally(() => {
+      state.quotaHold = false;
+      quotaBtn.disabled = false;
+      if (quotaBtn.textContent === '刷新中…') quotaBtn.textContent = '按需刷新';
+    });
+    return;
+  }
   const ask = e.target.closest('[data-jarvis]');
   if (ask) {
     copyText(ask, jarvisPrompts.get(ask.dataset.jarvis) || '');
