@@ -1,5 +1,7 @@
 # ai-hub
 
+系统更新计划见 [`docs/system-upgrade-plan.md`](docs/system-upgrade-plan.md)。其中标为「已纳入更新计划（待实施）」的条目尚未落地。
+
 ## 移动端自动化开发闭环
 
 - 在手机端使用 Codex 完成改动，并将提交推送到 `codex/*` 分支。
