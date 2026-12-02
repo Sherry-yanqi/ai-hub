@@ -202,3 +202,70 @@ class DashboardFollowUpTests(unittest.TestCase):
         self.assertNotIn("t.prompt", roadmap)
         digest = (ROOT / "scripts/qwen_curate.py").read_text(encoding="utf-8")
         self.assertNotIn("微信追问技巧", digest)
+
+
+@unittest.skipUnless(NODE, "Node is needed to build value tags")
+class DashboardValueTagTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        html = DASHBOARD.read_text(encoding="utf-8")
+        cls.html = html
+        cls.script = block(html, "/* --- Value tag (tested) --- */", "/* --- End value tag --- */")
+
+    def evaluate(self, expression, payload=None):
+        script = self.script + """
+        const fs = require('node:fs');
+        const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+        try {
+          console.log(JSON.stringify(""" + expression + """));
+        } catch (error) {
+          console.log(JSON.stringify({ error: String(error && error.message || error) }));
+        }
+        """
+        completed = subprocess.run(
+            [NODE, "-e", script],
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=10,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        result = json.loads(completed.stdout)
+        if isinstance(result, dict):
+            self.assertNotIn("error", result)
+        return result
+
+    def test_value_tag_replaces_unverified_expected_return(self):
+        kept = self.evaluate("omitExpectedReturn(input)", "它在做解析。预期年化 20%。下一步看 README。")
+        self.assertEqual(kept, "它在做解析。下一步看 README。")
+        self.assertNotIn("20", kept)
+        tag = self.evaluate("valueTag('情报', input)", {
+            "arch_fit": "建议纳入体系",
+            "arch_target": "ai-hub / 技能流水线",
+            "arch_empowerment": "预期年化 20%，接入后收益明显。",
+        })
+        encoded = json.dumps(tag, ensure_ascii=False)
+        self.assertEqual(tag["label"], "建议纳入体系 · ai-hub / 技能流水线")
+        self.assertIn("README", tag["verify"])
+        self.assertNotIn("预期", encoded)
+        self.assertNotIn("%", encoded)
+        self.assertNotIn("20", encoded)
+        unknown = self.evaluate("valueTag('情报', input)", {"arch_fit": "预期年化 8%"})
+        self.assertEqual(unknown["label"], "待核对")
+        self.assertNotIn("%", json.dumps(unknown, ensure_ascii=False))
+        sector = self.evaluate("valueTag('板块', {})", None)
+        self.assertEqual(sector["label"], "历史回溯，不构成预期")
+        self.assertNotIn("预期年化", sector["verify"])
+
+    def test_intel_detail_does_not_render_empowerment_as_fact(self):
+        html = self.html
+        start = html.index("const title = item.cn_title")
+        body = html[start:html.index("const mark = state.marks", start)]
+        self.assertNotIn("arch_empowerment", body)
+        self.assertIn("价值标签", body)
+        self.assertIn("omitExpectedReturn", body)
+        prompt = (ROOT / "scripts/qwen_curate.py").read_text(encoding="utf-8")
+        self.assertNotIn("及预期收益", prompt)
+        self.assertIn("不要写预期收益", prompt)
+        self.assertIn("一步可执行的验证办法", prompt)

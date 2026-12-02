@@ -217,7 +217,7 @@ def stage2_deep_analyze_batch(batch: list[dict], arch_text: str, api_key: str, b
         '      "deep_dive_reason": "说明值得或暂不值得花时间拆解源码的具体理由（50字以内）",\n'
         '      "arch_fit": "从[建议纳入体系, 局部借鉴思路, 暂不纳入]中选一个",\n'
         '      "arch_target": "从[ai-hub / 技能流水线, 本地与云端混合网关, 量化投资研究系统, 科研与知识自动化, 仅作技术视野]中选一个",\n'
-        '      "arch_empowerment": "【体系赋能方案】结合用户架构档案，具体指出它可以增强/替换哪一环、低侵入接入步骤及预期收益（80~120字）"\n'
+        '      "arch_empowerment": "【价值依据】指出它可以辅助哪一环，并给出一步可执行的验证办法。不要写预期收益、预期年化、回报率或任何收益数字。仓库自述的数字必须写成「仓库自述，未验证」（80~120字）"\n'
         "    }\n"
         "  ]\n"
         "}"
@@ -252,7 +252,7 @@ def render_markdown(curated: dict) -> str:
                 f"- **核心创新点**：{item['innovation_point']}",
                 f"- **关键工程点**：{item['engineering_point']}",
                 f"- **深研评估**：**{item['deep_dive']}** — {item['deep_dive_reason']}",
-                f"- **体系赋能**：**{item['arch_fit']}**（落点：`{item['arch_target']}`）— {item['arch_empowerment']}",
+                f"- **价值依据**：**{item['arch_fit']}**（落点：`{item['arch_target']}`）— {item['arch_empowerment']}",
                 f"- **仓库链接**：{item['url']}",
                 "",
             ]
@@ -276,7 +276,7 @@ def render_wechat_digest(curated: dict) -> str:
             f"• 在干嘛：{item['what_it_does']}\n"
             f"• 创新点：{item['innovation_point']}\n"
             f"• 工程点：{item['engineering_point']}\n"
-            f"• 体系赋能：[{item['arch_fit']} → {item['arch_target']}] {item['arch_empowerment']}\n"
+            f"• 价值依据：[{item['arch_fit']} → {item['arch_target']}] {item['arch_empowerment']}\n"
             f"• 链接：{item['url']}"
         )
     lines.extend(

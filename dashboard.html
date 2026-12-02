@@ -812,6 +812,30 @@ function jarvisPrompt(input) {
 }
 /* --- End follow-up prompt --- */
 
+/* --- Value tag (tested) --- */
+const VALUE_FIT = new Set(['建议纳入体系', '局部借鉴思路', '暂不纳入']);
+const VALUE_TARGET = new Set(['ai-hub / 技能流水线', '本地与云端混合网关', '量化投资研究系统', '科研与知识自动化', '仅作技术视野']);
+function omitExpectedReturn(value) {
+  if (typeof value !== 'string') return '';
+  return value.split(/(?<=[。！？\n])/).filter(part => !/预期收益|预期年化|预期回报|预计收益|预计年化/.test(part)).join('').trim();
+}
+function valueTag(kind, item) {
+  const record = item && typeof item === 'object' ? item : {};
+  if (kind === '板块') {
+    return { label: '历史回溯，不构成预期', verify: '对照该板块最近一次采集的均线位置和动量名次。' };
+  }
+  if (kind === '任务') {
+    return { label: '待负责人核对的任务', verify: '按任务说明检查完成标准，由负责人标记是否完成。' };
+  }
+  const fit = VALUE_FIT.has(record.arch_fit) ? record.arch_fit : '待核对';
+  const target = VALUE_TARGET.has(record.arch_target) ? record.arch_target : '';
+  return {
+    label: target ? fit + ' · ' + target : fit,
+    verify: '打开公开原文，对照 README 自述和仓库文件，确认它是否做这件事。'
+  };
+}
+/* --- End value tag --- */
+
 function detail(key, title, body, meta = [], url = '', extra = {}) {
   state.details.set(key, { title, body, meta, url, ...extra });
   return key;
@@ -829,13 +853,14 @@ function registerSectorDetail(sector) {
   const sections = [
     ['定量信号', [maText, rankText, valText].filter(Boolean).join(' · ')],
     ['核心驱动', Array.isArray(sector.core_drivers) && sector.core_drivers.length ? sector.core_drivers.map(text).filter(Boolean).join('；') : text(sector.core_drivers)],
-    ['当前主逻辑', text(sector.current_thesis)],
-    ['最新边际变化', text(sector.marginal_change)],
-    ['逻辑失效红线', text(sector.invalidation_redline)],
+    ['当前主逻辑', omitExpectedReturn(text(sector.current_thesis))],
+    ['最新边际变化', omitExpectedReturn(text(sector.marginal_change))],
+    ['逻辑失效红线', omitExpectedReturn(text(sector.invalidation_redline))],
     ['最近研报日期', text(sector.last_report_date)]
   ].filter(([, v]) => Boolean(v));
 
-  const bodyText = sections.map(([k, v]) => `【${k}】\n${v}`).join('\n\n') || '暂无定性研报记录，当前仅展示定量信号。';
+  const tag = valueTag('板块', sector);
+  const bodyText = (sections.map(([k, v]) => `【${k}】\n${v}`).join('\n\n') || '暂无定性研报记录，当前仅展示定量信号。') + '\n\n价值标签：' + tag.label + '\n验证：' + tag.verify;
   return detail('sector:' + id, name, bodyText, [tierLabel, maText, rankText], '', {
     evidence: records(sector.evidence_chain)
   });
@@ -1087,7 +1112,7 @@ function renderCockpit() {
       const above = q.ma10_above === true;
       const below = q.ma10_above === false;
       const warn = text(s.marginal_change).startsWith('风险：') || s.status === 'warning';
-      const delta = text(s.marginal_change) || text(s.current_thesis);
+      const delta = omitExpectedReturn(text(s.marginal_change) || text(s.current_thesis));
 
       const card = el('article', {
         class: 'sector-card' + (warn ? ' is-warn' : above ? ' is-bull' : ''),
@@ -1109,6 +1134,8 @@ function renderCockpit() {
           ? el('div', { class: 'mini-bar' }, el('div', { class: 'mini-bar-fill', style: `width:${Math.min(100, Math.max(0, q.valuation_pct))}%;${q.valuation_pct > 75 ? 'background:var(--amber)' : ''}` }))
           : null,
         el('p', { class: 'card-note' + (delta ? ' has-delta' : '') }, delta || '点击查看详细逻辑与研报证据链 →'),
+        el('p', { class: 'panel-sub' }, '价值标签：' + valueTag('板块').label),
+        el('p', { class: 'panel-sub' }, '验证：' + valueTag('板块').verify),
         el('div', { class: 'item-actions' }, jarvisButton({
           type: '板块', title: s.name, id: s.id, module: 'ai-hub', context: delta, version: followUpVersion()
         }))
@@ -1132,7 +1159,7 @@ function renderCockpit() {
     qPanel.hidden = false;
     byId('quant-regime').textContent = [text(q.market_regime), q.updated_at ? `更新：${fmtTime(q.updated_at)}` : ''].filter(Boolean).join(' · ');
     byId('quant-grid').replaceChildren(...qSignals.map((item, idx) => {
-      const key = detail('quant:' + idx, item.asset, item.action_hint || '暂无建议', [item.ma10_trend, item.guardrail_status], safeRemote(item.url));
+      const key = detail('quant:' + idx, item.asset, omitExpectedReturn(item.action_hint) || '暂无建议', [item.ma10_trend, item.guardrail_status], safeRemote(item.url));
       const card = el('article', { class: 'sector-card' },
         el('div', { class: 'card-top' },
           el('span', { class: 'sector-name' }, item.asset),
@@ -1143,10 +1170,12 @@ function renderCockpit() {
           typeof item.momentum_rank === 'number' ? el('span', { class: 'panel-sub' }, `动量 ${item.momentum_rank}/100`) : null,
           typeof item.valuation_percentile === 'number' ? el('span', { class: 'panel-sub' }, `估值 ${item.valuation_percentile}%`) : null
         ),
-        item.action_hint ? el('p', { class: 'card-note has-delta' }, item.action_hint) : null,
+        omitExpectedReturn(item.action_hint) ? el('p', { class: 'card-note has-delta' }, omitExpectedReturn(item.action_hint)) : null,
+        el('p', { class: 'panel-sub' }, '价值标签：' + valueTag('板块').label),
+        el('p', { class: 'panel-sub' }, '验证：' + valueTag('板块').verify),
         el('div', { class: 'item-actions' }, jarvisButton({
           type: '板块', title: item.asset, id: item.symbol || item.ticker || '', module: 'ai-hub',
-          repo: '', context: item.action_hint || '', version: followUpVersion()
+          repo: '', context: omitExpectedReturn(item.action_hint || ''), version: followUpVersion()
         }))
       );
       card.addEventListener('click', e => { if (e.target.closest('button')) return; openDetail(key); });
@@ -1204,14 +1233,17 @@ function renderIntel() {
 
     listEl.replaceChildren(...(shown.length ? shown.map((t, i) => {
       const done = isTaskDone(t);
-      const key = detail('rm:' + i, t.title, [t.detail, t.prompt].filter(Boolean).join('\n\n'), [t.priority, t.domain, t.target_repo], safeRemote(t.url));
+      const taskTag = valueTag('任务', t);
+      const key = detail('rm:' + i, t.title, [omitExpectedReturn(t.detail), t.prompt, '价值标签：' + taskTag.label, '验证：' + taskTag.verify].filter(Boolean).join('\n\n'), [t.priority, t.domain, t.target_repo], safeRemote(t.url));
       const card = el('article', { class: 'item-card' + (done ? ' dimmed' : '') },
         el('div', { class: 'card-top' },
           el('strong', null, t.title),
           el('div', { class: 'pill-bar' }, badge(t.priority, t.priority), badge(done ? 'done' : 'todo'))
         ),
         el('div', { class: 'panel-sub', style: 'margin:.2rem 0' }, [t.domain, t.target_repo].filter(Boolean).join(' · ')),
-        t.detail ? el('p', { class: 'card-note has-delta' }, t.detail) : null,
+        t.detail ? el('p', { class: 'card-note has-delta' }, omitExpectedReturn(t.detail)) : null,
+        el('p', { class: 'panel-sub' }, '价值标签：' + valueTag('任务').label),
+        el('p', { class: 'panel-sub' }, '验证：' + valueTag('任务').verify),
         el('div', { class: 'item-actions' },
           el('button', { type: 'button', 'data-tact': 'toggle', 'data-tid': t.id, class: done ? 'on-mark' : '' }, done ? '已完成' : '标记完成'),
           t.prompt ? el('button', { type: 'button', 'data-tact': 'copy', 'data-prompt': t.prompt }, '复制派活指令') : null,
@@ -1262,11 +1294,20 @@ function renderIntel() {
 
   listEl.replaceChildren(...(shown.length ? shown.map((item, idx) => {
     const title = item.cn_title || item.title || item.name || '未命名条目';
-    const body = [item.summary, item.what_it_does || item.conclusion, item.innovation_point, item.arch_empowerment, item.body].filter(Boolean).join('\n\n');
+    const intelTag = valueTag('情报', item);
+    const body = [
+      omitExpectedReturn(item.summary),
+      omitExpectedReturn(item.what_it_does || item.conclusion),
+      omitExpectedReturn(item.innovation_point),
+      omitExpectedReturn(item.engineering_point),
+      omitExpectedReturn(item.body),
+      '价值标签：' + intelTag.label,
+      '验证：' + intelTag.verify
+    ].filter(Boolean).join('\n\n');
     const url = safeRemote(item.url || item.link);
     const key = detail('intel:' + idx, title, body, [item.source, item.category, item.score != null ? `评分 ${item.score}` : ''], url);
     const mark = state.marks[radarMarkKey(item)];
-    const digest = text(item.what_it_does || item.conclusion || item.summary || item.body).slice(0, 180);
+    const digest = omitExpectedReturn(text(item.what_it_does || item.conclusion || item.summary || item.body)).slice(0, 180);
 
     const card = el('article', { class: 'item-card' + (mark === 'hide' ? ' dimmed' : '') },
       el('div', { class: 'card-top' },
@@ -1277,6 +1318,8 @@ function renderIntel() {
         )
       ),
       digest ? el('p', { class: 'card-note has-delta', style: 'margin-top:.3rem' }, digest) : null,
+      el('p', { class: 'panel-sub' }, '价值标签：' + intelTag.label),
+      el('p', { class: 'panel-sub' }, '验证：' + intelTag.verify),
       el('div', { class: 'item-actions' },
         url ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, '原文 ↗') : null,
         [['star', '待深研'], ['adopt', '纳入'], ['hide', '忽略']].map(([v, l]) =>
