@@ -11,6 +11,9 @@ from urllib.parse import urlencode
 
 from scripts import dashboard_api
 
+SHA_A = "a" * 40
+SHA_B = "b" * 40
+
 
 class DashboardApiTests(unittest.TestCase):
     def setUp(self):
@@ -215,6 +218,125 @@ class DashboardApiTests(unittest.TestCase):
         self.fixture(source,'{"sectors":[{"name":"Vault"}]}', root=self.vault)
         self.fixture(source,'{"sectors":[{"name":"Checkout mirror"}]}')
         self.assertEqual(self.request(source)[2]["data"]["sectors"],[{"name":"Vault"}])
+
+    def test_health_returns_startup_identity_without_rereading_head(self):
+        started = "2026-12-02T01:00:00+00:00"
+        self.data.startup_identity = {"version_id": SHA_A, "started_at": started}
+        with patch("collect_status.read_head_sha", side_effect=AssertionError("HEAD was read")):
+            status, _, body = self.request()
+        self.assertEqual(status, 200)
+        self.assertEqual(body["ok"], True)
+        self.assertEqual(body["startup_version_id"], SHA_A)
+        self.assertEqual(body["started_at"], started)
+
+    def test_health_drops_unreported_or_non_sha_identity(self):
+        self.data.startup_identity = {"version_id": "/tmp/secret-version", "started_at": "yesterday"}
+        status, _, body = self.request()
+        encoded = json.dumps(body)
+        self.assertEqual(status, 200)
+        self.assertIsNone(body["startup_version_id"])
+        self.assertIsNone(body["started_at"])
+        self.assertNotIn("/tmp/secret-version", encoded)
+        self.assertNotIn("yesterday", encoded)
+
+    def test_running_version_a_does_not_accept_landed_version_b(self):
+        """Scenario A: workspace B is not accepted while this process still reports A."""
+        self.data.startup_identity = {
+            "version_id": SHA_A,
+            "started_at": "2026-12-02T03:00:00+00:00",
+        }
+        self.fixture("outputs/system_status.json", json.dumps({
+            "generated_at": "2026-12-02T02:00:00+00:00",
+            "release": {
+                "target_sha": SHA_B,
+                "landed_sha": SHA_B,
+                "landed_at": "2026-12-02T02:00:00+00:00",
+                "running_state": "match",
+                "acceptance_state": "accepted",
+                "accepted": True,
+                "accepted_version_id": SHA_B,
+                "last_accepted_sha": SHA_A,
+                "acceptance": {
+                    "ok": True,
+                    "version_id": SHA_A,
+                    "responded_version_id": SHA_A,
+                    "accepted_at": "2026-12-02T01:30:00+00:00",
+                },
+            },
+        }))
+        status, _, body = self.request("outputs/system_status.json")
+        release = body["data"]["release"]
+        self.assertEqual(status, 200)
+        self.assertEqual(release["workspace_updated"], True)
+        self.assertEqual(release["landed_sha"], SHA_B)
+        self.assertEqual(release["running_version_id"], SHA_A)
+        self.assertEqual(release["running_state"], "not_running")
+        self.assertFalse(release["accepted"])
+        self.assertIsNone(release["accepted_version_id"])
+        self.assertEqual(release["release_step"], 2)
+        self.assertEqual(body["data"]["service_identity"]["version_id"], SHA_A)
+        self.assertEqual(release["last_accepted_sha"], SHA_A)
+
+        self.fixture("outputs/system_status.json", json.dumps({
+            "generated_at": "2026-12-02T02:00:00+00:00",
+            "release": {
+                "target_sha": SHA_B,
+                "landed_sha": SHA_B,
+                "landed_at": "2026-12-02T02:00:00+00:00",
+                "running_state": "match",
+                "acceptance_state": "accepted",
+                "acceptance": {
+                    "ok": True,
+                    "version_id": SHA_B,
+                    "responded_version_id": SHA_B,
+                    "accepted_at": "2026-12-02T02:30:00+00:00",
+                },
+            },
+        }))
+        reused = self.request("outputs/system_status.json")[2]["data"]["release"]
+        self.assertFalse(reused["accepted"])
+        self.assertIsNone(reused["accepted_version_id"])
+        self.assertNotEqual(reused["running_version_id"], SHA_B)
+
+    def test_old_drift_survives_failed_collection_and_expiry(self):
+        """Scenario B on the read path: expiry does not clear a confirmed drift."""
+        confirmed = "2020-01-01T00:00:00+00:00"
+        collected = "2020-01-02T00:00:00+00:00"
+        self.fixture("outputs/system_status.json", json.dumps({
+            "generated_at": collected,
+            "log_tail": "SENTINEL_LOG_TAIL",
+            "observations": {
+                "uncovered": [],
+                "ledger": [{
+                    "id": "worktree",
+                    "comparison_state": "drift",
+                    "comparison_confirmed_at": confirmed,
+                    "comparison_reason": "SENTINEL_/tmp/secret",
+                    "collection_result": "failed",
+                    "collection_at": collected,
+                    "collection_reason": "collection_failed",
+                }],
+            },
+        }))
+        status, _, body = self.request("outputs/system_status.json")
+        encoded = json.dumps(body, ensure_ascii=False)
+        observations = body["data"]["observations"]
+        item = next(entry for entry in observations["items"] if entry["id"] == "worktree")
+        self.assertEqual(status, 200)
+        self.assertEqual(item["display_state"], "drift")
+        self.assertEqual(item["comparison_state"], "drift")
+        self.assertEqual(item["comparison_confirmed_at"], confirmed)
+        self.assertEqual(item["collection_result"], "failed")
+        self.assertEqual(item["freshness"], "stale")
+        self.assertEqual(observations["overall_state"], "drift")
+        self.assertEqual(observations["unresolved_drift"][0]["confirmed_at"], confirmed)
+        self.assertTrue(observations["uncovered"])
+        self.assertNotEqual(observations["overall_state"], "match")
+        self.assertEqual(body["data"]["freshness"], "stale")
+        self.assertEqual(body["data"]["consistency"], "unknown")
+        self.assertNotIn("SENTINEL_LOG_TAIL", encoded)
+        self.assertNotIn("SENTINEL_/tmp/secret", encoded)
+        self.assertNotIn("log_tail", body["data"])
 
 
 class GithubStatusTests(unittest.TestCase):

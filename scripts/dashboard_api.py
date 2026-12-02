@@ -21,13 +21,15 @@ from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 if __package__:
     from .collect_status import (
-        assess_freshness, cron_reason_code, host_metrics, ops_status, present_public_summary,
-        read_cron_state, strip_log_fields, summary_reason,
+        assess_freshness, capture_startup_identity, cron_reason_code, host_metrics, ops_status,
+        present_public_summary, read_cron_state, reproject_stored_observations, resolve_release_view,
+        sanitize_identity, strip_log_fields, summary_reason,
     )
 else:
     from collect_status import (
-        assess_freshness, cron_reason_code, host_metrics, ops_status, present_public_summary,
-        read_cron_state, strip_log_fields, summary_reason,
+        assess_freshness, capture_startup_identity, cron_reason_code, host_metrics, ops_status,
+        present_public_summary, read_cron_state, reproject_stored_observations, resolve_release_view,
+        sanitize_identity, strip_log_fields, summary_reason,
     )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -170,11 +172,21 @@ class GithubStatus:
             return payload
 
 
+def startup_identity_of(server):
+    """Return the identity fixed at process start. Never reads HEAD here."""
+    dashboard = getattr(server, "dashboard", None)
+    for candidate in (getattr(dashboard, "startup_identity", None), getattr(server, "startup_identity", None)):
+        if isinstance(candidate, dict):
+            return sanitize_identity(candidate)
+    return {"version_id": None, "started_at": None}
+
+
 class DashboardData:
-    def __init__(self, root, vault, github):
+    def __init__(self, root, vault, github, startup_identity=None):
         self.root = Path(root).resolve()
         self.vault = Path(vault).resolve()
         self.github = github
+        self.startup_identity = sanitize_identity(startup_identity)
         self.probe_lock = Lock()
         self.probe_expires = 0
         self.probe = {}
@@ -286,6 +298,11 @@ class DashboardData:
             value["freshness"] = assess_freshness(value.get("generated_at"), now)
             value["consistency"] = "unknown"
             value["reason_code"] = summary_reason(value["freshness"])
+            identity = sanitize_identity(self.startup_identity)
+            value["observations"] = reproject_stored_observations(value, now)
+            value["service_identity"] = identity
+            value["release"] = resolve_release_view(value.get("release"), identity)
+            value["collector_identity"] = sanitize_identity(value.get("collector_identity"))
             value = strip_log_fields(value)
         return value
 
@@ -359,7 +376,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         if url.path == "/api/dashboard/health":
-            self.reply(200, {"ok": True})
+            identity = startup_identity_of(self.server)
+            self.reply(200, {
+                "ok": True,
+                "startup_version_id": identity.get("version_id"),
+                "started_at": identity.get("started_at"),
+            })
             return
         if url.path != "/api/dashboard":
             self.reply(404, {"error": "not_found"})
@@ -433,8 +455,11 @@ def main():
     args = parser.parse_args()
     github = GithubStatus(os.environ.get("DASHBOARD_GITHUB_REPO", "Sherry-yanqi/ai-hub"),
                           os.environ.get("DASHBOARD_GITHUB_TOKEN", ""))
+    started = datetime.now(timezone.utc)
+    identity = capture_startup_identity(ROOT, now=started)
     with ThreadingHTTPServer((BIND_ADDRESS, args.port), Handler) as server:
-        server.dashboard = DashboardData(ROOT, args.vault, github)
+        server.startup_identity = identity
+        server.dashboard = DashboardData(ROOT, args.vault, github, startup_identity=identity)
         server.vault = args.vault
         print(f"Dashboard API listening on 127.0.0.1:{args.port}", flush=True)
         server.serve_forever()

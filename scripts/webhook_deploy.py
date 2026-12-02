@@ -1,22 +1,82 @@
 #!/usr/bin/env python3
+"""Loopback GitHub webhook: verify, persist, acknowledge, then deploy serially.
+
+The delivery ledger stores ids, SHAs, and closed result codes. It does not
+store request bodies, signatures, command output, or exception text.
+A repeated delivery returns the stored record and does not deploy again.
+An older target cannot move a newer checkout backwards.
+"""
 from __future__ import annotations
 
 import hashlib
 import hmac
 import json
 import os
+import re
 import subprocess
 import sys
+import threading
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from collect_status import (
+    ACCEPTANCE_NOT_ACCEPTED,
+    ACCEPTANCE_PENDING,
+    ACCEPTANCE_STATES,
+    ACCEPTANCE_UNKNOWN,
+    DEFAULT_DEPLOY_STATE,
+    RUNNING_PENDING,
+    RUNNING_STATES,
+    RUNNING_UNKNOWN,
+    _is_sha,
+    _timestamp_text,
+    porcelain_dirty,
+)
 
 VAULT_ENV = Path("/home/lixianrui/vault/.env")
 LOG_FILE = Path("/home/lixianrui/vault/logs/webhook_deploy.log")
-REPOS = {
+REPO_PATHS = {
     "ai-hub": Path("/home/lixianrui/ai-hub"),
     "investment-research-system": Path("/home/lixianrui/investment-research-system"),
 }
+REPO_FULL_NAMES = {
+    "ai-hub": "Sherry-yanqi/ai-hub",
+    "investment-research-system": "Sherry-yanqi/investment-research-system",
+}
+TARGET_REF = "refs/heads/main"
+BIND_ADDRESS = "127.0.0.1"
+BIND_PORT = 8765
+MAX_BODY_BYTES = 1024 * 1024
+ZERO_SHA = "0" * 40
+DELIVERY_ID_RE = re.compile(r"[A-Za-z0-9._-]{8,128}")
+EVENT_RE = re.compile(r"[A-Za-z_]{1,32}")
+
+DISPOSITIONS = frozenset({"queued", "ignored", "closed"})
+IGNORE_REASONS = frozenset({"repository_identity", "target_branch", "target_sha"})
+DEPLOY_RESULTS = frozenset({
+    "landed", "mismatch", "failed", "rejected_rollback", "held", "already_landed",
+})
+DEPLOY_REASONS = frozenset({
+    "fetch_failed",
+    "remote_sha_mismatch",
+    "pull_failed",
+    "landed_sha_mismatch",
+    "older_than_landed",
+    "ancestry_unknown",
+    "invalid_target",
+    "status_collection_failed",
+    "landed_unverified",
+    "dirty_worktree",
+    "worktree_unreadable",
+    "target_missing",
+    "reset_failed",
+    "repo_not_ready",
+    "deploy_failed",
+    "already_landed",
+})
+ACTIONS = frozenset({"deploy", "rollback", "compensate"})
 
 
 def load_secret() -> str:
@@ -30,21 +90,597 @@ def load_secret() -> str:
 def log_msg(msg: str) -> None:
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    with LOG_FILE.open("a", encoding="utf-8") as f:
-        f.write(f"[{ts}] {msg}\n")
+    with LOG_FILE.open("a", encoding="utf-8") as handle:
+        handle.write(f"[{ts}] {msg}\n")
 
 
-def run_deploy(repo_name: str, repo_dir: Path):
-    if not (repo_dir / ".git").exists():
-        return False, f"skip {repo_name}: .git not initialized"
+def signature_ok(secret: str, body: bytes, header: str | None) -> bool:
+    if not secret or not header or not isinstance(header, str):
+        return False
+    expected = "sha256=" + hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(header, expected)
+
+
+def limited_body(headers, reader, max_bytes: int = MAX_BODY_BYTES) -> tuple[int | None, dict | None, bytes]:
+    raw = headers.get("Content-Length")
+    if raw is None:
+        data = reader.read(max_bytes + 1)
+        if len(data) > max_bytes:
+            return 413, {"ok": False, "error": "body_too_large"}, b""
+        if not data:
+            return 400, {"ok": False, "error": "invalid_body_size"}, b""
+        return None, None, data
+    if not isinstance(raw, str) or not re.fullmatch(r"[0-9]{1,10}", raw):
+        return 400, {"ok": False, "error": "invalid_content_length"}, b""
+    length = int(raw)
+    if length > max_bytes:
+        return 413, {"ok": False, "error": "body_too_large"}, b""
+    if length <= 0:
+        return 400, {"ok": False, "error": "invalid_body_size"}, b""
+    data = reader.read(length)
+    if len(data) != length:
+        return 400, {"ok": False, "error": "incomplete_body"}, b""
+    return None, None, data
+
+
+def _closed(value: object, allowed: frozenset[str]) -> str | None:
+    if isinstance(value, str) and value in allowed:
+        return value
+    return None
+
+
+def public_delivery(record: object) -> dict:
+    document = record if isinstance(record, dict) else {}
+    delivery_id = document.get("delivery_id")
+    if not isinstance(delivery_id, str) or not DELIVERY_ID_RE.fullmatch(delivery_id):
+        delivery_id = None
+    repo = document.get("repo") if document.get("repo") in REPO_FULL_NAMES else None
+    acceptance_state = _closed(document.get("acceptance_state"), ACCEPTANCE_STATES)
+    return {
+        "ok": True,
+        "delivery_id": delivery_id,
+        "repo": repo,
+        "ref": TARGET_REF if document.get("ref") == TARGET_REF else None,
+        "target_sha": _is_sha(document.get("target_sha")),
+        "received_at": _timestamp_text(document.get("received_at")),
+        "disposition": _closed(document.get("disposition"), DISPOSITIONS),
+        "ignore_reason": _closed(document.get("ignore_reason"), IGNORE_REASONS),
+        "deploy_result": _closed(document.get("deploy_result"), DEPLOY_RESULTS),
+        "deploy_reason": _closed(document.get("deploy_reason"), DEPLOY_REASONS),
+        "deployed_sha": _is_sha(document.get("deployed_sha")),
+        "deployed_at": _timestamp_text(document.get("deployed_at")),
+        "running_state": _closed(document.get("running_state"), RUNNING_STATES),
+        "acceptance_state": acceptance_state,
+        "release_accepted": acceptance_state == "accepted",
+    }
+
+
+def empty_state() -> dict:
+    return {"schema": 1, "deliveries": {}, "repos": {}}
+
+
+class DeliveryStore:
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        self._lock = threading.Lock()
+
+    def load(self) -> dict:
+        with self._lock:
+            return self._read()
+
+    def _read(self) -> dict:
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return empty_state()
+        if not isinstance(raw, dict):
+            return empty_state()
+        deliveries = raw.get("deliveries") if isinstance(raw.get("deliveries"), dict) else {}
+        repos = raw.get("repos") if isinstance(raw.get("repos"), dict) else {}
+        clean_deliveries = {}
+        for key, value in deliveries.items():
+            if isinstance(key, str) and DELIVERY_ID_RE.fullmatch(key) and isinstance(value, dict):
+                projected = public_delivery(value)
+                projected["delivery_id"] = key
+                clean_deliveries[key] = projected
+        clean_repos = {}
+        for name, value in repos.items():
+            if name in REPO_FULL_NAMES and isinstance(value, dict):
+                clean_repos[name] = _public_repo(value)
+        return {"schema": 1, "deliveries": clean_deliveries, "repos": clean_repos}
+
+    def _write(self, state: dict) -> bool:
+        payload = json.dumps(state, ensure_ascii=False, indent=2) + "\n"
+        staging = None
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with NamedTemporaryFile("w", encoding="utf-8", dir=self.path.parent, delete=False) as handle:
+                staging = Path(handle.name)
+                handle.write(payload)
+            staging.replace(self.path)
+            return True
+        except OSError:
+            return False
+        finally:
+            if staging is not None:
+                staging.unlink(missing_ok=True)
+
+    def get_or_put(self, delivery_id: str, record: dict) -> tuple[str, dict]:
+        with self._lock:
+            state = self._read()
+            existing = state["deliveries"].get(delivery_id)
+            if isinstance(existing, dict):
+                return "existing", existing
+            state["deliveries"][delivery_id] = public_delivery(record)
+            if not self._write(state):
+                return "persist_failed", {}
+            return "created", state["deliveries"][delivery_id]
+
+    def update(self, mutator) -> bool:
+        with self._lock:
+            state = self._read()
+            mutator(state)
+            return self._write(state)
+
+
+def _public_repo(record: dict) -> dict:
+    acceptance = record.get("acceptance") if isinstance(record.get("acceptance"), dict) else None
+    safe_acceptance = None
+    if isinstance(acceptance, dict):
+        safe_acceptance = {
+            "ok": acceptance.get("ok") is True,
+            "version_id": _is_sha(acceptance.get("version_id")),
+            "responded_version_id": _is_sha(acceptance.get("responded_version_id")),
+            "accepted_at": _timestamp_text(acceptance.get("accepted_at")),
+        }
+    return {
+        "target_sha": _is_sha(record.get("target_sha")),
+        "landed_sha": _is_sha(record.get("landed_sha")),
+        "landed_at": _timestamp_text(record.get("landed_at")),
+        "running_state": _closed(record.get("running_state"), RUNNING_STATES) or RUNNING_UNKNOWN,
+        "acceptance_state": _closed(record.get("acceptance_state"), ACCEPTANCE_STATES) or ACCEPTANCE_UNKNOWN,
+        "acceptance": safe_acceptance,
+        "last_accepted_sha": _is_sha(record.get("last_accepted_sha")),
+        "last_accepted_at": _timestamp_text(record.get("last_accepted_at")),
+        "last_delivery_id": record.get("last_delivery_id") if isinstance(record.get("last_delivery_id"), str) and DELIVERY_ID_RE.fullmatch(record.get("last_delivery_id")) else None,
+        "last_action": _closed(record.get("last_action"), ACTIONS),
+        "last_result": _closed(record.get("last_result"), DEPLOY_RESULTS),
+    }
+
+
+class RepoLocks:
+    def __init__(self) -> None:
+        self._guard = threading.Lock()
+        self._locks: dict[str, threading.Lock] = {}
+
+    def lock_for(self, repo: str) -> threading.Lock:
+        with self._guard:
+            lock = self._locks.get(repo)
+            if lock is None:
+                lock = threading.Lock()
+                self._locks[repo] = lock
+            return lock
+
+
+def default_run_git(repo_dir: Path, args: list[str]):
+    return subprocess.run(
+        ["git", "-C", str(repo_dir), *args],
+        capture_output=True, text=True, timeout=30, check=False,
+    )
+
+
+def default_is_ancestor(repo_dir: Path, ancestor: str, descendant: str) -> bool | None:
+    if not _is_sha(ancestor) or not _is_sha(descendant):
+        return None
     try:
-        subprocess.run(["git", "-C", str(repo_dir), "fetch", "origin"], check=True, capture_output=True, text=True, timeout=30)
-        res = subprocess.run(["git", "-C", str(repo_dir), "pull", "--ff-only"], check=True, capture_output=True, text=True, timeout=30)
-        if repo_name == "ai-hub" and (repo_dir / "scripts" / "collect_status.py").exists():
-            subprocess.run([sys.executable, str(repo_dir / "scripts" / "collect_status.py")], timeout=15)
-        return True, res.stdout.strip() or "already up to date"
-    except Exception as exc:
-        return False, f"deploy error ({repo_name}): {exc}"
+        result = default_run_git(repo_dir, ["merge-base", "--is-ancestor", ancestor, descendant])
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode == 0:
+        return True
+    if result.returncode == 1:
+        return False
+    return None
+
+
+def default_run_status(repo_dir: Path) -> int:
+    script = repo_dir / "scripts" / "collect_status.py"
+    if not script.is_file() or script.is_symlink():
+        return 1
+    try:
+        completed = subprocess.run([sys.executable, str(script)], timeout=15, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return 1
+    return 0 if completed.returncode == 0 else 1
+
+
+def _git_sha(completed) -> str | None:
+    if completed is None or getattr(completed, "returncode", 1) != 0:
+        return None
+    return _is_sha(getattr(completed, "stdout", "") or "")
+
+
+def _failure(reason: str, *, result: str = "failed", observed: str | None = None) -> dict:
+    return {
+        "commit_landed": False,
+        "deploy_result": result if result in DEPLOY_RESULTS else "failed",
+        "deploy_reason": reason if reason in DEPLOY_REASONS else "deploy_failed",
+        "deployed_sha": _is_sha(observed),
+        "deployed_at": None,
+        "running_state": RUNNING_UNKNOWN,
+        "acceptance_state": ACCEPTANCE_NOT_ACCEPTED,
+    }
+
+
+def execute_deploy(
+    repo_name: str,
+    repo_dir: Path,
+    target_sha: str,
+    *,
+    mode: str,
+    run_git,
+    is_ancestor,
+    now: datetime,
+) -> dict:
+    """Move the worktree to `target_sha` without judging the running service.
+
+    Forward moves use fetch + pull --ff-only and refuse an older target.
+    Rollback reuses the same SHA check, but only resets to the caller-supplied
+    SHA. Status collection is the caller's next step, after the landed SHA is saved.
+    """
+    target = _is_sha(target_sha)
+    if target is None or mode not in {"forward", "rollback"}:
+        return _failure("invalid_target")
+    if not repo_dir.joinpath(".git").exists() or repo_dir.joinpath(".git").is_symlink():
+        return _failure("repo_not_ready")
+    try:
+        fetched = run_git(repo_dir, ["fetch", "origin"])
+    except (OSError, subprocess.SubprocessError):
+        return _failure("fetch_failed")
+    if getattr(fetched, "returncode", 1) != 0:
+        return _failure("fetch_failed")
+    if mode == "rollback":
+        return _execute_rollback(repo_dir, target, run_git=run_git, now=now)
+    return _execute_forward(repo_dir, target, run_git=run_git, is_ancestor=is_ancestor, now=now)
+
+
+def _execute_forward(repo_dir, target, *, run_git, is_ancestor, now: datetime) -> dict:
+    try:
+        remote = _git_sha(run_git(repo_dir, ["rev-parse", "origin/main"]))
+        local = _git_sha(run_git(repo_dir, ["rev-parse", "HEAD"]))
+    except (OSError, subprocess.SubprocessError):
+        return _failure("fetch_failed")
+    if remote != target:
+        return _failure("remote_sha_mismatch", result="mismatch", observed=local)
+    if local == target:
+        return _finish_landing(target, now=now, deploy_result="already_landed", deploy_reason="already_landed")
+    relation = None
+    if local is not None:
+        try:
+            relation = is_ancestor(repo_dir, target, local)
+        except (OSError, subprocess.SubprocessError):
+            relation = None
+        if relation is True:
+            return _failure("older_than_landed", result="rejected_rollback", observed=local)
+        if relation is None:
+            return _failure("ancestry_unknown", result="held", observed=local)
+    try:
+        pulled = run_git(repo_dir, ["pull", "--ff-only"])
+    except (OSError, subprocess.SubprocessError):
+        return _failure("pull_failed", observed=local)
+    if getattr(pulled, "returncode", 1) != 0:
+        return _failure("pull_failed", observed=local)
+    try:
+        landed = _git_sha(run_git(repo_dir, ["rev-parse", "HEAD"]))
+    except (OSError, subprocess.SubprocessError):
+        return _failure("landed_sha_mismatch", result="mismatch", observed=local)
+    if landed != target:
+        return _failure("landed_sha_mismatch", result="mismatch", observed=landed)
+    return _finish_landing(target, now=now, deploy_result="landed", deploy_reason="landed_unverified")
+
+
+def _execute_rollback(repo_dir, target, *, run_git, now: datetime) -> dict:
+    try:
+        verified = run_git(repo_dir, ["rev-parse", "--verify", f"{target}^{{commit}}"])
+    except (OSError, subprocess.SubprocessError):
+        return _failure("target_missing")
+    if _git_sha(verified) != target:
+        return _failure("target_missing")
+    try:
+        status = run_git(repo_dir, ["status", "--porcelain"])
+    except (OSError, subprocess.SubprocessError):
+        return _failure("worktree_unreadable")
+    if getattr(status, "returncode", 1) != 0:
+        return _failure("worktree_unreadable")
+    dirty = porcelain_dirty(getattr(status, "stdout", "") or "")
+    if dirty is None:
+        return _failure("worktree_unreadable")
+    if dirty:
+        return _failure("dirty_worktree")
+    try:
+        local = _git_sha(run_git(repo_dir, ["rev-parse", "HEAD"]))
+    except (OSError, subprocess.SubprocessError):
+        return _failure("reset_failed")
+    if local != target:
+        try:
+            reset = run_git(repo_dir, ["reset", "--hard", target])
+        except (OSError, subprocess.SubprocessError):
+            return _failure("reset_failed", observed=local)
+        if getattr(reset, "returncode", 1) != 0:
+            return _failure("reset_failed", observed=local)
+        try:
+            local = _git_sha(run_git(repo_dir, ["rev-parse", "HEAD"]))
+        except (OSError, subprocess.SubprocessError):
+            return _failure("landed_sha_mismatch", result="mismatch")
+        if local != target:
+            return _failure("landed_sha_mismatch", result="mismatch", observed=local)
+    return _finish_landing(target, now=now, deploy_result="landed", deploy_reason="landed_unverified")
+
+
+def _finish_landing(target, *, now: datetime, deploy_result: str, deploy_reason: str) -> dict:
+    when = _timestamp_text(now.astimezone(timezone.utc).isoformat(timespec="seconds"))
+    return {
+        "commit_landed": True,
+        "deploy_result": deploy_result,
+        "deploy_reason": deploy_reason,
+        "deployed_sha": target,
+        "deployed_at": when,
+        "running_state": RUNNING_UNKNOWN,
+        "acceptance_state": ACCEPTANCE_NOT_ACCEPTED,
+    }
+
+
+def parse_push(payload: object, full_names: dict[str, str]) -> dict:
+    document = payload if isinstance(payload, dict) else {}
+    repository = document.get("repository") if isinstance(document.get("repository"), dict) else {}
+    name = repository.get("name") if isinstance(repository.get("name"), str) else ""
+    full_name = repository.get("full_name") if isinstance(repository.get("full_name"), str) else ""
+    ref = document.get("ref") if isinstance(document.get("ref"), str) else ""
+    target = _is_sha(document.get("after"))
+    if name not in full_names or full_name != full_names.get(name):
+        return {"disposition": "ignored", "ignore_reason": "repository_identity"}
+    if ref != TARGET_REF:
+        return {"disposition": "ignored", "ignore_reason": "target_branch"}
+    if target is None or target == ZERO_SHA:
+        return {"disposition": "ignored", "ignore_reason": "target_sha", "repo": name, "ref": ref}
+    return {"disposition": "queued", "repo": name, "ref": ref, "target_sha": target}
+
+
+def assess_pending(repo_state: object, remote_sha: object) -> dict:
+    """A missed notification is a target that is not the landed SHA."""
+    document = repo_state if isinstance(repo_state, dict) else {}
+    remote = _is_sha(remote_sha)
+    landed = _is_sha(document.get("landed_sha"))
+    if remote is None:
+        return {"pending_deploy": False, "reason": "remote_unknown", "landed_sha": landed, "target_sha": None}
+    if landed == remote:
+        return {"pending_deploy": False, "reason": "in_sync", "landed_sha": landed, "target_sha": remote}
+    return {"pending_deploy": True, "reason": "target_not_landed", "landed_sha": landed, "target_sha": remote}
+
+
+class DeployService:
+    def __init__(
+        self,
+        store: DeliveryStore,
+        *,
+        repos: dict[str, Path] | None = None,
+        full_names: dict[str, str] | None = None,
+        secret_loader=None,
+        run_git=None,
+        run_status=None,
+        is_ancestor=None,
+        locks: RepoLocks | None = None,
+        log=None,
+        clock=None,
+        max_body: int = MAX_BODY_BYTES,
+    ) -> None:
+        self.store = store
+        self.repos = dict(repos or REPO_PATHS)
+        self.full_names = dict(full_names or REPO_FULL_NAMES)
+        self.secret_loader = secret_loader or load_secret
+        self.run_git = run_git or default_run_git
+        self.run_status = run_status or default_run_status
+        self.is_ancestor = is_ancestor or default_is_ancestor
+        self.locks = locks or RepoLocks()
+        self.log = log or log_msg
+        self.clock = clock or (lambda: datetime.now(timezone.utc))
+        self.max_body = max_body
+
+    def _now(self) -> datetime:
+        moment = self.clock()
+        if moment.tzinfo is None:
+            return moment.replace(tzinfo=timezone.utc)
+        return moment.astimezone(timezone.utc)
+
+    def accept(self, headers, body: bytes) -> tuple[int, dict, dict | None]:
+        secret = self.secret_loader() or ""
+        if not signature_ok(secret, body, headers.get("X-Hub-Signature-256")):
+            self.log("WARN invalid_signature")
+            return 401, {"ok": False, "error": "invalid_signature"}, None
+        event = headers.get("X-GitHub-Event", "")
+        if event == "ping":
+            self.log("INFO ping")
+            return 200, {"ok": True, "msg": "pong"}, None
+        if event != "push":
+            safe_event = event if isinstance(event, str) and EVENT_RE.fullmatch(event) else "other"
+            return 200, {"ok": True, "ignored_event": safe_event}, None
+        try:
+            payload = json.loads(body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return 400, {"ok": False, "error": "invalid_json"}, None
+        delivery_id = headers.get("X-GitHub-Delivery", "")
+        if not isinstance(delivery_id, str) or not DELIVERY_ID_RE.fullmatch(delivery_id):
+            return 400, {"ok": False, "error": "invalid_delivery"}, None
+        parsed = parse_push(payload, self.full_names)
+        record = {
+            "ok": True,
+            "delivery_id": delivery_id,
+            "repo": parsed.get("repo"),
+            "ref": parsed.get("ref"),
+            "target_sha": parsed.get("target_sha"),
+            "received_at": self._now().isoformat(timespec="seconds"),
+            "disposition": parsed.get("disposition"),
+            "ignore_reason": parsed.get("ignore_reason"),
+            "release_accepted": False,
+        }
+        outcome, stored = self.store.get_or_put(delivery_id, record)
+        if outcome == "persist_failed":
+            self.log(f"ERROR delivery {delivery_id} persist_failed")
+            return 500, {"ok": False, "error": "persist_failed"}, None
+        if outcome == "existing":
+            self.log(f"INFO delivery {delivery_id} duplicate")
+            return 200, stored, None
+        self.log(f"INFO delivery {delivery_id} {stored.get('disposition') or 'queued'}")
+        if stored.get("disposition") != "queued" or stored.get("repo") not in self.repos:
+            return 200, stored, None
+        job = {"repo": stored["repo"], "delivery_id": delivery_id, "target_sha": stored.get("target_sha"), "mode": "forward", "action": "deploy"}
+        return 202, stored, job
+
+    def run_job(self, job: dict) -> dict:
+        repo = job.get("repo")
+        if repo not in self.repos:
+            return _failure("repo_not_ready")
+        return self._run_locked(
+            repo,
+            job.get("target_sha"),
+            mode=job.get("mode") or "forward",
+            delivery_id=job.get("delivery_id"),
+            action=job.get("action") or "deploy",
+        )
+
+    def compensate(self, repo: str, target_sha: str) -> dict:
+        """Manual recovery through the same forward deploy path."""
+        if repo not in self.repos or not _is_sha(target_sha):
+            return {"ok": False, "reason": "invalid_target", "release_accepted": False}
+        result = self._run_locked(repo, target_sha, mode="forward", delivery_id=None, action="compensate")
+        return {**result, "ok": result.get("commit_landed") is True, "release_accepted": False}
+
+    def rollback(self, repo: str) -> dict:
+        """Roll back to the last accepted SHA through the shared deploy checks."""
+        if repo not in self.repos:
+            return {"ok": False, "reason": "invalid_target", "release_accepted": False}
+        with self.locks.lock_for(repo):
+            state = self.store.load()
+            current = state["repos"].get(repo) or {}
+            target = _is_sha(current.get("last_accepted_sha"))
+            if target is None:
+                return {"ok": False, "reason": "no_accepted_version", "release_accepted": False}
+            result = self._deploy_and_record(repo, target, mode="rollback", delivery_id=None, action="rollback")
+            return {**result, "ok": result.get("commit_landed") is True, "release_accepted": False}
+
+    def _run_locked(self, repo: str, target_sha: str, *, mode: str, delivery_id: str | None, action: str) -> dict:
+        with self.locks.lock_for(repo):
+            return self._deploy_and_record(repo, target_sha, mode=mode, delivery_id=delivery_id, action=action)
+
+    def _deploy_and_record(self, repo: str, target_sha: str, *, mode: str, delivery_id: str | None, action: str) -> dict:
+        try:
+            result = execute_deploy(
+                repo,
+                Path(self.repos[repo]),
+                target_sha,
+                mode=mode,
+                run_git=self.run_git,
+                is_ancestor=self.is_ancestor,
+                now=self._now(),
+            )
+        except Exception:
+            result = _failure("deploy_failed")
+        if result.get("commit_landed") and repo == "ai-hub":
+            result = dict(result)
+            result["running_state"] = RUNNING_PENDING
+            result["acceptance_state"] = ACCEPTANCE_PENDING
+            result["deploy_reason"] = "status_collection_failed"
+            self._record(repo, delivery_id, result, action=action)
+            try:
+                code = self.run_status(Path(self.repos[repo]))
+            except (OSError, subprocess.SubprocessError):
+                code = 1
+            if not isinstance(code, int) or isinstance(code, bool) or code != 0:
+                code = 1
+            if code == 0:
+                result["running_state"] = RUNNING_UNKNOWN
+                result["acceptance_state"] = ACCEPTANCE_NOT_ACCEPTED
+                result["deploy_reason"] = result.get("deploy_result") if result.get("deploy_result") == "already_landed" else "landed_unverified"
+                if result["deploy_reason"] not in DEPLOY_REASONS:
+                    result["deploy_reason"] = "landed_unverified"
+            self._record(repo, delivery_id, result, action=action)
+        else:
+            self._record(repo, delivery_id, result, action=action)
+        self.log(
+            f"INFO repo {repo} delivery {delivery_id or '-'} "
+            f"result {result.get('deploy_result')} reason {result.get('deploy_reason')}"
+        )
+        return result
+
+    def record_acceptance(self, repo: str, *, version_id: str, responded_version_id: str, accepted_at: str, ok: bool) -> dict:
+        """Bind a live check to the version that responded and to the landed SHA."""
+        claimed = _is_sha(version_id)
+        responded = _is_sha(responded_version_id)
+        when = _timestamp_text(accepted_at)
+        saved: dict = {}
+
+        def mutate(state):
+            current = dict(state["repos"].get(repo) or {})
+            landed = _is_sha(current.get("landed_sha"))
+            matches = bool(ok and claimed and responded and claimed == responded == landed and when)
+            if not matches:
+                current["acceptance_state"] = ACCEPTANCE_NOT_ACCEPTED
+                current["acceptance"] = {
+                    "ok": False,
+                    "version_id": claimed,
+                    "responded_version_id": responded,
+                    "accepted_at": when,
+                }
+            else:
+                current["acceptance_state"] = "accepted"
+                current["acceptance"] = {
+                    "ok": True,
+                    "version_id": claimed,
+                    "responded_version_id": responded,
+                    "accepted_at": when,
+                }
+                current["last_accepted_sha"] = claimed
+                current["last_accepted_at"] = when
+                current["running_state"] = "match"
+            state["repos"][repo] = _public_repo(current)
+            saved.update(state["repos"][repo])
+
+        if repo not in self.repos or not self.store.update(mutate):
+            return {"ok": False, "reason": "persist_failed", "release_accepted": False}
+        accepted = saved.get("acceptance_state") == "accepted" and saved.get("last_accepted_sha") == claimed
+        return {"ok": True, "release_accepted": accepted, "repo": saved}
+
+    def _record(self, repo: str, delivery_id: str | None, result: dict, *, action: str) -> None:
+        def mutate(state):
+            current = dict(state["repos"].get(repo) or {})
+            if result.get("commit_landed") and _is_sha(result.get("deployed_sha")):
+                landed = _is_sha(result.get("deployed_sha"))
+                if current.get("landed_sha") != landed:
+                    current["acceptance"] = None
+                current["landed_sha"] = landed
+                current["landed_at"] = _timestamp_text(result.get("deployed_at"))
+                current["target_sha"] = landed
+                current["running_state"] = _closed(result.get("running_state"), RUNNING_STATES) or RUNNING_UNKNOWN
+                current["acceptance_state"] = _closed(result.get("acceptance_state"), ACCEPTANCE_STATES) or ACCEPTANCE_NOT_ACCEPTED
+            current["last_action"] = action if action in ACTIONS else "deploy"
+            current["last_result"] = _closed(result.get("deploy_result"), DEPLOY_RESULTS)
+            if isinstance(delivery_id, str) and DELIVERY_ID_RE.fullmatch(delivery_id):
+                current["last_delivery_id"] = delivery_id
+                existing = dict(state["deliveries"].get(delivery_id) or {})
+                existing.update({
+                    "delivery_id": delivery_id,
+                    "disposition": "closed",
+                    "deploy_result": result.get("deploy_result"),
+                    "deploy_reason": result.get("deploy_reason"),
+                    "deployed_sha": result.get("deployed_sha") if result.get("commit_landed") else existing.get("deployed_sha"),
+                    "deployed_at": result.get("deployed_at") if result.get("commit_landed") else existing.get("deployed_at"),
+                    "running_state": result.get("running_state"),
+                    "acceptance_state": result.get("acceptance_state"),
+                })
+                state["deliveries"][delivery_id] = public_delivery(existing)
+            state["repos"][repo] = _public_repo(current)
+
+        self.store.update(mutate)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -58,31 +694,78 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         if self.path.rstrip("/") not in ("/ai-hub/webhook", "/webhook"):
-            return self._reply(404, {"error": "not found"})
-        secret = load_secret()
-        body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-        expected = "sha256=" + hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
-        if not secret or not hmac.compare_digest(self.headers.get("X-Hub-Signature-256", ""), expected):
-            log_msg(f"WARN invalid signature from {self.client_address[0]}")
-            return self._reply(401, {"error": "invalid signature"})
-        event = self.headers.get("X-GitHub-Event", "")
-        if event == "ping":
-            log_msg("INFO GitHub webhook ping verified")
-            return self._reply(200, {"ok": True, "msg": "pong"})
-        if event != "push":
-            return self._reply(200, {"ok": True, "ignored_event": event})
-        payload = json.loads(body.decode("utf-8"))
-        ref, repo = payload.get("ref", ""), (payload.get("repository") or {}).get("name", "")
-        if ref not in ("refs/heads/main", "refs/heads/master") or repo not in REPOS:
-            return self._reply(200, {"ok": True, "ignored": f"{repo}:{ref}"})
-        ok, detail = run_deploy(repo, REPOS[repo])
-        log_msg(f"{'INFO' if ok else 'ERROR'} push {repo} ({ref}): {detail}")
-        self._reply(200 if ok else 500, {"ok": ok, "repo": repo, "detail": detail})
+            self._reply(404, {"ok": False, "error": "not_found"})
+            return
+        status, error, body = limited_body(self.headers, self.rfile, getattr(self.server, "max_body", MAX_BODY_BYTES))
+        if status is not None:
+            self._reply(status, error or {"ok": False, "error": "invalid_body_size"})
+            return
+        service = self.server.service
+        code, payload, job = service.accept(self.headers, body)
+        self._reply(code, payload)
+        try:
+            self.wfile.flush()
+        except OSError:
+            return
+        if job:
+            service.run_job(job)
 
     def log_message(self, *args) -> None:
         return
 
 
-if __name__ == "__main__":
+PUBLIC_RESULT_KEYS = (
+    "ok", "reason", "commit_landed", "deploy_result", "deploy_reason",
+    "deployed_sha", "deployed_at", "running_state", "acceptance_state", "release_accepted",
+)
+
+
+def build_service() -> DeployService:
+    configured = os.environ.get("AI_HUB_DEPLOY_STATE", "").strip()
+    return DeployService(DeliveryStore(Path(configured) if configured else DEFAULT_DEPLOY_STATE))
+
+
+def run_maintenance(argv: list[str], service: DeployService) -> int | None:
+    """`rollback <repo>` and `compensate <repo> <sha>` reuse the deploy path.
+
+    Returns None when argv asks for the listener instead of a one-shot action.
+    """
+    action = argv[1] if len(argv) > 1 else ""
+    if action not in {"rollback", "compensate"}:
+        return None
+    repo = argv[2] if len(argv) > 2 else ""
+    if repo not in REPO_PATHS:
+        print(json.dumps({"ok": False, "reason": "invalid_target", "release_accepted": False}, ensure_ascii=False))
+        return 2
+    if action == "rollback":
+        if len(argv) != 3:
+            print(json.dumps({"ok": False, "reason": "invalid_target", "release_accepted": False}, ensure_ascii=False))
+            return 2
+        result = service.rollback(repo)
+    else:
+        target = argv[3] if len(argv) > 3 else ""
+        if len(argv) != 4 or not _is_sha(target):
+            print(json.dumps({"ok": False, "reason": "invalid_target", "release_accepted": False}, ensure_ascii=False))
+            return 2
+        result = service.compensate(repo, target)
+    public = {key: result.get(key) for key in PUBLIC_RESULT_KEYS if key in result or key in {"ok", "release_accepted"}}
+    print(json.dumps(public, ensure_ascii=False))
+    return 0 if result.get("commit_landed") else 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv if argv is None else argv)
+    service = build_service()
+    code = run_maintenance(args, service)
+    if code is not None:
+        return code
+    server = HTTPServer((BIND_ADDRESS, BIND_PORT), Handler)
+    server.service = service
+    server.max_body = MAX_BODY_BYTES
     log_msg("INFO webhook_deploy listening on 127.0.0.1:8765")
-    HTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+    server.serve_forever()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
