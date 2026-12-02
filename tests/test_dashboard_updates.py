@@ -53,9 +53,10 @@ class DashboardUpdateLogTests(unittest.TestCase):
     def test_real_build_log_entries_are_dated_notes_not_deploys(self):
         markdown = (ROOT / "docs/build-log.md").read_text(encoding="utf-8")
         notes = self.evaluate("parseBuildLog(input)", markdown)
-        self.assertEqual([note["date"] for note in notes], ["2026-12-02", "2026-11-30", "2026-11-30"])
+        self.assertEqual([note["date"] for note in notes], ["2026-12-02", "2026-12-02", "2026-11-30", "2026-11-30"])
         self.assertEqual([note["title"] for note in notes], [
             "驾驶舱实时架构简报与仓库介绍",
+            "架构页自动汇总与仓库介绍增强",
             "搭建日记转自媒体选题草稿",
             "接入 arXiv 官方 Atom API",
         ])

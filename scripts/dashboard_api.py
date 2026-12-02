@@ -51,6 +51,7 @@ TEXT_FILES = {
 RUNTIME_ROOTS = {"outputs", "archives", "context", "logs"}
 SECTOR_CARDS_SOURCE = "outputs/sector_cards.json"
 SECTOR_CARDS_SEED = "config/sector_cards.seed.json"
+INBOX_SUMMARY_SOURCE = "inbox_pending_summary"
 NATIVE_PATH = re.compile(r"(?:outputs|archives)/(?:[\w-]+/)*[\w.-]+\.json", re.ASCII)
 WORKFLOWS = ("validate.yml", "auto-pr.yml", "eval-pr-review.yml")
 ARTIFACTS = {
@@ -311,7 +312,39 @@ class DashboardData:
         root_out.mkdir(parents=True, exist_ok=True)
         return root_out
 
+    def inbox_pending_summary(self):
+        """Counts and timestamps only. Never returns message text or absolute paths."""
+        empty = {"count": 0, "newest_at": None, "oldest_at": None}
+        pending = self.vault / "inbox" / "muse" / "pending"
+        try:
+            if pending.is_symlink() or not pending.is_dir():
+                return empty
+            vault_root = self.vault.resolve()
+            if not pending.resolve().is_relative_to(vault_root):
+                return empty
+            times = []
+            for entry in pending.iterdir():
+                try:
+                    if entry.is_symlink() or not entry.is_file():
+                        continue
+                    if not entry.resolve().is_relative_to(vault_root):
+                        continue
+                    times.append(datetime.fromtimestamp(entry.stat().st_mtime, timezone.utc))
+                except (OSError, ValueError, OverflowError):
+                    continue
+        except OSError:
+            return empty
+        if not times:
+            return empty
+        return {
+            "count": len(times),
+            "newest_at": max(times).isoformat(timespec="seconds"),
+            "oldest_at": min(times).isoformat(timespec="seconds"),
+        }
+
     def read(self, source):
+        if source == INBOX_SUMMARY_SOURCE:
+            return self.inbox_pending_summary()
         if source == "work_ledger":
             return self._work_ledger_aggregate()
         if source == "github":
