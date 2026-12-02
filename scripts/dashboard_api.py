@@ -52,6 +52,7 @@ RUNTIME_ROOTS = {"outputs", "archives", "context", "logs"}
 SECTOR_CARDS_SOURCE = "outputs/sector_cards.json"
 SECTOR_CARDS_SEED = "config/sector_cards.seed.json"
 INBOX_SUMMARY_SOURCE = "inbox_pending_summary"
+REVIEW_HEALTH_SOURCE = "review_queue_health"
 NATIVE_PATH = re.compile(r"(?:outputs|archives)/(?:[\w-]+/)*[\w.-]+\.json", re.ASCII)
 WORKFLOWS = ("validate.yml", "auto-pr.yml", "eval-pr-review.yml")
 ARTIFACTS = {
@@ -386,11 +387,61 @@ class DashboardData:
             "oldest_at": min(times).isoformat(timespec="seconds"),
         }
 
+    def _review_queue_module(self):
+        module = getattr(self, "_review_queue_mod", None)
+        if module is None:
+            module = load_review_queue()
+            self._review_queue_mod = module
+        return module
+
+    def review_queue_health(self):
+        """Queue counts only. Never returns titles, URLs, bodies, or absolute paths."""
+        empty = {
+            "schema": "review_health_v1",
+            "pending_count": 0,
+            "max_dwell_hours": None,
+            "alert_over_12h": False,
+            "digested_24h": 0,
+            "timeout_rejected_24h": 0,
+        }
+        root = self.vault / "inbox" / "review"
+        try:
+            if not root.exists():
+                return empty
+            if root.is_symlink() or not root.is_dir():
+                return empty
+            if not root.resolve().is_relative_to(self.vault.resolve()):
+                return empty
+            summary = self._review_queue_module().health_summary(root, datetime.now(timezone.utc))
+        except Exception:
+            return empty
+        if not isinstance(summary, dict):
+            return empty
+        projected = {}
+        for key, fallback in empty.items():
+            got = summary.get(key, fallback)
+            if key == "schema":
+                if got != empty["schema"]:
+                    return empty
+            elif key in {"pending_count", "digested_24h", "timeout_rejected_24h"}:
+                if isinstance(got, bool) or not isinstance(got, int) or got < 0:
+                    return empty
+            elif key == "max_dwell_hours":
+                if got is not None and (isinstance(got, bool) or not isinstance(got, (int, float))):
+                    return empty
+            elif key == "alert_over_12h":
+                if not isinstance(got, bool):
+                    return empty
+            projected[key] = got
+        return projected
+
     def read(self, source):
         if source == "quota_status":
             return self.read_quota()
         if source == INBOX_SUMMARY_SOURCE:
             return self.inbox_pending_summary()
+        if source == REVIEW_HEALTH_SOURCE:
+            return self.review_queue_health()
         if source == "work_ledger":
             return self._work_ledger_aggregate()
         if source == "github":
@@ -492,6 +543,13 @@ class DashboardData:
 
 
 MAX_REPORT_BODY = 65536
+
+
+def load_review_queue():
+    spec = spec_from_file_location("review_queue", ROOT / "ops/scripts/review_queue.py")
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def load_sector_updater():
