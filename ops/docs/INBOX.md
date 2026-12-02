@@ -109,3 +109,63 @@ python3 ops/scripts/inbox_muse_pull.py \
 3. 不要用收件箱里的任何文件覆盖 `outputs/`、板块卡片或 Vault 里的其他生产文件。
 4. 这一批没有改反向代理和模型网关，通常不用动那些服务。
 5. 如果只读计数已经合并，再开一个 PR 撤回对应提交，不要直接推 `main`。
+
+## 跨来源待审队列
+
+Muse 收件箱仍只收 `muse_inbox_v1`。海外 Muse、国内 TrendRadar 以及其他采集通道的条目，走旁边这条队列，不写进 `pending/` 里那批交接文件，也不进生产看板。
+
+默认根目录是 `/home/lixianrui/vault/inbox/review`。不要把这个目录提交进 Git。
+
+```text
+inbox/review/staging/    原子写入的临时文件
+inbox/review/pending/    等待人工处理，最多 50 条
+inbox/review/rejected/   人工拒收、超时拒收、超限归档、重试耗尽
+inbox/review/approved/   人工审核通过的留档，不是生产看板
+inbox/review/spool/      写入失败时的暂存，等待幂等重推
+inbox/review/review.log  状态和原因码，不含标题、网址或正文
+```
+
+目录权限 `0700`，文件权限 `0600`。脚本只用 Python 标准库。
+
+入队字段只有 `source`、`title`、`url`，可选 `body` 和 `external_id`。`source` 用小写短名，例如 `muse`、`trendradar`。`url` 必须是不带账号口令的 `http` 或 `https`。
+
+去重在入队前做。网址会去掉跟踪参数、片段、默认端口和尾部斜杠，主机名忽略大小写，其余查询参数按键排序。标题做 NFKC、大小写折叠，并去掉标点。规范网址相同，或标题指纹相同，都视为同一条，返回 `duplicate_url` 或 `duplicate_title`，以及已经在队列里的 `item_id`。人工拒收、超时拒收和超限归档都会留下来挡重复入队。
+
+容量到 50 条时，新条目直接拒绝，原因码 `capacity_exceeded`，原来的 50 条不动。如果目录里已经多过 50 条，下一次入队会先把最旧的超限项改成拒收，原因码 `capacity_archived`，再拒绝这条新的。两条都不会进 `approved/` 或 `outputs/`。
+
+超时默认 24 小时，可用 `--timeout-hours` 调整。滞留时间严格超过阈值才转入 `rejected/`，原因码 `timeout_rejected`。刚好卡在阈值上的仍留在待审。清理超时项不需要审核人，也不会标成通过。
+
+人工入口：
+
+```bash
+python3 ops/scripts/review_queue.py --root /home/lixianrui/vault/inbox/review enqueue \
+  --source muse --title "标题" --url "https://example.com/story"
+python3 ops/scripts/review_queue.py --root /home/lixianrui/vault/inbox/review approve \
+  --item-id rv_0123456789abcdef --reviewer operator
+python3 ops/scripts/review_queue.py --root /home/lixianrui/vault/inbox/review reject \
+  --item-id rv_0123456789abcdef --reviewer operator
+python3 ops/scripts/review_queue.py --root /home/lixianrui/vault/inbox/review expire
+python3 ops/scripts/review_queue.py --root /home/lixianrui/vault/inbox/review retry
+python3 ops/scripts/review_queue.py --root /home/lixianrui/vault/inbox/review health
+```
+
+`approve` 和 `reject` 必须带审核人。通过只是把文件挪到 `approved/`，`dashboard_released` 保持 `false`。本脚本没有写入 `outputs/`、板块卡片或 `AGENTS.md` 的动作。
+
+写入待审或下游推送出现临时的 `OSError` 时，`submit` 会先把原条目原子写入 `spool/`。同一条重复失败不会再占一个新文件。`retry` 成功或发现已存在时删掉暂存，不会再次入库。重试次数默认最多 5 次，耗尽后转入拒收，原因码 `retry_exhausted`，待审区不加这条。队列已满不算一次失败，暂存留着等有空位。暂存本身也以 50 条为上限，再多就返回 `spool_capacity_exceeded`。读不回来的暂存文件会原样留下，不会当成成功。
+
+驾驶舱只读源是 `review_queue_health`。它只返回：
+
+```json
+{
+  "schema": "review_health_v1",
+  "pending_count": 0,
+  "max_dwell_hours": null,
+  "alert_over_12h": false,
+  "digested_24h": 0,
+  "timeout_rejected_24h": 0
+}
+```
+
+`pending_count` 是当前待审条数。`max_dwell_hours` 是最长滞留小时数，没有待审时为 `null`。`alert_over_12h` 只在最长滞留严格超过 12 小时时为 `true`。`digested_24h` 统计近 24 小时的人工通过和人工拒收。`timeout_rejected_24h` 只统计这段时间里的超时拒收。响应里没有标题、网址、正文、文件名或本机路径。
+
+停用时不要把 `inbox/review` 里的文件拷进 `outputs/`。确认不需要之后再整目录删除。Muse 收件脚本和它的三态目录保持原样。
