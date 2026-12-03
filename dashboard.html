@@ -1380,7 +1380,7 @@ function deriveConclusions(data){
   const sectors = data ? data.sectors : null;
   if(sectors && sectors.counts){
     const c = sectors.counts;
-    out.push('11 个板块：有最新研报 ' + (c.latest || 0) + ' / 待审入库 ' + (c.pending_review || 0) + ' / 缺失 ' + (c.missing || 0));
+    out.push('11 个板块：有最新研报 ' + (c.latest || 0) + ' / 待审入库 ' + (c.pending_review || 0) + ' / 已消化入库 ' + (c.digested || 0) + ' / 缺失 ' + (c.missing || 0));
   }
 
   const overseas = data ? data.overseas : null;
@@ -1438,9 +1438,10 @@ function buildSectors(sectors){
     ['all','全部 ' + ((sectors.items || []).length)],
     ['latest','有最新研报 ' + (counts.latest || 0)],
     ['pending_review','待审 ' + (counts.pending_review || 0)],
+    ['digested','已消化 ' + (counts.digested || 0)],
     ['missing','缺失 ' + (counts.missing || 0)]
   ];
-  if(['all','latest','pending_review','missing'].indexOf(state.sectorFilter) === -1) state.sectorFilter = 'all';
+  if(['all','latest','pending_review','digested','missing'].indexOf(state.sectorFilter) === -1) state.sectorFilter = 'all';
   defs.forEach(function(item){
     chipsWrap.appendChild(chip(item[1], state.sectorFilter === item[0], function(){
       state.sectorFilter = item[0];
@@ -1517,12 +1518,14 @@ function getMa10Text(quant){
 function reportStateLabel(s){
   if(s === 'latest') return '有最新研报';
   if(s === 'pending_review') return '待审入库';
+  if(s === 'digested') return '已消化入库';
   if(s === 'missing') return '缺失';
   return '未知';
 }
 function reportStateTone(s){
   if(s === 'latest') return 'ok';
   if(s === 'pending_review') return 'info';
+  if(s === 'digested') return 'ok';
   return 'error';
 }
 function buildOverseasAndRadar(data){
@@ -1695,7 +1698,7 @@ function renderReviewList(rq, list){
     const src = item.source_label || sourceLabel(item.source);
     if(src) bits.push('来源：' + src);
     if(item.dwell_hours !== null && item.dwell_hours !== undefined) bits.push('滞留：' + ageText(item.dwell_hours));
-    const queued = item.queued_at_cn || item.created_at_cn || fmtTime(item.queued_at || item.created_at);
+    const queued = item.queued_at_cn || item.created_at_cn || item.enqueued_at_cn || fmtTime(item.queued_at || item.created_at || item.enqueued_at);
     if(queued && queued !== '--') bits.push('入队：' + queued);
     if(bits.length) li.appendChild(el('div',{class:'small muted', text:bits.join(' · ')}));
     ul.appendChild(li);

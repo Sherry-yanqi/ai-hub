@@ -559,7 +559,7 @@ class TestSectorsAndOverseas(unittest.TestCase):
         self.assertTrue(by_id["low-altitude"]["pending_draft"]["empty_window"])
         self.assertTrue(by_id["chinext-50"]["pending_draft"]["empty_window"])
         self.assertEqual(by_id["silver-economy"]["report_state"], "missing")
-        self.assertEqual(sectors["counts"], {"latest": 1, "pending_review": 4, "missing": 6})
+        self.assertEqual(sectors["counts"], {"latest": 1, "pending_review": 4, "digested": 0, "missing": 6})
 
     def test_overseas(self):
         overseas = self.decision["overseas"]
@@ -573,6 +573,67 @@ class TestSectorsAndOverseas(unittest.TestCase):
         self.assertEqual(ai["items"][0]["date"], "2026-12-03")
         self.assertEqual(len(latest["sources"]), 1)
         self.assertEqual(latest["sources"][0]["domain"], "example.org")
+
+
+class TestProcessedMuseDrafts(unittest.TestCase):
+    """消化后草稿只在 processed/ 时，Tab 1 海外前沿与板块卡仍能展示。"""
+
+    def setUp(self):
+        self.dash = make_dash(self)
+        cards = json.loads(json.dumps(SECTOR_CARD_SEED))
+        cards["updated_at"] = iso_cn(NOW - timedelta(hours=1))
+        cards["sectors"][0]["last_report_date"] = (NOW - timedelta(days=2)).astimezone(CN_TZ).date().isoformat()
+        cards["sectors"][0]["evidence_chain"] = ["report-a"]
+        write_json(Path(self.dash.root) / "outputs" / "sector_cards.json", cards)
+        pdir = Path(self.dash.vault) / "inbox" / "muse" / "pending"
+        pdir.mkdir(parents=True, exist_ok=True)
+        processed = Path(self.dash.vault) / "inbox" / "muse" / "processed"
+        write_json(processed / "20261203T164309Z_4d105a6d1d32.json", {
+            "schema": "muse_inbox_v1",
+            "task_id": "muse-20261203T151149Z-443e3160",
+            "result_text": "纳斯达克100与黄金补缺（窗口 2026-12-03）：纳斯达克 100 交 2 条，黄金交 3 条。",
+        })
+        write_json(processed / "20261204T020000Z_bbbb.json", {
+            "schema": "muse_inbox_v1",
+            "task_id": "muse-lowalt",
+            "result_text": "低空经济与创业板50补缺（窗口 2026-12-04）：两个板块均为空窗，如实报空，不凑数。",
+        })
+        write_json(processed / "20261203T165928Z_4048641f5283.json", {
+            "schema": "muse_inbox_v1",
+            "task_id": "overseas-radar-20261204",
+            "result_text": "今日海外源抓取（2026-12-04）：共 9 条。\nAI 开源：\n1. 某项目 2026-12-03。",
+            "sources": [{"title": "ok", "url": "https://example.org/a"}],
+        })
+        self.decision = cockpit_v2.build("decision", self.dash, NOW)
+
+    def test_sectors_use_digested_state(self):
+        sectors = self.decision["sectors"]
+        by_id = {it["id"]: it for it in sectors["items"]}
+        self.assertEqual(by_id["cn-broad"]["report_state"], "latest")
+        nas = by_id["nasdaq-100"]
+        self.assertEqual(nas["report_state"], "digested")
+        self.assertEqual(nas["report_state_label"], "已消化入库")
+        self.assertEqual(nas["pending_draft"]["inbox_folder"], "processed")
+        self.assertTrue(nas["pending_draft"]["headline"].startswith("纳斯达克100与黄金补缺"))
+        self.assertEqual(by_id["gold"]["report_state"], "digested")
+        self.assertTrue(by_id["low-altitude"]["pending_draft"]["empty_window"])
+        self.assertEqual(by_id["chinext-50"]["report_state"], "digested")
+        self.assertEqual(by_id["silver-economy"]["report_state"], "missing")
+        self.assertEqual(sectors["counts"]["pending_review"], 0)
+        self.assertGreaterEqual(sectors["counts"]["digested"], 3)
+
+    def test_overseas_still_available(self):
+        overseas = self.decision["overseas"]
+        self.assertTrue(overseas["available"])
+        self.assertEqual(overseas["latest"]["task_id"], "overseas-radar-20261204")
+        self.assertEqual(overseas["latest"]["item_count"], 9)
+        self.assertGreaterEqual(overseas["history_count"], 1)
+
+    def test_freshness_ok_from_processed_only(self):
+        ops = cockpit_v2.build("ops", self.dash, NOW)
+        by_key = {it["key"]: it for it in ops["freshness"]["items"]}
+        self.assertEqual(by_key["muse_pending"]["status"], "ok")
+        self.assertEqual(by_key["muse_pending"]["name"], "Muse 交卷")
 
 
 class TestTrendRadar(unittest.TestCase):
@@ -624,6 +685,8 @@ class TestReviewQueue(unittest.TestCase):
         self.assertEqual(rq["items"][0]["item_id"], "a")
         self.assertTrue(rq["items"][0]["overdue"])
         self.assertEqual(rq["items"][0]["source_label"], "Muse 交卷")
+        self.assertEqual(rq["items"][0]["queued_at"], rq["items"][0]["enqueued_at"])
+        self.assertTrue(rq["items"][0]["queued_at_cn"])
         self.assertFalse(rq["items"][1]["overdue"])
         self.assertEqual(rq["health"]["pending_count"], 2)
         self.assertEqual(rq["overdue_threshold_hours"], 12)
