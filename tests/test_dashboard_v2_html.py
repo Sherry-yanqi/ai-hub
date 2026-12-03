@@ -62,6 +62,26 @@ class DashboardV2HtmlTests(unittest.TestCase):
         # 渲染全部走 DOM/textContent，不把接口字符串拼进 innerHTML
         self.assertNotRegex(HTML, r"\.innerHTML\s*=\s*[^'\"`\s]")
 
+    def test_tabs_bar_is_sticky(self):
+        # 顶部状态栏与四页签合并进同一吸顶容器，滚动时固定在视口顶部且不透字
+        self.assertRegex(HTML, r"\.sticky-chrome\s*\{[^}]*position:\s*sticky")
+        self.assertRegex(HTML, r"\.sticky-chrome\s*\{[^}]*top:\s*0")
+        self.assertRegex(HTML, r"\.sticky-chrome\s*\{[^}]*z-index:\s*[1-9]\d*")
+        self.assertRegex(HTML, r"\.sticky-chrome\s*\{[^}]*background:\s*#[0-9a-fA-F]{3,8}")
+        self.assertRegex(HTML, r"\.sticky-chrome\s*\{[^}]*box-shadow:")
+        self.assertIn('class="sticky-chrome"', HTML)
+        self.assertRegex(
+            HTML,
+            r'<div class="sticky-chrome">[\s\S]*class="topbar"[\s\S]*class="tabs"[\s\S]*</div>',
+        )
+        # 祖先 html/body 不得 overflow:hidden，否则 position:sticky 会失效
+        self.assertNotRegex(HTML, r"html\s*\{[^}]*overflow:\s*hidden")
+        self.assertNotRegex(HTML, r"body\s*\{[^}]*overflow:\s*hidden")
+        # 顶部状态栏不再单独 sticky，避免与页签栏在换行后重叠
+        topbar = re.search(r"\.topbar\s*\{([^}]*)\}", HTML)
+        self.assertIsNotNone(topbar)
+        self.assertNotIn("position:sticky", topbar.group(1))
+
     def test_legacy_fallback_link(self):
         self.assertIn("./dashboard-legacy.html", HTML)
         self.assertTrue((ROOT / "dashboard-legacy.html").is_file())

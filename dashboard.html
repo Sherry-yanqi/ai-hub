@@ -57,17 +57,21 @@ code{
   border-radius:8px;
 }
 .skip-link:focus{left:8px}
-.topbar{
+.sticky-chrome{
   position:sticky;
   top:0;
   z-index:50;
+  background:#09101c;
+  border-bottom:1px solid var(--border);
+  box-shadow:0 6px 16px rgba(0,0,0,.28);
+}
+.topbar{
   display:flex;
   flex-wrap:wrap;
   align-items:center;
   gap:12px;
   padding:10px 16px;
-  background:rgba(9,15,28,.92);
-  backdrop-filter:blur(8px);
+  background:#09101c;
   border-bottom:1px solid var(--border);
 }
 .brand{
@@ -155,10 +159,9 @@ code{
 .tabs{
   display:flex;
   gap:10px;
-  padding:10px 16px 0;
+  padding:6px 16px 0;
   overflow-x:auto;
-  border-bottom:1px solid var(--border);
-  background:rgba(9,15,28,.65);
+  background:#09101c;
 }
 .tab-btn{
   border:0;
@@ -674,6 +677,7 @@ summary{cursor:pointer}
 <body>
 <a class="skip-link" href="#main">跳到主内容</a>
 
+<div class="sticky-chrome">
 <header class="topbar">
   <div class="brand">AI-Hub 指挥台</div>
   <div class="topbar-items">
@@ -706,6 +710,7 @@ summary{cursor:pointer}
   <button class="tab-btn" data-tab="architecture" role="tab" aria-selected="false" aria-controls="tab-architecture">系统架构 <small>四层结构，一眼看懂</small></button>
   <button class="tab-btn" data-tab="ops" role="tab" aria-selected="false" aria-controls="tab-ops">服务器与运维 <small>状态单一，异常置顶</small></button>
 </nav>
+</div>
 
 <main id="main">
   <section id="tab-decision" class="tab-panel active" role="tabpanel" aria-label="业务决策">
