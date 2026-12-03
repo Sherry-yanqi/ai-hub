@@ -73,7 +73,10 @@ class RepoModeTests(unittest.TestCase):
     def test_real_plan_document_passes(self):
         violations, passed = guard.check_text(REAL_DOC.read_text(encoding="utf-8"))
         self.assertEqual(violations, [], [v.render() for v in violations])
-        self.assertIn("P0 前置硬锁", passed)
+        self.assertEqual(passed, ["P0 前置硬锁", "P0 完成声明门禁（「已完成」三处对账铁律）"])
+        # 门禁只核验「已完成」权威条目，与驾驶舱唯一真值边界一致；路线索引无状态行，不进入检查。
+        sections = [s for s in guard.parse_sections(REAL_DOC.read_text(encoding="utf-8")) if s.completed]
+        self.assertEqual(len(sections), 2)
 
     def test_complete_item_with_all_evidence_passes(self):
         code, out, err = run_cli(doc(GOOD_ITEM))
@@ -241,6 +244,7 @@ class ShellEntryAndWiringTests(unittest.TestCase):
         self.assertTrue(os.access(GATE_SH, os.X_OK))
         validate = (ROOT / "ops" / "scripts" / "validate-repository.sh").read_text(encoding="utf-8")
         self.assertIn("check_completion_gate.sh", validate)
+        self.assertIn("upgrade_plan_inventory.py", validate)
         self.assertIn("doc_completion_guard.py", GATE_SH.read_text(encoding="utf-8"))
         workflow = (ROOT / ".github" / "workflows" / "validate.yml").read_text(encoding="utf-8")
         self.assertIn("validate-repository.sh", workflow)

@@ -187,9 +187,19 @@ class RepoDocTests(unittest.TestCase):
     def test_repository_doc_has_exactly_one_marker_pair_and_pending_items_remain(self):
         text = (sync.DEFAULT_DOC).read_text(encoding="utf-8")
         sync._split(text)
+        # 路线节 P1/P2/P3 只作索引，不应再写状态行；待实施状态保留在权威清单一至四项。
         for heading in ("### P1 ", "### P2 ", "### P3 "):
-            section = text.split(heading, 1)[1].split("###", 1)[0]
-            self.assertIn("状态：已纳入更新计划（待实施）", section)
+            rest = text.split(heading, 1)[1]
+            cut = len(rest)
+            for token in ("\n### ", "\n## "):
+                idx = rest.find(token)
+                if idx != -1:
+                    cut = min(cut, idx)
+            section = rest[:cut]
+            self.assertIn("路线索引", section)
+            self.assertNotIn("状态：", section)
+        detail = text.split("## 已纳入更新计划（待实施）", 1)[1].split("\n## ", 1)[0]
+        self.assertEqual(detail.count("状态：已纳入更新计划（待实施）"), 4)
 
     def test_workflow_does_not_touch_validate_and_has_minimal_permissions(self):
         workflow = (sync.ROOT / ".github/workflows/sync-branch-protection-doc.yml").read_text(encoding="utf-8")
