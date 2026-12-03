@@ -6,13 +6,15 @@ import hmac
 from importlib.util import module_from_spec, spec_from_file_location
 from types import SimpleNamespace
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import sys
 from threading import Lock
 from time import monotonic
 from urllib.parse import parse_qs, urlsplit
@@ -881,6 +883,32 @@ def ingest_sector_report(payload, data_path, dashscope_key, updater=None):
     return {"status": "updated", "sector_id": decision.get("sector_id"), "kind": decision.get("kind")}
 
 
+MUSE_LOG_PREFIX = "/api/muse/"
+_SHANGHAI = timezone(timedelta(hours=8))
+_LOG_PATH_UNSAFE = re.compile(r"[^A-Za-z0-9/_.\-]")
+
+
+def muse_access_log_line(method, raw_path, status, client_address, forwarded_for="", now=None):
+    """One redacted log line for /api/muse/* requests, or None for other paths.
+
+    Records only: UTC+8 timestamp, HTTP method, path (no query string), status code and a
+    short one-way hash of the client address. No headers (including Authorization), tokens,
+    query values or request bodies ever enter the line. The forwarded address is used solely
+    as hash input and is never written out.
+    """
+    path = urlsplit(str(raw_path)).path
+    if not path.startswith(MUSE_LOG_PREFIX):
+        return None
+    peer = forwarded_for.split(",")[0].strip() if forwarded_for else ""
+    if not peer:
+        peer = str(client_address[0]) if client_address else "unknown"
+    src = hashlib.sha256(peer.encode("utf-8", "replace")).hexdigest()[:8]
+    stamp = (now or datetime.now(_SHANGHAI)).astimezone(_SHANGHAI).strftime("%Y-%m-%dT%H:%M:%S+08:00")
+    method = _LOG_PATH_UNSAFE.sub("_", str(method))[:10]
+    safe_path = _LOG_PATH_UNSAFE.sub("_", path)[:120]
+    return f"muse-access {stamp} {method} {safe_path} {int(status)} src={src}"
+
+
 class Handler(BaseHTTPRequestHandler):
     def reply(self, status, payload):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -1086,6 +1114,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, _format, *_args):
         pass
+
+    def log_request(self, code="-", size="-"):
+        """Redacted access log, only for /api/muse/*. Never reads credentials or bodies."""
+        try:
+            line = muse_access_log_line(self.command, self.path, code, self.client_address, self.headers.get("X-Forwarded-For", ""))
+        except Exception:
+            return
+        if line:
+            sys.stderr.write(line + "\n")
+            sys.stderr.flush()
 
 
 def main():
