@@ -42,6 +42,7 @@
 - `curated_candidates.json`：AI 工程雷达深度拆解结果
 - `quant_signals.json`：量化投研信号（`MA10趋势 + 动量 + 估值护栏`）
 - `media_opportunities.json`：自媒体选题钩子与兼职商机雷达
+- `trend_radar.json`：热榜雷达（`trend_radar_v1`，TrendRadar 经 ECS 本机 newsnow 纯关键词增量抓取，由 `ops/scripts/trendradar_to_dashboard.py` 原子写入；关键词表 `config/trend_radar_keywords.json`）
 - `roadmap_tasks.json`：个人 OS 演进任务路线图
 - `system_status.json`：全任务健康状态、产物新鲜度与 ECS 资源探针数据
 
