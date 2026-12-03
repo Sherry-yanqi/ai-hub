@@ -17,7 +17,7 @@ class DashboardModuleTests(unittest.TestCase):
         return self.evaluate("parseModules(input)", payload)
 
     def evaluate(self, expression, payload=None):
-        dashboard = (ROOT / "dashboard.html").read_text(encoding="utf-8")
+        dashboard = (ROOT / "dashboard-legacy.html").read_text(encoding="utf-8")
         start = dashboard.index("const object =")
         end = dashboard.index("function selectItems(", start)
         parser = dashboard[start:end] + """

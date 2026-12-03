@@ -37,9 +37,11 @@ else:
 if __package__:
     from . import muse_outbox
     from . import muse_inbox
+    from . import cockpit_v2
 else:
     import muse_outbox
     import muse_inbox
+    import cockpit_v2
 
 ROOT = Path(__file__).resolve().parents[1]
 VAULT = Path("/home/lixianrui/vault")
@@ -64,6 +66,7 @@ INBOX_SUMMARY_SOURCE = "inbox_pending_summary"
 REVIEW_HEALTH_SOURCE = "review_queue_health"
 PREVIEW_SOURCE = "review_queue_preview"
 NATIVE_PATH = re.compile(r"(?:outputs|archives)/(?:[\w-]+/)*[\w.-]+\.json", re.ASCII)
+COCKPIT_SECTIONS = ("overview", "decision", "tasks", "architecture", "ops")
 WORKFLOWS = ("validate.yml", "auto-pr.yml", "eval-pr-review.yml")
 ARTIFACTS = {
     "raw_candidates": ("archives/latest_candidates.json", 192),
@@ -713,6 +716,11 @@ class DashboardData:
             return empty
 
     def read(self, source):
+        if isinstance(source, str) and source.startswith("cockpit:"):
+            section = source.split(":", 1)[1]
+            if section not in COCKPIT_SECTIONS:
+                raise FileNotFoundError(source)
+            return cockpit_v2.build(section, self, datetime.now(timezone.utc))
         if source == "quota_status":
             return self.read_quota()
         if source == INBOX_SUMMARY_SOURCE:
@@ -1124,6 +1132,10 @@ class Handler(BaseHTTPRequestHandler):
         if line:
             sys.stderr.write(line + "\n")
             sys.stderr.flush()
+            try:
+                cockpit_v2.record_muse_access(int(code), datetime.now(timezone.utc))
+            except Exception:
+                pass
 
 
 def main():

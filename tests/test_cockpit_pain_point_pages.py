@@ -129,7 +129,7 @@ class FakeReviewQueue:
 class FrontendPainPointContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.html_path = ROOT / "dashboard.html"
+        cls.html_path = ROOT / "dashboard-legacy.html"
         cls.html = cls.html_path.read_text(encoding="utf-8")
         cls.api_source = (ROOT / "scripts" / "dashboard_api.py").read_text(encoding="utf-8")
 
@@ -266,7 +266,7 @@ class MissingReportRuleTests(unittest.TestCase):
         self.assertFalse(is_pending_fetch("机器人", []))
 
     def test_dashboard_has_baseline_placeholders_not_hardcoded_numbers(self):
-        html = (ROOT / "dashboard.html").read_text(encoding="utf-8")
+        html = (ROOT / "dashboard-legacy.html").read_text(encoding="utf-8")
         self.assertTrue("待建基线" in html or "缺测" in html)
         self.assertNotRegex(html, r"11\s*个板块")
 

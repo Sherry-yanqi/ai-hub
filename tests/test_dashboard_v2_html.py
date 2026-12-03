@@ -1,0 +1,84 @@
+"""新版驾驶舱 dashboard.html 静态断言：4 页签、数据源、零外部依赖、零假勾选、零敏感信息。"""
+
+import ipaddress
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+HTML = (ROOT / "dashboard.html").read_text(encoding="utf-8")
+NODE = shutil.which("node")
+
+
+class DashboardV2HtmlTests(unittest.TestCase):
+    def test_four_tabs_and_status_bar(self):
+        for tab in ("decision", "tasks", "architecture", "ops"):
+            self.assertIn(f'data-tab="{tab}"', HTML)
+            self.assertIn(f'id="tab-{tab}"', HTML)
+        for label in ("业务决策", "任务与进展", "系统架构", "服务器与运维"):
+            self.assertIn(label, HTML)
+        for element_id in ("health-light", "last-refresh", "review-backlog", "refresh-btn"):
+            self.assertIn(f'id="{element_id}"', HTML)
+        self.assertIn("自动轮询本地实时接口", HTML)
+
+    def test_reads_cockpit_sources(self):
+        self.assertIn("const SECTIONS = ['overview','decision','tasks','architecture','ops']", HTML)
+        self.assertIn("./api/dashboard?source=", HTML)
+        self.assertIn("cockpit:", HTML)
+
+    def test_trend_radar_rendered_in_decision_tab(self):
+        self.assertIn("trend_radar", HTML)
+        self.assertIn("热榜雷达", HTML)
+        self.assertIn("connected", HTML)
+
+    def test_no_fake_completion_or_stale_roadmap(self):
+        self.assertNotIn("localStorage", HTML)
+        self.assertNotIn("sessionStorage", HTML)
+        self.assertNotIn("roadmap_tasks.json", HTML)
+        self.assertNotIn("标记完成", HTML)
+
+    def test_no_external_dependencies(self):
+        self.assertNotRegex(HTML, r"<script[^>]+src=")
+        self.assertNotRegex(HTML, r"<link[^>]+href=")
+        self.assertNotIn("@import", HTML)
+        self.assertNotIn("http://", HTML)
+        external = [u for u in re.findall(r"https://[^\s'\"<>)]+", HTML)]
+        self.assertEqual(external, [])
+
+    def test_no_secrets_or_public_ips(self):
+        for match in re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", HTML):
+            try:
+                ip = ipaddress.ip_address(match)
+            except ValueError:
+                continue
+            self.assertFalse(ip.is_global, match)
+        self.assertNotRegex(HTML, r"Bearer\s+[A-Za-z0-9]")
+        self.assertNotRegex(HTML, r"(sk-[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|-----BEGIN)")
+
+    def test_no_raw_innerhtml_from_api(self):
+        # 渲染全部走 DOM/textContent，不把接口字符串拼进 innerHTML
+        self.assertNotRegex(HTML, r"\.innerHTML\s*=\s*[^'\"`\s]")
+
+    def test_legacy_fallback_link(self):
+        self.assertIn("./dashboard-legacy.html", HTML)
+        self.assertTrue((ROOT / "dashboard-legacy.html").is_file())
+
+    @unittest.skipUnless(NODE, "Node is needed to syntax-check the inline script")
+    def test_inline_script_syntax(self):
+        scripts = re.findall(r"<script[^>]*>(.*?)</script>", HTML, re.S)
+        self.assertEqual(len(scripts), 1)
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as handle:
+            handle.write(scripts[0])
+            path = handle.name
+        try:
+            result = subprocess.run([NODE, "--check", path], capture_output=True, text=True, timeout=20)
+        finally:
+            Path(path).unlink()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
