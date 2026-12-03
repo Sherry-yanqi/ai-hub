@@ -351,12 +351,16 @@ def _scan_text(text: str, field: str, channel: str, extra_allows, limit: int) ->
     if not text or limit <= 0:
         return []
     infrastructure_spans = _infrastructure_ignore_spans(text, extra_allows)
+    path_spans = _safe_public_url_path_spans(text)
+    suppressible_personal_rules = {"bank_card", "cn_mobile", "cn_id", "muse_id_shape"}
     hits: list[ScanHit] = []
 
     def add(category: str, rule_id: str, start: int, end: int, *, suppressible: bool = False) -> None:
         if len(hits) >= limit or end <= start:
             return
         if suppressible and _covered(start, end, infrastructure_spans):
+            return
+        if rule_id in suppressible_personal_rules and _covered(start, end, path_spans):
             return
         hit = ScanHit(category, rule_id, field, start, end)
         if hit not in hits:
@@ -445,6 +449,27 @@ def _infrastructure_ignore_spans(text: str, extra_allows) -> list:
 
 def _covered(start: int, end: int, spans: list) -> bool:
     return any(span_start <= start and end <= span_end for span_start, span_end in spans)
+
+
+def _safe_public_url_path_spans(text: str) -> list:
+    """Return spans covering the path portion of safe public URLs in *text*."""
+    spans = []
+    for match in _URL_RE.finditer(text):
+        raw = match.group(0)
+        trimmed = raw.rstrip(".,;")
+        if not _safe_public_url(trimmed):
+            continue
+        parts = urlsplit(trimmed)
+        path = parts.path
+        if not path:
+            continue
+        # scheme://netloc 之后即为 path 起点；rstrip 后的长度需与原文对齐
+        prefix_len = len(parts.scheme) + 3 + len(parts.netloc)
+        path_start = match.start() + prefix_len
+        path_end = min(path_start + len(path), match.start() + len(trimmed))
+        if path_end > path_start:
+            spans.append((path_start, path_end))
+    return spans
 
 
 def _literal_secret(value: str, key: str, text: str, end: int) -> bool:

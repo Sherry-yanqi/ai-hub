@@ -504,6 +504,11 @@ def _prepare_row(row):
         raw_mobile_url = ""
 
     url = normalize_url(platform_id, raw_url, raw_mobile_url)
+    sensitive_hit = _outbound_sensitive_hit(cleaned, url, platform_id)
+    if sensitive_hit:
+        print(sensitive_hit, file=sys.stderr)
+        return None, "sensitive"
+
     prepared = {
         "_prepared": True,
         "title": cleaned,
@@ -515,6 +520,32 @@ def _prepare_row(row):
     if sanitized_platform:
         prepared["_sanitized_platform_name"] = True
     return prepared, "ok"
+
+
+def _outbound_sensitive_hit(title, url, platform_id):
+    """扫描清洗后的标题与 URL。命中时返回脱敏告警文案，否则返回 None。"""
+    try:
+        repo_root = Path(__file__).resolve().parents[2]
+        scripts_dir = str(repo_root / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        from guards.outbound_guard import scan_outbound_payload
+    except Exception:
+        if title or url:
+            field = "title" if title else "url"
+            return f"dropped_sensitive field={field} rule=import_error platform={platform_id}"
+        return None
+    for field, value in (("title", title), ("url", url)):
+        if not value:
+            continue
+        result = scan_outbound_payload(value, channel="muse_handoff")
+        if not result.allowed and result.hits:
+            hit = result.hits[0]
+            return (
+                f"dropped_sensitive field={field} "
+                f"rule={hit.category}/{hit.rule_id} platform={platform_id}"
+            )
+    return None
 
 
 def _prepare_rows_with_stats(rows):

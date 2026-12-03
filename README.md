@@ -34,7 +34,7 @@
 - `scripts/weekly_billing_snapshot.py` 读取手工录入的脱敏 JSON（可选 `--quota-dir` 合并 `quota_observer` 的本地快照），生成 `weekly_billing_snapshot_v1` JSON 与 Markdown 周摘要：
   `python3 scripts/weekly_billing_snapshot.py --input manual.json --out-json week.json --out-md week.md`。样例见 `tests/fixtures/weekly_billing_manual.sample.json`。未知金额记为 `null`，不会写成 0；10 美元月预算只统计 `kind=api` 的月累计，订阅与 Token Plan 套餐费不计入预算使用率。条目出现 `balance`、`card_last4`、`account_id` 等白名单外字段，或备注含密钥、长数字串、敏感词，整件拒绝（退出码 2），报错不回显原值。`--dry-run` 只校验并把 JSON 打到标准输出。
 - `ops/scripts/trendradar_to_muse_inbox.py` 把 TrendRadar 的 `output/news/YYYY-MM-DD.db` 增量（`first_crawl_time` 等于最新或 `--slot HH-MM` 指定轮次）转成 `muse_inbox_v1`：
-  `python3 ops/scripts/trendradar_to_muse_inbox.py --db 2026-12-03.db --out-dir <交接仓目录>`。库只读打开；标题清洗、URL 只收平台白名单域的 https 并去跟踪参数；同一 URL 或近似标题跨平台合并；政策/监管优先；含敏感内容的单条被剔除而不是让整件失败；最终复用 `pack_muse_handoff.py` 校验。`--dry-run` 把 payload JSON 打到标准输出、摘要打到标准错误，不写文件。无增量时打印 `no_increment`，退出码 0。输出只含标题和公开链接，未经模型处理，待人工研判。
+  `python3 ops/scripts/trendradar_to_muse_inbox.py --db 2026-12-03.db --out-dir <交接仓目录>`。库只读打开；标题清洗、URL 只收平台白名单域的 https 并去跟踪参数；同一 URL 或近似标题跨平台合并；政策/监管优先；含敏感内容的单条（含标题与来源 URL）被剔除而不是让整件失败；最终复用 `pack_muse_handoff.py` 校验。`--dry-run` 把 payload JSON 打到标准输出、摘要打到标准错误，不写文件。无增量时打印 `no_increment`，退出码 0。输出只含标题和公开链接，未经模型处理，待人工研判。
 
 ## 11 个核心板块状态卡
 
