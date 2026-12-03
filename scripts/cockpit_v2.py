@@ -332,32 +332,40 @@ def _parse_inbox_filename(name: str) -> Optional[datetime]:
 
 
 def _load_muse_drafts(dash: Any) -> Tuple[List[dict], bool]:
-    """读取 vault/inbox/muse/pending/*.json，按交卷时间倒序。"""
-    pdir = _find_dir(dash, "inbox/muse/pending")
-    if pdir is None:
-        return [], False
+    """读取 vault/inbox/muse/{pending,processed}/*.json，按交卷时间倒序。
+
+    pending 是待审交卷；processed 是已消化归档。两者都要读，避免消化后
+    「海外前沿」与「11 板块状态卡」变空。
+    """
     items: List[dict] = []
-    try:
-        files = list(pdir.glob("*.json"))
-    except OSError:
-        return [], True
-    for f in files:
-        data = _read_json(f)
-        if not isinstance(data, dict):
+    inbox_ok = False
+    for folder in ("pending", "processed"):
+        pdir = _find_dir(dash, f"inbox/muse/{folder}")
+        if pdir is None:
             continue
-        text = str(data.get("result_text") or "")
-        first_line = (text.strip().splitlines() or [""])[0]
-        items.append(
-            {
-                "task_id": str(data.get("task_id") or f.stem),
-                "submitted_at": _parse_inbox_filename(f.name) or _mtime(f),
-                "result_text": text,
-                "headline": first_line[:120],
-                "sources": data.get("sources") or [],
-            }
-        )
+        inbox_ok = True
+        try:
+            files = list(pdir.glob("*.json"))
+        except OSError:
+            continue
+        for f in files:
+            data = _read_json(f)
+            if not isinstance(data, dict):
+                continue
+            text = str(data.get("result_text") or "")
+            first_line = (text.strip().splitlines() or [""])[0]
+            items.append(
+                {
+                    "task_id": str(data.get("task_id") or f.stem),
+                    "submitted_at": _parse_inbox_filename(f.name) or _mtime(f),
+                    "result_text": text,
+                    "headline": first_line[:120],
+                    "sources": data.get("sources") or [],
+                    "inbox_folder": folder,
+                }
+            )
     items.sort(key=lambda x: x["submitted_at"], reverse=True)
-    return items, True
+    return items, inbox_ok
 
 
 def _is_overseas_draft(draft: dict) -> bool:
@@ -476,7 +484,7 @@ SECTOR_ALIASES: Dict[str, List[str]] = {
     "silver-economy": ["银发经济", "养老"],
 }
 
-_SECTOR_STATE_LABEL = {"latest": "有最新研报", "pending_review": "待审入库", "missing": "缺失"}
+_SECTOR_STATE_LABEL = {"latest": "有最新研报", "pending_review": "待审入库", "digested": "已消化入库", "missing": "缺失"}
 
 
 def _load_sector_cards(dash: Any) -> Optional[dict]:
@@ -506,7 +514,7 @@ def _sectors_block(dash: Any, now: datetime, drafts: List[dict]) -> dict:
         updated_at = None
     local_drafts = [d for d in drafts if not _is_overseas_draft(d)]
     items: List[dict] = []
-    counts = {"latest": 0, "pending_review": 0, "missing": 0}
+    counts = {"latest": 0, "pending_review": 0, "digested": 0, "missing": 0}
     for card in sector_cards:
         sid = str(card.get("id") or "")
         quant = card.get("quant") or {}
@@ -521,21 +529,35 @@ def _sectors_block(dash: Any, now: datetime, drafts: List[dict]) -> dict:
                     state = "latest"
             except ValueError:
                 pass
-        # 规则二：待审草稿提及该板块（前 400 字别名匹配）
+        # 规则二：草稿提及该板块（前 400 字别名匹配）。
+        # pending 优先标「待审入库」；仅 processed 命中则标「已消化入库」。
         if state != "latest":
+            chosen: Optional[dict] = None
+            chosen_state = "pending_review"
             for draft in local_drafts:
                 head = draft["result_text"][:400]
-                if _match_draft_sector(head, sid):
-                    state = "pending_review"
-                    empty_window = ("空窗" in head or "报空" in head)
-                    pending_draft = {
-                        "task_id": draft["task_id"],
-                        "submitted_at": _iso_utc(draft["submitted_at"]),
-                        "submitted_at_cn": _cn(draft["submitted_at"]),
-                        "headline": draft["headline"],
-                        "empty_window": empty_window,
-                    }
+                if not _match_draft_sector(head, sid):
+                    continue
+                folder = draft.get("inbox_folder") or "pending"
+                if folder == "pending":
+                    chosen = draft
+                    chosen_state = "pending_review"
                     break
+                if chosen is None:
+                    chosen = draft
+                    chosen_state = "digested"
+            if chosen is not None:
+                state = chosen_state
+                head = chosen["result_text"][:400]
+                empty_window = ("空窗" in head or "报空" in head)
+                pending_draft = {
+                    "task_id": chosen["task_id"],
+                    "submitted_at": _iso_utc(chosen["submitted_at"]),
+                    "submitted_at_cn": _cn(chosen["submitted_at"]),
+                    "headline": chosen["headline"],
+                    "empty_window": empty_window,
+                    "inbox_folder": chosen.get("inbox_folder") or "pending",
+                }
         counts[state] += 1
         items.append(
             {
@@ -664,6 +686,11 @@ def _review_queue_block(dash: Any, now: Optional[datetime] = None) -> dict:
         except (TypeError, ValueError):
             dwell = 0.0
         source = str(it.get("source") or "")
+        enqueued_raw = it.get("enqueued_at")
+        enqueued_dt = _parse_dt(enqueued_raw)
+        enqueued_out = enqueued_raw if isinstance(enqueued_raw, str) and enqueued_raw.strip() else (
+            _iso_utc(enqueued_dt) if enqueued_dt else None
+        )
         items.append(
             {
                 "item_id": it.get("item_id"),
@@ -671,7 +698,9 @@ def _review_queue_block(dash: Any, now: Optional[datetime] = None) -> dict:
                 "source_label": _SOURCE_LABELS.get(source, source or "未知"),
                 "title": it.get("title"),
                 "url": it.get("url"),
-                "enqueued_at": it.get("enqueued_at"),
+                "enqueued_at": enqueued_out,
+                "queued_at": enqueued_out,
+                "queued_at_cn": _cn(enqueued_dt) if enqueued_dt else None,
                 "dwell_hours": dwell,
                 "status": it.get("status"),
                 "overdue": dwell > OVERDUE_HOURS,
@@ -1453,7 +1482,7 @@ _FRESH_ITEMS: List[Tuple[str, str, str, str, bool]] = [
     ("quant_signals", "量化信号", "outputs/quant_signals.json", "daily", False),
     ("quant_sync_health", "量化同步健康", "outputs/quant_sync_health.json", "daily", False),
     ("sector_cards", "板块卡片", "outputs/sector_cards.json", "daily", False),
-    ("muse_pending", "Muse 待审交卷", "inbox/muse/pending", "daily", False),
+    ("muse_pending", "Muse 交卷", "inbox/muse/pending", "daily", False),
     ("system_status", "系统状态快照", "outputs/system_status.json", "daily", False),
     ("trend_radar", "热榜雷达", "outputs/trend_radar.json", "daily", True),
     ("curated_candidates", "千问精选", "outputs/curated_candidates.json", "weekly", False),
@@ -1482,7 +1511,11 @@ def _dir_latest_mtime(dash: Any, rel: str) -> Optional[datetime]:
 
 def _freshness_item(key: str, name: str, rel: str, cadence: str, optional: bool, dash: Any, now: datetime) -> dict:
     if key == "muse_pending":
-        updated = _dir_latest_mtime(dash, rel)
+        times = [t for t in (
+            _dir_latest_mtime(dash, "inbox/muse/pending"),
+            _dir_latest_mtime(dash, "inbox/muse/processed"),
+        ) if t is not None]
+        updated = max(times) if times else None
     else:
         updated, _mt = _artifact_times(dash, rel)
     status = assess_artifact(updated, cadence, now)
