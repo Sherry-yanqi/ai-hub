@@ -1,12 +1,13 @@
 # Muse 反向收件箱（Muse Outbox）
 
-本文档说明 ai-hub 驾驶舱 API 新增的 Muse 反向收件箱三个端点。Muse 没有 webhook 入口，因此采用轮询模型：贾维斯将指令写入收件箱，Muse 定时拉取，执行完后回执确认。
+本文档说明 ai-hub 驾驶舱 API 的 Muse 反向收件箱端点。Muse 没有 webhook 入口，因此采用轮询模型：贾维斯将指令写入收件箱，Muse 定时拉取，执行完后回执确认；交卷既可通过公开交接仓拉取，也可经 POST /api/muse/inbox 直接上行。
 
 所有 URL 一律使用占位：
 
 - 服务基址：https://<YOUR_HOST>
 - 拉取指令：https://<YOUR_HOST>/api/muse/outbox
 - 回执确认：https://<YOUR_HOST>/api/muse/ack
+- 上行交卷：https://<YOUR_HOST>/api/muse/inbox
 
 ## 1. 鉴权与令牌
 
@@ -20,6 +21,7 @@
 
 - GET /api/muse/outbox
 - POST /api/muse/ack
+- POST /api/muse/inbox
 
 读取顺序：
 
@@ -50,7 +52,7 @@
 
       {"error":"outbox_write_misconfigured"}
 
-- 若读令牌与写令牌都未配置，GET /api/muse/outbox 和 POST /api/muse/ack 返回 503：
+- 若读令牌与写令牌都未配置，GET /api/muse/outbox、POST /api/muse/ack 和 POST /api/muse/inbox 返回 503：
 
       {"error":"outbox_unconfigured"}
 
@@ -286,6 +288,82 @@ note 会经过出站敏感信息扫描；命中时返回 422：
         "error": "already_acked",
         "status": "failed"
       }
+
+
+### 3.4 POST /api/muse/inbox
+
+Muse 完成任务后，可用读令牌（或写令牌）把 `muse_inbox_v1` 结果直接交到待审区，不必再经 GitHub 推仓。落盘逻辑目录为 `vault/inbox/muse/pending`，与 `ops/scripts/inbox_muse_pull.py` 使用同一套校验和原子写入。该端点只接受 POST；GET、PUT、DELETE、PATCH 返回：
+
+    {"error":"method_not_allowed"}
+
+状态码为 405。未知的 `/api/muse/*` 路径仍返回 404。
+
+请求体必须是 JSON 对象，Content-Length 范围 1 到 65536 字节（64 KiB）。
+
+顶层只允许以下字段，协议校验复用 `inbox_muse_pull.py` 的 `validate_payload`：
+
+- schema：必填，固定为 `muse_inbox_v1`。
+- task_id：必填，1 到 64 位，只含字母、数字、点、下划线和连字符。
+- version：必填，短字符串或 0 到 9999 的整数。
+- result_text：必填，不能是空白。
+- sources：可省略。最多 16 条，每一项只有 `title` 和 `url`，地址必须是不带账号口令的 `https://`。
+
+示例：
+
+    {
+      "schema": "muse_inbox_v1",
+      "task_id": "muse-20261203-demo",
+      "version": "1",
+      "result_text": "这里只放已经脱敏的结论。",
+      "sources": [{"title": "公开来源", "url": "https://example.com/report"}]
+    }
+
+多出字段、缺字段或字段非法时返回 400，`error` 为校验原因码（如 `unknown_field`、`missing_field`、`invalid_schema`、`invalid_task_id`、`invalid_version`、`invalid_result_text`、`invalid_sources`）。校验失败不会落盘。
+
+写入前会对规范化后的内容执行出站敏感信息扫描（`channel="muse_handoff"`）。若命中，返回 400：
+
+    {
+      "error": "sensitive_content",
+      "detail": "<脱敏安全提示>"
+    }
+
+detail 只返回脱敏安全提示，不回显命中原文，也不会落盘。
+
+幂等按规范化内容的 sha256 计算。成功时：
+
+- 新条目返回 201：
+
+      {
+        "ok": true,
+        "status": "accepted",
+        "filename": "<仅文件基名>",
+        "sha256": "<哈希前 12 位>"
+      }
+
+  文件名形如 `YYYYMMDDTHHMMSSZ_` 加 12 位哈希和 `.json`。响应里只有基名，没有绝对路径。目录权限 0o700，文件权限 0o600。写入后可被现有只读源 `inbox_pending_summary` 计数。
+
+- 相同 task_id 且相同内容已在 pending 时，返回 200，不新增文件：
+
+      {
+        "ok": true,
+        "status": "duplicate",
+        "filename": "<已存在文件基名>",
+        "sha256": "<哈希前 12 位>"
+      }
+
+- 相同 task_id 但内容不同时，返回 409，原 pending 文件保留：
+
+      {"error":"task_id_conflict"}
+
+常见错误：
+
+- 400：请求体大小非法、JSON 非法、协议校验失败或敏感内容拦截。
+- 401：Bearer 缺失、格式错误或令牌不匹配。
+- 405：使用了非 POST 方法。
+- 409：同一 task_id 内容冲突。
+- 413：请求体超过 65536 字节。
+- 422：请求体不是 JSON 对象。
+- 503：读令牌与写令牌都未配置（`outbox_unconfigured`），或收件目录不可用、为符号链接或路径逃逸（`inbox_unavailable`）。
 
 ## 4. 安全要求
 

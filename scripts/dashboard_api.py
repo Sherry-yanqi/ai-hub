@@ -34,8 +34,10 @@ else:
 
 if __package__:
     from . import muse_outbox
+    from . import muse_inbox
 else:
     import muse_outbox
+    import muse_inbox
 
 ROOT = Path(__file__).resolve().parents[1]
 VAULT = Path("/home/lixianrui/vault")
@@ -894,6 +896,9 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/muse/outbox":
             muse_outbox.handle_get(self)
             return
+        if url.path == "/api/muse/inbox":
+            muse_inbox.handle_method_not_allowed(self)
+            return
         if url.path == "/api/dashboard/health":
             identity = startup_identity_of(self.server)
             self.reply(200, {
@@ -922,6 +927,9 @@ class Handler(BaseHTTPRequestHandler):
         muse_path = urlsplit(self.path).path
         if muse_path in ("/api/muse/outbox", "/api/muse/ack"):
             muse_outbox.handle_post(self, muse_path)
+            return
+        if muse_path == "/api/muse/inbox":
+            muse_inbox.handle_post(self)
             return
         if urlsplit(self.path).path == "/api/quota-refresh":
             self.reply_quota_refresh()
@@ -971,6 +979,24 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(502, {"error": "ingest_failed"})
         else:
             self.reply(200, result)
+
+    def do_PUT(self):
+        if urlsplit(self.path).path == "/api/muse/inbox":
+            muse_inbox.handle_method_not_allowed(self)
+            return
+        self.send_error(501, "Unsupported method ('PUT')")
+
+    def do_DELETE(self):
+        if urlsplit(self.path).path == "/api/muse/inbox":
+            muse_inbox.handle_method_not_allowed(self)
+            return
+        self.send_error(501, "Unsupported method ('DELETE')")
+
+    def do_PATCH(self):
+        if urlsplit(self.path).path == "/api/muse/inbox":
+            muse_inbox.handle_method_not_allowed(self)
+            return
+        self.send_error(501, "Unsupported method ('PATCH')")
 
     def reply_quota_refresh(self):
         observer = self.server.dashboard._quota_module()
