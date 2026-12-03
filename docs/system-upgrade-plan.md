@@ -14,7 +14,7 @@
 
 - 代码走特性分支和 PR。`AGENTS.md` 要求禁止直接推送 `main`。
 - `.github/workflows/validate.yml` 的工作流和任务都叫 `validate`。它在 pull request，以及推送到 `main`、`codex/**` 时，运行 `python3 -m unittest discover -s tests -v` 和 `bash ops/scripts/validate-repository.sh`。
-- `ops/scripts/validate-repository.sh` 检查 shell 语法、部署清单示例、禁止入库的敏感文件类型，以及明显的密钥样式。
+- `ops/scripts/validate-repository.sh` 检查 shell 语法、部署清单示例、完成声明门禁（`ops/scripts/check_completion_gate.sh`，见 P0 完成声明门禁）、禁止入库的敏感文件类型，以及明显的密钥样式。
 - `scripts/guards/` 提供离线结构门禁，覆盖路径与工具白名单、参数和证据完整性。`AGENTS.md` 写明：结构校验通过不等于生产权限已经开通，历史批准不能重放。
 - 隐私外发红线和助手权限边界，目前写在 `AGENTS.md` 的条文里。
 - `skills/task-evidence-acceptance/SKILL.md` 和 `AGENTS.md` 第 8 节已有「两正一反」以及「一次性偏好不写入长期规则」的文字。第 3 项要补的是入库前必须考过的流程，现有文字在该流程落地前仍止于书面要求。
@@ -22,7 +22,7 @@
 
 ## 实施路线与优先级
 
-按依赖排顺序。P0 没有强制拦住不合规合并时，后面的门禁都还是软约束。除已完成的 P0 外，其余各项仍是「已纳入更新计划（待实施）」。P2 可以并行，投入保持低。
+按依赖排顺序。P0 没有强制拦住不合规合并时，后面的门禁都还是软约束。除已完成的 P0 前置硬锁和进行中的 P0 完成声明门禁外，其余各项仍是「已纳入更新计划（待实施）」。P2 可以并行，投入保持低。
 
 ### P0 前置硬锁
 
@@ -42,6 +42,37 @@
 
 本区块由 `scripts/sync_branch_protection_doc.py` 生成，由 `.github/workflows/sync-branch-protection-doc.yml` 每日巡检刷新，请勿手改。
 <!-- AUTO-SYNC:P0-BRANCH-PROTECTION:END -->
+
+三处对账证据（人工核验记录，位于自动区块之外，不会被自动刷新覆盖；缺任何一处都不能标为已完成）：
+
+1. CI 绿 / PR：PR #37（`validate` CI 通过，合并提交 `86b4e9b`）。
+2. 线上验活：Repository Ruleset `Protect main`（#28545018）实查 2026-12-04 00:34（UTC+8），`enforcement=active`、必需检查 `validate`、`bypass_actors: []`；实查依据是规则集 API 的实时返回，不是文档快照。
+3. 文档同步：上方 AUTO-SYNC 区块与线上规则集核对后落盘，之后由每日巡检继续对账（文档同步记录以区块内的最近核验时间为准）。
+
+### P0 完成声明门禁（「已完成」三处对账铁律）
+
+状态：进行中（实施 PR 待合入 `main`，合入并经 `validate` 实测拦截后再转已完成）
+
+P0 级硬锁，与上一条并列。任何助手或人在口头或书面声明某个条目「已完成」之前，必须同时具备三处对账证据，缺一不可，禁止仅凭文档快照报完成：
+
+1. CI 绿 / PR 证据：明确的 PR 号（如 `PR #37`），且该 PR 的 `validate` CI 通过。
+2. 部署 / 线上验活证据：线上 API、规则集或服务的实时验活记录（例如 Ruleset ID 加实查时间，或部署验活报告），不接受文档自证或历史快照。
+3. 文档同步证据：本文档与实时状态源完成核对并落盘。
+
+门禁机制：
+
+- `scripts/guards/doc_completion_guard.py` 解析本文档，找出所有 `状态：已完成` 的条目，逐条检查上面三类证据；任一条目缺证据就输出条目名、缺失项和修复方向，并以退出码 1 阻断。待实施、进行中、未开始、未生效的条目不检查。
+- 入口 `bash ops/scripts/check_completion_gate.sh`：无参数是全仓模式，已接入 `ops/scripts/validate-repository.sh`，因此在每个 PR 的 `validate` 必需检查（`Protect main`）里强制运行；`--task <关键词> --pr <PR号> --verify-record <记录> [--ci-status pass|fail]` 是单任务验收模式，用于助手声明完成之前，三项（PR 的 CI 全绿、验活记录存在、本文档里该任务状态为已完成且引用同一 PR 号）缺一即非零退出。
+- 不改 `validate` 工作流的命令结构，也不改任何生产配置。
+- 单测见 `tests/test_doc_completion_guard.py`。
+
+反面案例：[`docs/anti-patterns/doc-truth-drift-20261204.md`](anti-patterns/doc-truth-drift-20261204.md)（2026-12-04 文档滞后事件：手工快照、旧接口漏读、无自动钩子，助手把文档当真值）。
+
+验收标准：
+
+- 全仓模式能拦住「已完成」缺 PR 号、缺 CI 通过说明、缺验活记录或缺文档同步记录的条目，并指出条目名。
+- 单任务验收模式在 CI 未通过、验活记录缺失、文档状态不一致任一情况下返回非零。
+- 门禁随 `validate` 运行；合入后 `main` 上的 `validate` 实测通过，且用故意缺证据的文档实测被拦截。
 
 目标：打开 GitHub `main` 分支保护里的「必需状态检查」，绑定现有 CI `validate`。检查不通过就不能合并。这一步只接已经在跑的测试和仓库校验。该项已落地，上面的区块是实时核验记录，不要手改。
 
@@ -162,3 +193,5 @@ P0 生效后做两件事，可以分次提交：第 4 项的敏感数据防外�
 2026-12-02 结合 DeepSeek 评审意见修订优先级与验收细则。
 
 2026-12-04 补记：P0 实际已在 2026-12-02 由 Repository Ruleset 落地，文档当时漏更新。已把 P0 状态改为由 `scripts/sync_branch_protection_doc.py` 生成，并新增 `.github/workflows/sync-branch-protection-doc.yml` 每日巡检，发现与线上不一致时自动开 PR 刷新。`validate` 工作流和分支保护设置均未改动。
+
+2026-12-04 再补记：把上述误判沉淀为机器硬规则，新增「已完成」三处对账铁律、`scripts/guards/doc_completion_guard.py` 门禁与 `ops/scripts/check_completion_gate.sh` 入口，并写入反面案例 `docs/anti-patterns/doc-truth-drift-20261204.md`。`validate` 工作流命令结构、分支保护设置和线上配置均未改动。
