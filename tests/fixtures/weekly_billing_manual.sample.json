@@ -1,0 +1,24 @@
+{
+  "currency": "USD",
+  "monthly_budget_usd": 10,
+  "entries": [
+    {
+      "provider": "deepseek",
+      "plan": "pay_as_you_go",
+      "kind": "api",
+      "week_spend_usd": 1.23,
+      "month_to_date_usd": 3.2,
+      "used_percent": null,
+      "note": "example"
+    },
+    {
+      "provider": "anthropic",
+      "plan": "pro",
+      "kind": "subscription",
+      "week_spend_usd": null,
+      "month_to_date_usd": null,
+      "used_percent": null,
+      "note": null
+    }
+  ]
+}
