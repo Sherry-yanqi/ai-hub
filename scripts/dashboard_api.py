@@ -32,6 +32,11 @@ else:
         sanitize_identity, strip_log_fields, summary_reason,
     )
 
+if __package__:
+    from . import muse_outbox
+else:
+    import muse_outbox
+
 ROOT = Path(__file__).resolve().parents[1]
 VAULT = Path("/home/lixianrui/vault")
 CACHE_CONTROL = "no-store, max-age=0"
@@ -623,6 +628,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if url.path == "/api/muse/outbox":
+            muse_outbox.handle_get(self)
+            return
         if url.path == "/api/dashboard/health":
             identity = startup_identity_of(self.server)
             self.reply(200, {
@@ -649,6 +657,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
     def do_POST(self):
+        muse_path = urlsplit(self.path).path
+        if muse_path in ("/api/muse/outbox", "/api/muse/ack"):
+            muse_outbox.handle_post(self, muse_path)
+            return
         if urlsplit(self.path).path == "/api/quota-refresh":
             self.reply_quota_refresh()
             return
