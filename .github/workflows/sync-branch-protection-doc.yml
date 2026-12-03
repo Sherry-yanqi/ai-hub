@@ -1,0 +1,74 @@
+name: Sync P0 branch protection doc
+
+# 每日巡检：把 GitHub 上 main 的分支保护/规则集状态回写进 docs/system-upgrade-plan.md。
+# 只改该文档；不改 validate 工作流，也不改任何分支保护设置。
+# Protect main 禁止直推 main，所以有漂移时只推固定同步分支并开/更新 PR，由人工或既定授权合并。
+#
+# 令牌权限边界（2026-12-04 用 curl 无令牌实测，本仓是公开仓）：
+#   - GET /rulesets、/rulesets/{id} 无需令牌即可读（HTTP 200），默认 GITHUB_TOKEN 足够；
+#     但响应里不含 bypass_actors，脚本会沿用文档里上次管理员核验的记录，不会编造。
+#   - GET /branches/main/protection（旧版分支保护）无令牌返回 HTTP 401，仅在没有规则集时作为兜底，读不到视为未发现。
+#   - 默认 GITHUB_TOKEN 推送的分支/创建的 PR 不会触发 pull_request 工作流，所以同步 PR 上的 `validate`
+#     可能不会自动运行。如要自动跑，请配置可选 Secret SYNC_PR_TOKEN（仅 contents:write + pull_requests:write 的
+#     细粒度令牌）；未配置时，PR 需由人工关闭再重开（或 Update branch）来触发 validate。该行为在首次运行后见 PR 说明。
+
+on:
+  schedule:
+    - cron: '30 0 * * *'   # UTC 00:30 = 北京时间 08:30
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-branch-protection-doc
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      SYNC_BRANCH: chore/auto-sync-p0-branch-protection
+      DOC: docs/system-upgrade-plan.md
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_PR_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Refresh the P0 block from the live API
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/sync_branch_protection_doc.py --write
+
+      - name: Open or update the sync PR when the doc drifted
+        env:
+          GH_TOKEN: ${{ secrets.SYNC_PR_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- "$DOC"; then
+            echo "文档与线上状态一致，无需 PR。"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$SYNC_BRANCH"
+          git add -- "$DOC"
+          git commit -m "docs: sync P0 branch protection status from GitHub"
+          git push --force-with-lease origin "$SYNC_BRANCH" || git push --force origin "$SYNC_BRANCH"
+          PR_NUM=$(gh pr list --head "$SYNC_BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if [ -n "$PR_NUM" ]; then
+            echo "已有 PR #$PR_NUM，分支已更新，不重复创建。"
+            exit 0
+          fi
+          gh pr create --base main --head "$SYNC_BRANCH" \
+            --title "docs: 同步 P0 分支保护状态（自动）" \
+            --body "由 sync-branch-protection-doc 工作流自动生成：线上分支保护状态与 docs/system-upgrade-plan.md 不一致，已按 GitHub API 刷新 AUTO-SYNC 区块。只改该文档。若 validate 未自动运行（默认令牌推送不触发），请关闭再重开此 PR。"
