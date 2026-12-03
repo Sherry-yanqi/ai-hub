@@ -148,7 +148,24 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
 .evidence-item{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:.6rem .75rem;margin-bottom:.5rem}
 .drawer iframe{width:100%;height:52vh;border:1px solid var(--line);border-radius:8px;margin-top:.6rem}
 
-@media(max-width:960px){.grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-4,.safe-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.page-lead{margin:0 0 1rem;color:var(--muted);font-size:.88rem}
+.gap-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;margin-bottom:1rem}
+.gap-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:.75rem .9rem;box-shadow:var(--shadow)}
+.gap-card .kpi-title{color:var(--muted);font-size:.75rem}
+.gap-card .kpi-num{font-size:1.15rem;font-weight:730;margin-top:.2rem}
+.gap-card.is-alert{border-color:var(--amber);background:var(--amber-soft)}
+.gap-card.is-gap{border-color:var(--red);background:var(--red-soft)}
+.safe-jumps{display:flex;flex-wrap:wrap;gap:.45rem;margin:.65rem 0 0}
+.safe-jumps button{font-size:.78rem;padding:.2rem .6rem;min-height:1.8rem}
+.missing-flag{display:inline-flex;align-items:center;font-size:.72rem;font-weight:700;letter-spacing:.02em;padding:.12rem .45rem;border-radius:999px;background:var(--red-soft);color:var(--red-text);border:1px solid var(--red)}
+.fetch-flag{display:inline-flex;align-items:center;font-size:.72rem;font-weight:700;padding:.12rem .45rem;border-radius:999px;background:var(--amber-soft);color:var(--amber-text);border:1px solid var(--amber)}
+.sector-card.is-missing{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+.sector-card.is-fetching{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber)}
+.review-row{display:flex;justify-content:space-between;gap:.75rem;flex-wrap:wrap;padding:.55rem 0;border-bottom:1px solid var(--line)}
+@media(max-width:960px){.gap-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.gap-summary{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:960px){.grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-4,.safe-fields,.gap-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){.grid-2,.grid-3,.grid-4,.safe-fields{grid-template-columns:minmax(0,1fr)}.primary-nav{order:3;width:100%;justify-content:space-between}.primary-nav button{flex:1;text-align:center}}
 </style>
 </head>
@@ -159,10 +176,11 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
     <h1>ai-hub 决策驾驶舱</h1>
   </div>
   <nav class="primary-nav" aria-label="主工作台">
-    <button type="button" data-tab="cockpit" class="active">投研驾驶舱</button>
-    <button type="button" data-tab="intel">情报与进展</button>
-    <button type="button" data-tab="arch">架构</button>
-    <button type="button" data-tab="ops">系统运维</button>
+    <button type="button" data-tab="arch">当前架构</button>
+    <button type="button" data-tab="gaps" class="active">目标与缺口</button>
+    <button type="button" data-tab="steps">推进步骤</button>
+    <button type="button" data-tab="progress">具体进展</button>
+    <button type="button" data-tab="review">本次待审</button>
   </nav>
   <div class="header-actions">
     <div class="sync-chip" aria-live="polite">
@@ -185,10 +203,55 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
     </div>
     <p id="safe-status-sentence" class="safe-status-sentence" aria-live="polite" hidden></p>
     <div id="safe-status-fields" class="safe-fields"></div>
+    <div id="safe-status-jumps" class="safe-jumps" aria-label="缺口与待审摘要">
+      <button type="button" data-jump="gaps">缺研报 缺测</button>
+      <button type="button" data-jump="review">待审 缺测</button>
+      <button type="button" data-jump="review" id="safe-dwell-jump" hidden>滞留告警</button>
+    </div>
   </div>
 
-  <!-- 1. 投研驾驶舱（默认首页） -->
-  <section id="cockpit">
+
+  <!-- 1. 当前架构 -->
+  <section id="arch" hidden>
+    <p class="page-lead">用业务语言说明中枢如何汇入驾驶舱，以及简报是否新鲜。下方服务健康只证明系统是否在转，不是运维控制台。</p>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">当前架构简报</h2>
+        <button type="button" id="briefing-copy">复制给其他模型</button>
+      </div>
+      <div id="arch-briefing"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">历史档案</h2>
+        <button type="button" id="arch-archive-open">查看历史档案</button>
+      </div>
+      <p class="panel-sub">context/my_architecture.md 是历史档案，可能落后，不是当前架构。</p>
+      <pre id="arch-archive" class="log-box" hidden></pre>
+    </div>
+  
+    <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">服务与端口健康</h2>
+          <span id="probe-status" class="panel-sub"></span>
+        </div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead><tr><th>组件</th><th>端点</th><th>状态</th></tr></thead>
+            <tbody id="ops-services-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      
+  </section>
+
+  <!-- 2. 目标与缺口（默认首页） -->
+  <section id="gaps">
+
+    <p class="page-lead">本页把投研图、板块状态和额度观测放在一起，先看哪些缺口还不能当活数据用。规划中的覆盖率、滞留和省时指标若无数据源，一律标待建基线或缺测，不用 0 冒充。</p>
+    <div id="gap-summary" class="gap-summary" aria-label="缺口摘要"></div>
+
     <div class="grid-2">
       <div class="panel">
         <div class="panel-head">
@@ -223,6 +286,7 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
           <button type="button" class="pill-btn" data-sfilter="core">核心配置</button>
           <button type="button" class="pill-btn" data-sfilter="satellite">卫星弹性</button>
           <button type="button" class="pill-btn" data-sfilter="updated">有研报动态</button>
+          <button type="button" class="pill-btn" data-sfilter="missing">缺研报 / 待抓取</button>
         </div>
       </div>
       <div id="sector-grid" class="grid-3"></div>
@@ -245,57 +309,34 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
       <div id="quant-health-banner"></div>
       <div id="quant-grid" class="grid-3"></div>
     </div>
+  
   </section>
 
-  <!-- 2. 情报与进展 -->
-  <section id="intel" hidden>
+  <!-- 3. 推进步骤 -->
+  <section id="steps" hidden>
+
+    <p class="page-lead">按当前、紧接着、再往后排列推进步骤。阶段说明是业务分层，任务状态来自路线图数据，不把过期台账写死在页面里。</p>
     <div class="panel">
       <div class="panel-head">
-        <div class="pill-bar">
-          <button type="button" class="pill-btn active" data-imode="curated">千问精选情报</button>
-          <button type="button" class="pill-btn" data-imode="reports">研报与周报</button>
-          <button type="button" class="pill-btn" data-imode="media">内容与商机</button>
-          <button type="button" class="pill-btn" data-imode="roadmap">演进路线图</button>
-        </div>
-        <span id="intel-summary" class="panel-sub"></span>
+        <h2 class="panel-title">演进路线图</h2>
+        <span id="steps-summary" class="panel-sub"></span>
       </div>
       <div id="roadmap-bar-box" hidden></div>
-      <div class="controls">
-        <input id="intel-search" type="search" placeholder="搜索标题、关键词、分类或业务域...">
-        <select id="intel-cat"><option value="">全部分类</option></select>
-        <select id="intel-status">
-          <option value="">全部状态</option>
-          <option value="unmarked">未处理 / 待办</option>
-          <option value="star">待深研</option>
-          <option value="adopt">已纳入 / 已完成</option>
-          <option value="hide">已忽略</option>
-        </select>
+      <div id="steps-phases" class="pill-bar" aria-label="推进阶段">
+        <span class="tier-tag">当前</span>
+        <span class="tier-tag">紧接着</span>
+        <span class="tier-tag">再往后</span>
       </div>
-      <div id="intel-list"></div>
+      <div id="steps-list"></div>
     </div>
+
   </section>
 
-  <!-- 架构简报：默认视图，历史档案需另行打开 -->
-  <section id="arch" hidden>
-    <div class="panel">
-      <div class="panel-head">
-        <h2 class="panel-title">当前架构简报</h2>
-        <button type="button" id="briefing-copy">复制给其他模型</button>
-      </div>
-      <div id="arch-briefing"></div>
-    </div>
-    <div class="panel">
-      <div class="panel-head">
-        <h2 class="panel-title">历史档案</h2>
-        <button type="button" id="arch-archive-open">查看历史档案</button>
-      </div>
-      <p class="panel-sub">context/my_architecture.md 是历史档案，可能落后，不是当前架构。</p>
-      <pre id="arch-archive" class="log-box" hidden></pre>
-    </div>
-  </section>
+  <!-- 4. 具体进展 -->
+  <section id="progress" hidden>
 
-  <!-- 3. 系统运维 -->
-  <section id="ops" hidden>
+    <p class="page-lead">先看已经落地的功能更新和工作账本，再核对情报列表、PR/CI 与产物新鲜度。</p>
+    
     <div id="ops-kpi" class="grid-4"></div>
     <div class="panel">
       <div class="panel-head">
@@ -313,24 +354,13 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
     <div class="grid-2">
       <div class="panel">
         <div class="panel-head">
-          <h2 class="panel-title">服务与端口健康</h2>
-          <span id="probe-status" class="panel-sub"></span>
-        </div>
-        <div style="overflow-x:auto">
-          <table>
-            <thead><tr><th>组件</th><th>端点</th><th>状态</th></tr></thead>
-            <tbody id="ops-services-tbody"></tbody>
-          </table>
-        </div>
-      </div>
-      <div class="panel">
-        <div class="panel-head">
           <h2 class="panel-title">PR 审核与 CI 门禁</h2>
           <span id="gate-summary" class="panel-sub"></span>
         </div>
         <div id="ops-ci-box"></div>
       </div>
     </div>
+
 
     <div class="panel">
       <div class="panel-head">
@@ -364,7 +394,61 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
       </div>
       <div id="ops-doc-content" class="log-box"></div>
     </div>
+  
+    <div id="intel">
+<div class="panel">
+      <div class="panel-head">
+        <div class="pill-bar">
+          <button type="button" class="pill-btn active" data-imode="curated">千问精选情报</button>
+          <button type="button" class="pill-btn" data-imode="reports">研报与周报</button>
+          <button type="button" class="pill-btn" data-imode="media">内容与商机</button>
+        </div>
+        <span id="intel-summary" class="panel-sub"></span>
+      </div>
+      <div class="controls">
+        <input id="intel-search" type="search" placeholder="搜索标题、关键词、分类或业务域...">
+        <select id="intel-cat"><option value="">全部分类</option></select>
+        <select id="intel-status">
+          <option value="">全部状态</option>
+          <option value="unmarked">未处理 / 待办</option>
+          <option value="star">待深研</option>
+          <option value="adopt">已纳入 / 已完成</option>
+          <option value="hide">已忽略</option>
+        </select>
+      </div>
+      <div id="intel-list"></div>
+    </div>
+    </div>
+
   </section>
+
+  <!-- 5. 本次待审 -->
+  <section id="review" hidden>
+
+    <p class="page-lead">专门消化外部情报与缺数状态。这里只展示计数、时间和已脱敏的只读预览，不提供批准或拒绝。</p>
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">队列健康与交接摘要</h2>
+        <span class="panel-sub">只读计数与时间</span>
+      </div>
+      <div id="review-health"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">缺研报 / 待抓取名单</h2>
+      </div>
+      <div id="review-gaps"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">待审预览</h2>
+        <span class="panel-sub">命中脱敏规则的条目已跳过</span>
+      </div>
+      <div id="review-preview"></div>
+    </div>
+
+  </section>
+
 </main>
 
 <textarea id="copy-fallback" hidden readonly aria-label="请手动复制"></textarea>
@@ -397,7 +481,7 @@ function storedRecord(key) {
 function store(key, value) { try { localStorage.setItem(key, value); } catch {} }
 
 const state = {
-  page: 'cockpit',
+  page: 'gaps',
   sectorFilter: 'all',
   intelMode: 'curated',
   opsDocTab: 'OPERATIONS.md',
@@ -415,7 +499,7 @@ const state = {
   safeSummaryAttempted: false,
   lastUpdated: null,
   opsDocsCache: {},
-  live: { sectors: null, curated: null, raw: null, quant: null, quantHealth: null, roadmap: null, sysStatus: null, report: '', briefing: null, deepDives: null, baseline: null, github: null, gates: null, reports: null, workLedger: null, buildLog: null, quota: null },
+  live: { sectors: null, curated: null, raw: null, quant: null, quantHealth: null, roadmap: null, sysStatus: null, report: '', briefing: null, deepDives: null, baseline: null, github: null, gates: null, reports: null, workLedger: null, buildLog: null, quota: null, reviewHealth: null, inboxPending: null, reviewPreview: null },
   quotaHold: false,
   repoProfiles: Object.create(null),
   buildLogFailed: false,
@@ -472,7 +556,10 @@ const SOURCES = {
   github: ['github'],
   workLedger: ['work_ledger'],
   gates: ['outputs/pr_review_status.json'],
-  reports: ['outputs/research_reports.json', 'items']
+  reports: ['outputs/research_reports.json', 'items'],
+  reviewHealth: ['review_queue_health'],
+  inboxPending: ['inbox_pending_summary'],
+  reviewPreview: ['review_queue_preview']
 };
 
 /* --- Registry Parser Contract (Verified by tests/test_dashboard_modules.py) --- */
@@ -1336,6 +1423,220 @@ function getSectorPayload() {
   return state.live.sectors || state.moduleData['sector-cards'] || null;
 }
 
+
+function previewItems() {
+  const payload = state.live.reviewPreview;
+  return records(payload && payload.items);
+}
+
+function isMissingReport(sector) {
+  const date = sector && sector.last_report_date;
+  const evidence = sector && sector.evidence_chain;
+  return !date || !Array.isArray(evidence) || !evidence.length;
+}
+
+function isPendingFetch(sectorName, items) {
+  if (!sectorName || !Array.isArray(items)) return false;
+  return items.some(item => item && String(item.title || '').includes(sectorName));
+}
+
+function sectorGapKind(sector) {
+  const name = text(sector && sector.name);
+  if (isPendingFetch(name, previewItems())) return 'fetching';
+  if (isMissingReport(sector)) return 'missing';
+  return '';
+}
+
+function measuredOrMissing(value, ok) {
+  return ok ? value : '缺测';
+}
+
+function renderGapSummary() {
+  const box = byId('gap-summary');
+  if (!box) return;
+  const sectors = records(getSectorPayload()?.sectors);
+  const missing = sectors.filter(isMissingReport).length;
+  const fetching = sectors.filter(s => sectorGapKind(s) === 'fetching').length;
+  const health = object(state.live.reviewHealth) ? state.live.reviewHealth : null;
+  const inbox = object(state.live.inboxPending) ? state.live.inboxPending : null;
+  const healthFailed = Boolean(state.failures.reviewHealth);
+  const inboxFailed = Boolean(state.failures.inboxPending);
+  const pendingCount = !healthFailed && health && typeof health.pending_count === 'number' ? health.pending_count : null;
+  const museCount = !inboxFailed && inbox && typeof inbox.count === 'number' ? inbox.count : null;
+  const quota = object(state.live.quota) ? state.live.quota : null;
+  const providers = records(quota && quota.providers);
+  const quotaIssues = providers.filter(item => item.status === 'unavailable' || item.status === 'stale' || item.status === 'unconfigured').length;
+  const quotaLabel = state.failures.quota
+    ? '缺测'
+    : (providers.length ? `${quotaIssues} 项缺测/过期` : '缺测');
+  const cards = [
+    ['缺研报', String(missing) + (fetching ? `（其中待抓取 ${fetching}）` : ''), missing ? 'is-gap' : ''],
+    ['待审积压', pendingCount == null ? '缺测' : String(pendingCount), (health && health.alert_over_12h) ? 'is-alert' : ''],
+    ['Muse 待取件', museCount == null ? '缺测' : String(museCount), ''],
+    ['额度缺测/过期', quotaLabel, quotaIssues ? 'is-alert' : ''],
+    ['覆盖率基线', '待建基线', ''],
+    ['滞留基线', '待建基线', ''],
+    ['省时指标', '缺测', '']
+  ];
+  box.replaceChildren(...cards.map(([title, value, cls]) => el('div', { class: 'gap-card' + (cls ? ' ' + cls : '') },
+    el('div', { class: 'kpi-title' }, title),
+    el('div', { class: 'kpi-num' }, value)
+  )));
+}
+
+function renderGaps() {
+  renderGapSummary();
+  renderCockpit();
+}
+
+function renderSteps() {
+  const listEl = byId('steps-list');
+  const barBox = byId('roadmap-bar-box');
+  const summary = byId('steps-summary');
+  if (!listEl || !barBox || !summary) return;
+  const rm = state.live.roadmap;
+  const tasks = records(rm?.tasks);
+  if (!tasks.length) {
+    summary.textContent = '';
+    barBox.hidden = true;
+    listEl.replaceChildren(empty('暂无路线图任务。', 'roadmap'));
+    return;
+  }
+  const doneCnt = tasks.filter(isTaskDone).length;
+  const pct = Math.round((doneCnt / tasks.length) * 100);
+  summary.textContent = `已完成 ${doneCnt} / ${tasks.length}（${pct}%）`;
+  barBox.hidden = false;
+  barBox.replaceChildren(
+    el('div', { style: 'margin-bottom:.75rem' },
+      el('div', { class: 'stack-track' }, el('div', { class: 'stack-seg', style: `width:${pct}%;background:var(--green)` }))
+    )
+  );
+  listEl.replaceChildren(...tasks.map((t, i) => {
+    const done = isTaskDone(t);
+    const taskTag = valueTag('任务', t);
+    const phase = text(t.phase) || text(t.horizon) || text(t.priority);
+    const key = detail('rm:' + i, t.title, [omitExpectedReturn(t.detail), t.prompt, '价值标签：' + taskTag.label, '验证：' + taskTag.verify].filter(Boolean).join('\n\n'), [t.priority, t.domain, t.target_repo], safeRemote(t.url));
+    const card = el('article', { class: 'item-card' + (done ? ' dimmed' : '') },
+      el('div', { class: 'card-top' },
+        el('strong', null, t.title),
+        el('div', { class: 'pill-bar' }, phase ? badge('todo', phase) : null, badge(t.priority, t.priority), badge(done ? 'done' : 'todo'))
+      ),
+      el('div', { class: 'panel-sub', style: 'margin:.2rem 0' }, [t.domain, t.target_repo].filter(Boolean).join(' · ')),
+      t.detail ? el('p', { class: 'card-note has-delta' }, omitExpectedReturn(t.detail)) : null,
+      el('p', { class: 'panel-sub' }, '价值标签：' + valueTag('任务').label),
+      el('p', { class: 'panel-sub' }, '验证：' + valueTag('任务').verify),
+      el('div', { class: 'item-actions' },
+        el('button', { type: 'button', 'data-tact': 'toggle', 'data-tid': t.id, class: done ? 'on-mark' : '' }, done ? '已完成' : '标记完成'),
+        t.prompt ? el('button', { type: 'button', 'data-tact': 'copy', 'data-prompt': t.prompt }, '复制派活指令') : null,
+        jarvisButton({
+          type: '任务', title: t.title, id: t.id, module: 'ai-hub', repo: t.target_repo,
+          context: t.detail, version: followUpVersion()
+        })
+      )
+    );
+    card.addEventListener('click', e => { if (!e.target.closest('button,a')) openDetail(key); });
+    return card;
+  }));
+}
+
+function renderReview() {
+  const healthBox = byId('review-health');
+  const gapBox = byId('review-gaps');
+  const previewBox = byId('review-preview');
+  if (!healthBox || !gapBox || !previewBox) return;
+  const health = object(state.live.reviewHealth) ? state.live.reviewHealth : null;
+  const inbox = object(state.live.inboxPending) ? state.live.inboxPending : null;
+  const healthFailed = Boolean(state.failures.reviewHealth);
+  const inboxFailed = Boolean(state.failures.inboxPending);
+  const rows = [];
+  if (healthFailed) {
+    rows.push(el('p', { class: 'panel-sub' }, '待审队列健康：缺测', el('button', { type: 'button', class: 'icon-btn', 'data-retry': 'reviewHealth' }, '重试')));
+  } else if (health) {
+    rows.push(el('div', { class: 'gap-summary' },
+      el('div', { class: 'gap-card' }, el('div', { class: 'kpi-title' }, '待审积压'), el('div', { class: 'kpi-num' }, String(health.pending_count ?? '缺测'))),
+      el('div', { class: 'gap-card' + (health.alert_over_12h ? ' is-alert' : '') }, el('div', { class: 'kpi-title' }, '最长滞留（小时）'), el('div', { class: 'kpi-num' }, health.max_dwell_hours == null ? '—' : String(health.max_dwell_hours))),
+      el('div', { class: 'gap-card' }, el('div', { class: 'kpi-title' }, '12 小时告警'), el('div', { class: 'kpi-num' }, health.alert_over_12h ? '是' : '否')),
+      el('div', { class: 'gap-card' }, el('div', { class: 'kpi-title' }, '近 24 小时已消化'), el('div', { class: 'kpi-num' }, String(health.digested_24h ?? '缺测'))),
+      el('div', { class: 'gap-card' }, el('div', { class: 'kpi-title' }, '近 24 小时超时拒收'), el('div', { class: 'kpi-num' }, String(health.timeout_rejected_24h ?? '缺测')))
+    ));
+  } else {
+    rows.push(el('p', { class: 'panel-sub' }, '待审队列健康：缺测'));
+  }
+  if (inboxFailed) {
+    rows.push(el('p', { class: 'panel-sub' }, 'Muse 待取件：缺测', el('button', { type: 'button', class: 'icon-btn', 'data-retry': 'inboxPending' }, '重试')));
+  } else if (inbox) {
+    rows.push(el('p', { class: 'card-note has-delta' },
+      'Muse 待取件 ' + (typeof inbox.count === 'number' ? inbox.count : '缺测') +
+      ' · 最旧 ' + (inbox.oldest_at ? fmtTime(inbox.oldest_at) : '—') +
+      ' · 最新 ' + (inbox.newest_at ? fmtTime(inbox.newest_at) : '—')
+    ));
+  } else {
+    rows.push(el('p', { class: 'panel-sub' }, 'Muse 待取件：缺测'));
+  }
+  healthBox.replaceChildren(...rows);
+
+  const sectors = records(getSectorPayload()?.sectors);
+  const gapRows = sectors.map(s => {
+    const kind = sectorGapKind(s);
+    if (!kind) return null;
+    return el('div', { class: 'review-row' },
+      el('span', null, text(s.name) || '未命名板块'),
+      kind === 'fetching' ? el('span', { class: 'fetch-flag' }, '待抓取') : el('span', { class: 'missing-flag' }, '缺研报')
+    );
+  }).filter(Boolean);
+  gapBox.replaceChildren(...(gapRows.length ? gapRows : [el('div', { class: 'empty' }, '本轮无缺研报')]));
+
+  const items = previewItems();
+  const skipped = object(state.live.reviewPreview) && typeof state.live.reviewPreview.skipped_count === 'number'
+    ? state.live.reviewPreview.skipped_count : 0;
+  if (state.failures.reviewPreview) {
+    previewBox.replaceChildren(empty('待审预览暂不可用。', 'reviewPreview'));
+    return;
+  }
+  if (!items.length) {
+    previewBox.replaceChildren(
+      el('div', { class: 'empty' }, '本轮无待审'),
+      skipped ? el('p', { class: 'panel-sub' }, `已脱敏跳过 ${skipped} 条`) : null
+    );
+    return;
+  }
+  previewBox.replaceChildren(
+    ...items.map(item => {
+      const url = safeRemote(item.url);
+      return el('div', { class: 'review-row' },
+        el('div', null,
+          el('strong', null, text(item.title) || '未命名条目'),
+          el('div', { class: 'panel-sub' }, [item.source, item.status, item.enqueued_at ? fmtTime(item.enqueued_at) : '', typeof item.dwell_hours === 'number' ? `滞留 ${item.dwell_hours} 小时` : ''].filter(Boolean).join(' · '))
+        ),
+        url ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, '打开链接') : null
+      );
+    }),
+    skipped ? el('p', { class: 'panel-sub' }, `已脱敏跳过 ${skipped} 条`) : null
+  );
+}
+
+function renderProgress() {
+  renderIntel();
+  renderOps();
+}
+
+function renderSafeJumps() {
+  const box = byId('safe-status-jumps');
+  if (!box) return;
+  const sectors = records(getSectorPayload()?.sectors);
+  const missing = sectors.filter(isMissingReport).length;
+  const health = object(state.live.reviewHealth) ? state.live.reviewHealth : null;
+  const healthFailed = Boolean(state.failures.reviewHealth);
+  const pending = !healthFailed && health && typeof health.pending_count === 'number' ? health.pending_count : null;
+  const alert = Boolean(health && health.alert_over_12h);
+  const buttons = [
+    el('button', { type: 'button', 'data-jump': 'gaps' }, '缺研报 ' + String(missing)),
+    el('button', { type: 'button', 'data-jump': 'review' }, '待审 ' + (pending == null ? '缺测' : String(pending)))
+  ];
+  if (alert) buttons.push(el('button', { type: 'button', 'data-jump': 'review' }, '滞留告警'));
+  box.replaceChildren(...buttons);
+}
+
 function renderCockpit() {
   const payload = getSectorPayload();
   const sectors = records(payload?.sectors);
@@ -1354,6 +1655,7 @@ function renderCockpit() {
     if (state.sectorFilter === 'core') return s.tier === 'core';
     if (state.sectorFilter === 'satellite') return s.tier === 'satellite';
     if (state.sectorFilter === 'updated') return Boolean(text(s.marginal_change) || (Array.isArray(s.evidence_chain) && s.evidence_chain.length));
+    if (state.sectorFilter === 'missing') return isMissingReport(s) || sectorGapKind(s) === 'fetching';
     return true;
   }).sort((a, b) => (a.quant?.momentum_rank ?? 99) - (b.quant?.momentum_rank ?? 99));
 
@@ -1370,14 +1672,16 @@ function renderCockpit() {
       const below = q.ma10_above === false;
       const warn = text(s.marginal_change).startsWith('风险：') || s.status === 'warning';
       const delta = omitExpectedReturn(text(s.marginal_change) || text(s.current_thesis));
+      const gapKind = sectorGapKind(s);
 
       const card = el('article', {
-        class: 'sector-card' + (warn ? ' is-warn' : above ? ' is-bull' : ''),
+        class: 'sector-card' + (gapKind === 'missing' ? ' is-missing' : gapKind === 'fetching' ? ' is-fetching' : warn ? ' is-warn' : above ? ' is-bull' : ''),
         tabindex: '0',
         role: 'button'
       },
         el('div', { class: 'card-top' },
-          el('span', { class: 'sector-name' }, s.name, el('span', { class: 'tier-tag' }, s.tier === 'core' ? '核心' : '卫星')),
+          el('span', { class: 'sector-name' }, s.name, el('span', { class: 'tier-tag' }, s.tier === 'core' ? '核心' : '卫星'),
+            gapKind === 'fetching' ? el('span', { class: 'fetch-flag' }, '待抓取') : gapKind === 'missing' ? el('span', { class: 'missing-flag' }, '缺研报') : null),
           typeof q.momentum_rank === 'number'
             ? el('span', { class: 'rank-badge' + (q.momentum_rank <= 3 ? ' top3' : '') }, `动量 #${q.momentum_rank}`)
             : null
@@ -1385,6 +1689,7 @@ function renderCockpit() {
         el('div', { class: 'signal-row' },
           above ? badge('above', '站上 MA10') : below ? badge('below', '均线下方') : badge('unknown', '均线待采'),
           warn ? badge('warn', '风险提示') : null,
+          gapKind === 'fetching' ? badge('warn', '待抓取') : gapKind === 'missing' ? badge('error', '缺研报') : null,
           typeof q.valuation_pct === 'number' ? el('span', { class: 'panel-sub' }, `估值分位 ${q.valuation_pct}%`) : null
         ),
         typeof q.valuation_pct === 'number'
@@ -1592,8 +1897,11 @@ function renderIntel() {
   const statusSel = byId('intel-status');
   const kw = byId('intel-search').value.trim().toLowerCase();
 
-  barBox.hidden = true;
+  if (barBox) barBox.hidden = true;
   if (mode === 'roadmap') {
+    state.intelMode = 'curated';
+  }
+  if (false && mode === 'roadmap') {
     const rm = state.live.roadmap;
     const tasks = records(rm?.tasks);
     if (!tasks.length) {
@@ -1970,6 +2278,7 @@ function renderArchitecture() {
     : el('p', { class: 'panel-sub' }, view.pulls_status === 'ok' ? '没有已合并的公开 PR' : '公开 PR 未采集');
   blocks.push(el('div', { class: 'briefing-block' }, el('h3', null, '最近已合并的公开 PR'), pulls));
   box.replaceChildren(...blocks);
+  if (byId('ops-services-tbody')) renderOps();
 }
 function renderOpsDoc() {
   const tab = state.opsDocTab;
@@ -2184,10 +2493,12 @@ function renderCurrent() {
   jarvisPrompts.clear();
   jarvisSeq = 0;
   renderSafeStatus();
-  if (state.page === 'cockpit') renderCockpit();
-  else if (state.page === 'intel') renderIntel();
+  renderSafeJumps();
+  if (state.page === 'gaps') renderGaps();
+  else if (state.page === 'steps') renderSteps();
+  else if (state.page === 'progress') renderProgress();
   else if (state.page === 'arch') renderArchitecture();
-  else if (state.page === 'ops') renderOps();
+  else if (state.page === 'review') renderReview();
   renderSync();
 }
 
@@ -2234,7 +2545,7 @@ function showPage(id) {
   document.querySelectorAll('.primary-nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
   document.querySelectorAll('main > section').forEach(sec => { sec.hidden = sec.id !== id; });
   renderCurrent();
-  if (id === 'ops') refreshSources('opsDoc', true);
+  if (id === 'progress') refreshSources('opsDoc', true);
 }
 
 /* --- Events --- */
@@ -2374,11 +2685,14 @@ document.addEventListener('click', e => {
     return;
   }
 
+  const jump = e.target.closest('[data-jump]');
+  if (jump) { showPage(jump.dataset.jump); return; }
+
   const tab = e.target.closest('.primary-nav button[data-tab]');
   if (tab) { showPage(tab.dataset.tab); return; }
 
   const sf = e.target.closest('[data-sfilter]');
-  if (sf) { state.sectorFilter = sf.dataset.sfilter; renderCockpit(); return; }
+  if (sf) { state.sectorFilter = sf.dataset.sfilter; renderGaps(); return; }
 
   const im = e.target.closest('[data-imode]');
   if (im) { state.intelMode = im.dataset.imode; renderIntel(); return; }
@@ -2400,7 +2714,8 @@ document.addEventListener('click', e => {
       const id = tact.dataset.tid;
       state.doneTasks[id] = !state.doneTasks[id];
       store(DONE_TASKS_KEY, JSON.stringify(state.doneTasks));
-      renderIntel();
+      if (state.page === 'steps') renderSteps();
+      else renderIntel();
     } else if (tact.dataset.tact === 'copy') {
       copyText(tact, tact.dataset.prompt || '');
     }
@@ -2424,7 +2739,7 @@ if (restoredSafeSummary) {
   state.safeSummary = restoredSafeSummary.summary;
   state.safeSummarySavedAt = restoredSafeSummary.saved_at;
 }
-showPage('cockpit');
+showPage('gaps');
 refreshSources('all');
 </script>
 </body>

@@ -58,6 +58,7 @@ SECTOR_CARDS_SOURCE = "outputs/sector_cards.json"
 SECTOR_CARDS_SEED = "config/sector_cards.seed.json"
 INBOX_SUMMARY_SOURCE = "inbox_pending_summary"
 REVIEW_HEALTH_SOURCE = "review_queue_health"
+PREVIEW_SOURCE = "review_queue_preview"
 NATIVE_PATH = re.compile(r"(?:outputs|archives)/(?:[\w-]+/)*[\w.-]+\.json", re.ASCII)
 WORKFLOWS = ("validate.yml", "auto-pr.yml", "eval-pr-review.yml")
 ARTIFACTS = {
@@ -447,6 +448,266 @@ class DashboardData:
             projected[key] = got
         return projected
 
+    def _parse_preview_timestamp(self, value):
+        if isinstance(value, datetime):
+            return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            try:
+                return datetime.fromtimestamp(value, timezone.utc)
+            except (ValueError, OverflowError, OSError):
+                return None
+        if isinstance(value, str):
+            text = value.strip()
+            if not text:
+                return None
+            if text.endswith("Z"):
+                text = text[:-1] + "+00:00"
+            parsed = None
+            try:
+                parsed = datetime.fromisoformat(text)
+            except ValueError:
+                for fmt in (
+                    "%Y-%m-%dT%H:%M:%S",
+                    "%Y-%m-%d %H:%M:%S",
+                    "%Y-%m-%dT%H:%M:%S.%f",
+                    "%Y-%m-%d %H:%M:%S.%f",
+                ):
+                    try:
+                        parsed = datetime.strptime(text, fmt)
+                        break
+                    except ValueError:
+                        continue
+            if parsed is None:
+                return None
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed.astimezone(timezone.utc)
+        return None
+
+    def _review_preview_sensitive_text(self, value):
+        if not isinstance(value, str):
+            return False
+        lowered = value.lower()
+        markers = (
+            "/home/",
+            "begin private key",
+            "private key",
+            "traceback (most recent call last)",
+            "/vault/",
+            "file://",
+        )
+        return any(marker in lowered for marker in markers)
+
+    def review_queue_preview(self):
+        """Read-only preview of pending review items. Never enables approve/reject writes."""
+        empty = {"schema": "review_preview_v1", "items": [], "skipped_count": 0}
+        try:
+            try:
+                from guards import outbound_guard
+            except ImportError:
+                try:
+                    from scripts.guards import outbound_guard
+                except ImportError:
+                    return empty
+
+            guard_outbound = outbound_guard.guard_outbound
+            blocked_exc = getattr(outbound_guard, "OutboundBlocked", Exception)
+            if not (isinstance(blocked_exc, type) or (isinstance(blocked_exc, tuple) and blocked_exc)):
+                blocked_exc = Exception
+
+            root = self.vault / "inbox" / "review"
+            if not root.exists():
+                return empty
+            if root.is_symlink() or not root.is_dir():
+                return empty
+            vault_root = self.vault.resolve()
+            if not root.resolve().is_relative_to(vault_root):
+                return empty
+
+            queue = self._review_queue_module()
+            try:
+                entries = queue.list_items(root)
+                if not isinstance(entries, (list, tuple)):
+                    entries = list(entries)
+                pending = queue.pending_records(entries)
+            except Exception:
+                return empty
+
+            if not isinstance(pending, (list, tuple)):
+                pending = list(pending)
+
+            now = datetime.now(timezone.utc)
+            items = []
+            skipped = 0
+
+            for record in pending:
+                try:
+                    if isinstance(record, (tuple, list)) and len(record) == 3 and isinstance(record[2], dict):
+                        record = record[2]
+                    if not isinstance(record, dict):
+                        skipped += 1
+                        continue
+
+                    status = record.get("status")
+                    if status is not None:
+                        if not isinstance(status, str) or status.strip().lower() != "pending":
+                            skipped += 1
+                            continue
+                    if record.get("decided_at") or record.get("approved_at") or record.get("rejected_at"):
+                        skipped += 1
+                        continue
+
+                    raw_url = record.get("url")
+                    if not isinstance(raw_url, str) or not raw_url.strip():
+                        skipped += 1
+                        continue
+                    if self._review_preview_sensitive_text(raw_url):
+                        skipped += 1
+                        continue
+
+                    try:
+                        normalized = queue.normalize_url(raw_url)
+                    except Exception:
+                        normalized = None
+                    if not isinstance(normalized, str) or not normalized.strip():
+                        skipped += 1
+                        continue
+                    if self._review_preview_sensitive_text(normalized):
+                        skipped += 1
+                        continue
+
+                    parts = urlsplit(normalized)
+                    if (
+                        parts.scheme != "https"
+                        or not parts.netloc
+                        or "@" in parts.netloc
+                        or parts.username
+                        or parts.password
+                    ):
+                        skipped += 1
+                        continue
+
+                    parsed_at = self._parse_preview_timestamp(record.get("enqueued_at"))
+                    if parsed_at is None:
+                        skipped += 1
+                        continue
+
+                    item_id = record.get("item_id")
+                    if item_id is None or str(item_id).strip() == "":
+                        item_id = record.get("id")
+                    if item_id is None or str(item_id).strip() == "":
+                        item_id = record.get("external_id")
+                    if item_id is None or str(item_id).strip() == "":
+                        skipped += 1
+                        continue
+
+                    title = record.get("title")
+                    if not isinstance(title, str) or not title.strip():
+                        skipped += 1
+                        continue
+
+                    source = record.get("source")
+                    if source is None:
+                        source = ""
+                    if not isinstance(source, str):
+                        skipped += 1
+                        continue
+
+                    if any(
+                        self._review_preview_sensitive_text(value)
+                        for value in (str(item_id), title, source, normalized)
+                    ):
+                        skipped += 1
+                        continue
+
+                    enqueued_out = record.get("enqueued_at")
+                    if not isinstance(enqueued_out, str) or not enqueued_out.strip():
+                        enqueued_out = parsed_at.isoformat(timespec="seconds")
+
+                    projected = {
+                        "item_id": str(item_id),
+                        "source": source,
+                        "title": title,
+                        "url": normalized,
+                        "enqueued_at": enqueued_out,
+                        "dwell_hours": round(max(0.0, (now - parsed_at).total_seconds() / 3600.0), 2),
+                        "status": "pending",
+                    }
+                    original_text = {
+                        key: projected[key]
+                        for key in ("item_id", "source", "title", "url", "enqueued_at")
+                    }
+
+                    payload_for_guard = dict(projected)
+                    try:
+                        sanitized = guard_outbound(payload_for_guard, channel="generic")
+                    except blocked_exc:
+                        skipped += 1
+                        continue
+                    except Exception:
+                        skipped += 1
+                        continue
+
+                    if sanitized is None:
+                        sanitized = payload_for_guard
+                    if not isinstance(sanitized, dict):
+                        skipped += 1
+                        continue
+
+                    guard_changed = False
+                    for key, original in original_text.items():
+                        if key not in sanitized or sanitized[key] != original:
+                            guard_changed = True
+                            break
+                    if guard_changed:
+                        skipped += 1
+                        continue
+
+                    projected = {key: sanitized.get(key, projected[key]) for key in projected}
+
+                    if not all(
+                        isinstance(projected.get(key), str)
+                        for key in ("item_id", "source", "title", "url", "enqueued_at")
+                    ):
+                        skipped += 1
+                        continue
+                    if not projected["item_id"].strip() or not projected["title"].strip():
+                        skipped += 1
+                        continue
+                    if any(
+                        self._review_preview_sensitive_text(projected.get(key))
+                        for key in ("item_id", "source", "title", "url", "enqueued_at")
+                    ):
+                        skipped += 1
+                        continue
+
+                    safe_parts = urlsplit(projected["url"])
+                    if (
+                        safe_parts.scheme != "https"
+                        or not safe_parts.netloc
+                        or "@" in safe_parts.netloc
+                        or safe_parts.username
+                        or safe_parts.password
+                    ):
+                        skipped += 1
+                        continue
+
+                    dwell_value = projected.get("dwell_hours")
+                    if isinstance(dwell_value, bool) or not isinstance(dwell_value, (int, float)):
+                        skipped += 1
+                        continue
+                    projected["dwell_hours"] = round(max(0.0, float(dwell_value)), 2)
+                    projected["status"] = "pending"
+
+                    items.append(projected)
+                except Exception:
+                    skipped += 1
+                    continue
+
+            return {"schema": "review_preview_v1", "items": items, "skipped_count": skipped}
+        except Exception:
+            return empty
+
     def read(self, source):
         if source == "quota_status":
             return self.read_quota()
@@ -454,6 +715,8 @@ class DashboardData:
             return self.inbox_pending_summary()
         if source == REVIEW_HEALTH_SOURCE:
             return self.review_queue_health()
+        if source == PREVIEW_SOURCE:
+            return self.review_queue_preview()
         if source == "work_ledger":
             return self._work_ledger_aggregate()
         if source == "github":
@@ -654,7 +917,6 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(503, {"error": "source_unavailable"})
         else:
             self.reply(200, {"data": data})
-
 
     def do_POST(self):
         muse_path = urlsplit(self.path).path
