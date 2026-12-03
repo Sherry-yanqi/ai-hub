@@ -189,6 +189,40 @@ class OutboundGuardTests(unittest.TestCase):
         self.assertTrue(scan_outbound_payload(f"序号 {digits}", channel="archive_export").allowed)
         self.assert_blocked(f"银行卡号：{digits}", "personal_privacy", "sensitive_field")
 
+    def test_safe_public_url_path_ids_are_not_treated_as_cards(self):
+        # 19 位 Luhn 合法合成号，仅作热榜路径 ID 夹具，不是真实卡号或证件号。
+        luhn_19_a = "1800000000000000002"
+        luhn_19_b = "1900000000000000000"
+        toutiao_url = f"https://www.toutiao.com/trending/{luhn_19_a}/"
+        zhihu_url = f"https://www.zhihu.com/question/{luhn_19_b}"
+        for channel in ("model_egress", "muse_handoff"):
+            with self.subTest(channel=channel):
+                for url in (toutiao_url, zhihu_url):
+                    result = scan_outbound_payload(url, channel=channel)
+                    self.assertTrue(result.allowed, result.safe_message())
+                    self.assertNotIn(luhn_19_a, result.safe_message())
+                    self.assertNotIn(luhn_19_b, result.safe_message())
+
+    def test_free_text_still_blocks_card_phone_and_cn_id(self):
+        samples = (
+            (f"正文 {CARD}", "bank_card"),
+            (f"正文 {PHONE}", "cn_mobile"),
+            (f"正文 {CN_ID}", "cn_id"),
+        )
+        for text, rule in samples:
+            with self.subTest(rule=rule):
+                result = self.assert_blocked(text, "personal_privacy", rule, channel="model_egress")
+                self.assertNotIn(CARD, result.safe_message())
+                self.assertNotIn(PHONE, result.safe_message())
+                self.assertNotIn(CN_ID, result.safe_message())
+
+    def test_query_digits_are_not_suppressed_as_path_ids(self):
+        # query 中的公开 Luhn 测试卡号不得被 path 抑制。
+        url = "https://www.example.com/n?ref=4111111111111111"
+        result = self.assert_blocked(url, "personal_privacy", "bank_card", channel="model_egress")
+        self.assertNotIn("4111111111111111", result.safe_message())
+        self.assertNotIn(CARD, result.safe_message())
+
     def test_model_call_does_not_leave_the_process_when_blocked(self):
         from scripts import qwen_curate
 

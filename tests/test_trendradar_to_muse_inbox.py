@@ -417,6 +417,64 @@ class TrendRadarToMuseInboxTests(unittest.TestCase):
         self.assertNotIn("身份证", payload["result_text"])
         self.assertNotIn(fake_key, payload["result_text"])
 
+    def test_public_toutiao_trending_url_is_not_dropped(self):
+        luhn_19 = "1800000000000000002"
+        rows = [
+            {"title": "正常澎湃新闻", "platform_id": "thepaper", "rank": 1, "url": "https://example.thepaper.cn/ok"},
+            {
+                "title": "头条热榜公开事件",
+                "platform_id": "toutiao",
+                "rank": 2,
+                "url": f"https://www.toutiao.com/trending/{luhn_19}/",
+            },
+        ]
+        payload, raw, stats = tr.build_payload("2025-01-02", "12-00", rows, [], 60, 16)
+        self.assertEqual(stats["dropped_sensitive"], 0)
+        self.assertIn("头条热榜公开事件", payload["result_text"])
+        self.assertTrue(any(luhn_19 in src.get("url", "") for src in payload["sources"]))
+
+    def test_public_zhihu_question_url_is_not_dropped(self):
+        luhn_19 = "1900000000000000000"
+        rows = [
+            {
+                "title": "知乎公开问题",
+                "platform_id": "zhihu",
+                "rank": 1,
+                "url": f"https://www.zhihu.com/question/{luhn_19}",
+            },
+        ]
+        payload, raw, stats = tr.build_payload("2025-01-02", "12-00", rows, [], 60, 16)
+        self.assertEqual(stats["dropped_sensitive"], 0)
+        self.assertIn("知乎公开问题", payload["result_text"])
+        self.assertTrue(any(luhn_19 in src.get("url", "") for src in payload["sources"]))
+
+    def test_title_with_test_card_is_dropped_without_failing_batch(self):
+        card = "4111 1111 1111 1111"
+        rows = [
+            {"title": "正常新闻", "platform_id": "thepaper", "rank": 1, "url": "https://example.thepaper.cn/ok"},
+            {
+                "title": f"含测试卡号 {card}",
+                "platform_id": "toutiao",
+                "rank": 2,
+                "url": "https://www.toutiao.com/trending/ok",
+            },
+        ]
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            payload, raw, stats = tr.build_payload("2025-01-02", "12-00", rows, [], 60, 16)
+        self.assertEqual(stats["dropped_sensitive"], 1)
+        self.assertIn("正常新闻", payload["result_text"])
+        self.assertNotIn("含测试卡号", payload["result_text"])
+        self.assertNotIn(card, payload["result_text"])
+        self.assertNotIn(card, raw.decode("utf-8"))
+        warning = err.getvalue()
+        self.assertIn("dropped_sensitive", warning)
+        self.assertIn("bank_card", warning)
+        self.assertIn("field=title", warning)
+        self.assertIn("platform=toutiao", warning)
+        self.assertNotIn(card, warning)
+        self.assertNotIn("含测试卡号", warning)
+
     def test_clean_title_html_chars(self):
         cleaned = tr.clean_title("<img src=x>`code`")
         self.assertNotIn("<", cleaned)
