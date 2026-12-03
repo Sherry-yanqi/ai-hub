@@ -1,0 +1,2762 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem("ai-hub-theme") === "dark" ? "dark" : "light"; } catch {}</script>
+<title>ai-hub 决策驾驶舱</title>
+<script src="./assets/mermaid.min.js"></script>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f4f6fa;--panel:#ffffff;--line:#e2e8f0;--text:#0f172a;--muted:#64748b;--soft:#f8fafc;
+  --accent:#4338ca;--tint:#eef2ff;--green:#10b981;--green-soft:#ecfdf5;--green-text:#065f46;
+  --amber:#f59e0b;--amber-soft:#fffbeb;--amber-text:#92400e;
+  --red:#ef4444;--red-soft:#fef2f2;--red-text:#991b1b;
+  --bar-muted:#94a3b8;--shadow:0 16px 40px rgba(15,23,42,.12);
+  font-family:system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  font-variant-numeric:tabular-nums
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#0b0f17;--panel:#131a26;--line:#232f42;--text:#f1f5f9;--muted:#94a3b8;--soft:#192232;
+  --accent:#818cf8;--tint:#1e2642;--green:#34d399;--green-soft:#064e3b66;--green-text:#6ee7b7;
+  --amber:#fbbf24;--amber-soft:#78350f66;--amber-text:#fcd34d;
+  --red:#f87171;--red-soft:#7f1d1d66;--red-text:#fca5a5;
+  --bar-muted:#475569;--shadow:0 16px 40px rgba(0,0,0,.45)
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);line-height:1.5;font-size:.9rem}
+a{color:var(--accent)}
+button,input,select{font:inherit;color:inherit;min-height:2.15rem;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:.3rem .65rem}
+button{cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+button:hover,a:hover{color:var(--accent);border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Top Bar */
+header{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.65rem clamp(1rem,3vw,2.2rem);border-bottom:1px solid var(--line);background:var(--panel)}
+.brand{display:flex;align-items:center;gap:.55rem;margin-right:.5rem}
+.brand-mark{display:grid;place-items:center;width:2rem;height:2rem;border-radius:8px;background:var(--tint);color:var(--accent);font-size:.75rem;font-weight:800;letter-spacing:.04em}
+h1{font-size:1.02rem;margin:0;font-weight:720;letter-spacing:-.02em}
+.primary-nav{display:flex;gap:.25rem;background:var(--soft);padding:.22rem;border-radius:10px;border:1px solid var(--line);margin-right:auto}
+.primary-nav button{border:0;background:transparent;color:var(--muted);font-weight:600;font-size:.86rem;padding:.32rem .85rem;border-radius:7px;min-height:1.95rem}
+.primary-nav button.active{background:var(--panel);color:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.header-actions{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.sync-chip{display:inline-flex;align-items:center;gap:.45rem;font-size:.78rem;color:var(--muted);background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:.22rem .65rem}
+.icon-btn{font-size:.8rem;padding:.28rem .6rem;min-height:1.95rem}
+.primary-btn{background:var(--tint);color:var(--accent);border-color:transparent;font-weight:600}
+
+/* Layout */
+main{max-width:1380px;margin:0 auto;padding:1.25rem clamp(1rem,3vw,2.2rem) 3rem}
+.warning-bar{margin-bottom:.9rem;padding:.55rem .85rem;border-radius:8px;background:var(--amber-soft);color:var(--amber-text);border:1px solid var(--amber);font-size:.82rem;display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap}
+.safe-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem 1rem}
+.safe-k{display:block;font-size:.75rem;color:var(--muted)}
+.safe-v{display:block;font-size:.92rem;font-weight:650;overflow-wrap:anywhere}
+.safe-status-sentence{margin:0 0 .75rem;font-size:.95rem;font-weight:700;color:var(--amber-text)}
+#copy-fallback{position:fixed;right:1rem;bottom:1rem;z-index:30;width:min(32rem,calc(100vw - 2rem));height:11rem;padding:.6rem;background:var(--panel);color:var(--text)}
+#safe-status-mark{display:inline-flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+#safe-status[data-tone="unconfirmed"],#safe-status[data-tone="stale"]{border-color:var(--amber)}
+
+/* Cards & Grids */
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.9rem;margin-bottom:.9rem}
+.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.85rem}
+.grid-4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.8rem;margin-bottom:.9rem}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1rem 1.15rem;margin-bottom:.9rem}
+.panel-head{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;margin-bottom:.75rem}
+.panel-title{margin:0;font-size:.96rem;font-weight:700;display:flex;align-items:center;gap:.45rem}
+.panel-sub{font-size:.78rem;color:var(--muted)}
+
+/* Visual Charts */
+.donut-wrap{display:flex;align-items:center;gap:1.35rem;flex-wrap:wrap}
+.legend-list{display:grid;gap:.55rem;flex:1;min-width:11rem}
+.legend-item{display:flex;align-items:center;justify-content:space-between;gap:.5rem;font-size:.84rem}
+.legend-left{display:flex;align-items:center;gap:.45rem}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.tier-bars{display:grid;gap:.75rem}
+.tier-row-head{display:flex;justify-content:space-between;font-size:.82rem;margin-bottom:.28rem}
+.stack-track{height:10px;border-radius:999px;background:var(--soft);border:1px solid var(--line);overflow:hidden;display:flex}
+.stack-seg{height:100%;transition:width .3s ease}
+.top-chips{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.75rem;padding-top:.65rem;border-top:1px dashed var(--line);align-items:center}
+.rank-chip{display:inline-flex;align-items:center;gap:.3rem;font-size:.78rem;padding:.2rem .55rem;border-radius:6px;background:var(--tint);color:var(--accent);font-weight:600;border:0}
+.svg-chart{width:100%;height:auto;display:block}
+.chart-row{cursor:pointer}
+.chart-row:hover .row-bg{fill:var(--soft)}
+
+/* Filter Pills */
+.pill-bar{display:flex;gap:.35rem;flex-wrap:wrap;align-items:center}
+.pill-btn{border-radius:999px;font-size:.78rem;padding:.24rem .7rem;min-height:1.85rem;color:var(--muted);background:var(--soft);border-color:transparent}
+.pill-btn.active{background:var(--tint);color:var(--accent);font-weight:650}
+
+/* Sector Cards */
+.sector-card{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:.85rem 1rem;cursor:pointer;transition:transform .12s,border-color .15s,box-shadow .15s;display:flex;flex-direction:column;gap:.45rem}
+.sector-card:hover{border-color:var(--accent);transform:translateY(-1px);box-shadow:0 6px 18px rgba(15,23,42,.06)}
+.sector-card.is-bull{border-left:3px solid var(--green)}
+.sector-card.is-warn{border-left:3px solid var(--amber)}
+.card-top{display:flex;align-items:center;justify-content:space-between;gap:.4rem}
+.sector-name{font-weight:700;font-size:.96rem;display:flex;align-items:center;gap:.4rem}
+.tier-tag{font-size:.7rem;padding:.1rem .4rem;border-radius:4px;background:var(--soft);color:var(--muted);border:1px solid var(--line);font-weight:600}
+.rank-badge{font-size:.75rem;font-weight:700;padding:.14rem .48rem;border-radius:6px;background:var(--soft);color:var(--text)}
+.rank-badge.top3{background:var(--tint);color:var(--accent)}
+.signal-row{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;font-size:.78rem}
+.status-pill{display:inline-flex;align-items:center;gap:.32rem;font-size:.75rem;font-weight:600;padding:.12rem .5rem;border-radius:999px;background:var(--soft);color:var(--muted)}
+.status-pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.status-pill.ok,.status-pill.above,.status-pill.active,.status-pill.done{background:var(--green-soft);color:var(--green-text)}
+.status-pill.warn,.status-pill.beta,.status-pill.stale,.status-pill.P1{background:var(--amber-soft);color:var(--amber-text)}
+.status-pill.error,.status-pill.block,.status-pill.below,.status-pill.P0,.status-pill.failed{background:var(--red-soft);color:var(--red-text)}
+.card-note{margin:0;font-size:.82rem;color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.card-note.has-delta{color:var(--text)}
+.card-summary{margin:.35rem 0 0;font-size:.84rem;color:var(--text);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
+.item-card.is-open .card-summary{display:block;-webkit-line-clamp:unset;overflow:visible}
+.briefing-block{margin:.85rem 0}
+.briefing-block h3{margin:0 0 .3rem;font-size:.9rem}
+.fact-meta{margin:.15rem 0 .4rem;font-size:.75rem;color:var(--muted)}
+.mini-bar{height:4px;border-radius:4px;background:var(--line);overflow:hidden;margin-top:.2rem}
+.mini-bar-fill{height:100%;background:var(--accent)}
+
+/* Intel & Ops Controls */
+.controls{display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.8rem;align-items:center}
+.controls input{flex:1;min-width:14rem}
+.item-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:.85rem 1rem;margin-bottom:.65rem;cursor:pointer}
+.item-card:hover{border-color:var(--accent)}
+.item-card.dimmed{opacity:.62}
+.item-actions{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.55rem;padding-top:.5rem;border-top:1px solid var(--line)}
+.item-actions button,.item-actions a{font-size:.76rem;min-height:1.8rem;padding:.2rem .55rem;text-decoration:none;display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.on-mark{background:var(--tint)!important;color:var(--accent)!important;border-color:var(--accent)!important}
+
+/* KPI & Tables */
+.kpi-box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:.8rem .95rem}
+.kpi-title{font-size:.78rem;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
+.kpi-num{font-size:1.35rem;font-weight:720;margin:.3rem 0}
+table{width:100%;border-collapse:collapse;font-size:.84rem}
+th,td{text-align:left;padding:.48rem .55rem;border-bottom:1px solid var(--line)}
+th{font-size:.76rem;color:var(--muted);font-weight:600}
+pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.8rem}
+.log-box{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:.7rem;max-height:18rem;overflow:auto}
+.empty{color:var(--muted);font-size:.84rem;padding:.5rem 0}
+.empty button{margin-left:.4rem;min-height:1.75rem;font-size:.76rem}
+
+/* Drawer */
+.drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(100%,35rem);height:100%;max-height:none;border:0;border-left:1px solid var(--line);background:var(--panel);color:var(--text);padding:1.25rem;box-shadow:var(--shadow);overflow:auto}
+.drawer[open]{animation:slide-in .18s ease-out}
+.drawer::backdrop{background:rgba(15,23,42,.55)}
+@keyframes slide-in{from{transform:translateX(100%)}to{transform:translateX(0)}}
+.drawer-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;margin-bottom:.5rem}
+.drawer h2{margin:0;font-size:1.22rem;line-height:1.3}
+.drawer-section{margin-top:.9rem;padding-top:.75rem;border-top:1px solid var(--line)}
+.drawer-section h3{margin:0 0 .45rem;font-size:.86rem;color:var(--muted)}
+.evidence-item{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:.6rem .75rem;margin-bottom:.5rem}
+.drawer iframe{width:100%;height:52vh;border:1px solid var(--line);border-radius:8px;margin-top:.6rem}
+
+
+.page-lead{margin:0 0 1rem;color:var(--muted);font-size:.88rem}
+.gap-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;margin-bottom:1rem}
+.gap-card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:.75rem .9rem;box-shadow:var(--shadow)}
+.gap-card .kpi-title{color:var(--muted);font-size:.75rem}
+.gap-card .kpi-num{font-size:1.15rem;font-weight:730;margin-top:.2rem}
+.gap-card.is-alert{border-color:var(--amber);background:var(--amber-soft)}
+.gap-card.is-gap{border-color:var(--red);background:var(--red-soft)}
+.safe-jumps{display:flex;flex-wrap:wrap;gap:.45rem;margin:.65rem 0 0}
+.safe-jumps button{font-size:.78rem;padding:.2rem .6rem;min-height:1.8rem}
+.missing-flag{display:inline-flex;align-items:center;font-size:.72rem;font-weight:700;letter-spacing:.02em;padding:.12rem .45rem;border-radius:999px;background:var(--red-soft);color:var(--red-text);border:1px solid var(--red)}
+.fetch-flag{display:inline-flex;align-items:center;font-size:.72rem;font-weight:700;padding:.12rem .45rem;border-radius:999px;background:var(--amber-soft);color:var(--amber-text);border:1px solid var(--amber)}
+.sector-card.is-missing{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+.sector-card.is-fetching{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber)}
+.review-row{display:flex;justify-content:space-between;gap:.75rem;flex-wrap:wrap;padding:.55rem 0;border-bottom:1px solid var(--line)}
+@media(max-width:960px){.gap-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.gap-summary{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:960px){.grid-3{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-4,.safe-fields,.gap-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.grid-2,.grid-3,.grid-4,.safe-fields{grid-template-columns:minmax(0,1fr)}.primary-nav{order:3;width:100%;justify-content:space-between}.primary-nav button{flex:1;text-align:center}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">OS</span>
+    <h1>ai-hub 决策驾驶舱</h1>
+  </div>
+  <nav class="primary-nav" aria-label="主工作台">
+    <button type="button" data-tab="arch">当前架构</button>
+    <button type="button" data-tab="gaps" class="active">目标与缺口</button>
+    <button type="button" data-tab="steps">推进步骤</button>
+    <button type="button" data-tab="progress">具体进展</button>
+    <button type="button" data-tab="review">本次待审</button>
+  </nav>
+  <div class="header-actions">
+    <div class="sync-chip" aria-live="polite">
+      <span id="sync-indicator">连接中</span>
+      <span>· <time id="sync-time">—</time></span>
+    </div>
+    <button type="button" id="theme-toggle" class="icon-btn">深色</button>
+    <button type="button" id="auto-refresh" class="icon-btn" aria-pressed="true">自动</button>
+    <button type="button" id="refresh" class="icon-btn primary-btn">刷新</button>
+  </div>
+</header>
+
+<main>
+  <div id="source-warnings" class="warning-bar" aria-live="polite" hidden></div>
+  <div id="safe-status" class="panel" aria-label="安全状态">
+    <div class="panel-head">
+      <h2 class="panel-title">安全状态</h2>
+      <span id="safe-status-mark" class="panel-sub"></span>
+      <span id="safe-status-ask"></span>
+    </div>
+    <p id="safe-status-sentence" class="safe-status-sentence" aria-live="polite" hidden></p>
+    <div id="safe-status-fields" class="safe-fields"></div>
+    <div id="safe-status-jumps" class="safe-jumps" aria-label="缺口与待审摘要">
+      <button type="button" data-jump="gaps">缺研报 缺测</button>
+      <button type="button" data-jump="review">待审 缺测</button>
+      <button type="button" data-jump="review" id="safe-dwell-jump" hidden>滞留告警</button>
+    </div>
+  </div>
+
+
+  <!-- 1. 当前架构 -->
+  <section id="arch" hidden>
+    <p class="page-lead">用业务语言说明中枢如何汇入驾驶舱，以及简报是否新鲜。下方服务健康只证明系统是否在转，不是运维控制台。</p>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">当前架构简报</h2>
+        <button type="button" id="briefing-copy">复制给其他模型</button>
+      </div>
+      <div id="arch-briefing"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">历史档案</h2>
+        <button type="button" id="arch-archive-open">查看历史档案</button>
+      </div>
+      <p class="panel-sub">context/my_architecture.md 是历史档案，可能落后，不是当前架构。</p>
+      <pre id="arch-archive" class="log-box" hidden></pre>
+    </div>
+  
+    <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">服务与端口健康</h2>
+          <span id="probe-status" class="panel-sub"></span>
+        </div>
+        <div style="overflow-x:auto">
+          <table>
+            <thead><tr><th>组件</th><th>端点</th><th>状态</th></tr></thead>
+            <tbody id="ops-services-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      
+  </section>
+
+  <!-- 2. 目标与缺口（默认首页） -->
+  <section id="gaps">
+
+    <p class="page-lead">本页把投研图、板块状态和额度观测放在一起，先看哪些缺口还不能当活数据用。规划中的覆盖率、滞留和省时指标若无数据源，一律标待建基线或缺测，不用 0 冒充。</p>
+    <div id="gap-summary" class="gap-summary" aria-label="缺口摘要"></div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">10月均线多空分布</h2>
+          <span id="sector-updated" class="panel-sub">—</span>
+        </div>
+        <div id="ma-donut-box"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">核心 / 卫星趋势与动量前三</h2>
+          <span class="panel-sub">6 核心 · 5 卫星</span>
+        </div>
+        <div id="tier-structure-box"></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">11 板块 12M 动量天梯图</h2>
+        <span class="panel-sub">条长 = 12个月相对动量排名 · 绿色 = 站上10月线 · 点击任意行查看研报</span>
+      </div>
+      <div id="momentum-chart-box"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">板块状态卡</h2>
+        <div class="pill-bar" id="sector-filters" role="group" aria-label="板块筛选">
+          <button type="button" class="pill-btn active" data-sfilter="all">全部</button>
+          <button type="button" class="pill-btn" data-sfilter="above">站上 MA10</button>
+          <button type="button" class="pill-btn" data-sfilter="core">核心配置</button>
+          <button type="button" class="pill-btn" data-sfilter="satellite">卫星弹性</button>
+          <button type="button" class="pill-btn" data-sfilter="updated">有研报动态</button>
+          <button type="button" class="pill-btn" data-sfilter="missing">缺研报 / 待抓取</button>
+        </div>
+      </div>
+      <div id="sector-grid" class="grid-3"></div>
+    </div>
+
+    <div class="panel" id="quota-panel">
+      <div class="panel-head">
+        <h2 class="panel-title">额度观测</h2>
+        <span id="quota-sub" class="panel-sub">快照只读 · 点击后单次刷新 · 千问不自动轮询</span>
+        <button type="button" id="quota-refresh" class="icon-btn">按需刷新</button>
+      </div>
+      <div id="quota-grid" class="grid-3" aria-live="polite"></div>
+    </div>
+
+    <div id="quant-panel" class="panel" hidden>
+      <div class="panel-head">
+        <h2 class="panel-title">量化标的护栏信号</h2>
+        <span id="quant-regime" class="panel-sub"></span>
+      </div>
+      <div id="quant-health-banner"></div>
+      <div id="quant-grid" class="grid-3"></div>
+    </div>
+  
+  </section>
+
+  <!-- 3. 推进步骤 -->
+  <section id="steps" hidden>
+
+    <p class="page-lead">按当前、紧接着、再往后排列推进步骤。阶段说明是业务分层，任务状态来自路线图数据，不把过期台账写死在页面里。</p>
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">演进路线图</h2>
+        <span id="steps-summary" class="panel-sub"></span>
+      </div>
+      <div id="roadmap-bar-box" hidden></div>
+      <div id="steps-phases" class="pill-bar" aria-label="推进阶段">
+        <span class="tier-tag">当前</span>
+        <span class="tier-tag">紧接着</span>
+        <span class="tier-tag">再往后</span>
+      </div>
+      <div id="steps-list"></div>
+    </div>
+
+  </section>
+
+  <!-- 4. 具体进展 -->
+  <section id="progress" hidden>
+
+    <p class="page-lead">先看已经落地的功能更新和工作账本，再核对情报列表、PR/CI 与产物新鲜度。</p>
+    
+    <div id="ops-kpi" class="grid-4"></div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">工作账本</h2>
+        <span id="ops-ledger-sub" class="panel-sub"></span>
+      </div>
+      <div id="ops-ledger-kpi" class="grid-4"></div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>模块</th><th>通道</th><th>类型</th><th>任务</th><th>运行</th><th>失败率</th><th>机器耗时（秒）</th></tr></thead>
+          <tbody id="ops-ledger-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">PR 审核与 CI 门禁</h2>
+          <span id="gate-summary" class="panel-sub"></span>
+        </div>
+        <div id="ops-ci-box"></div>
+      </div>
+    </div>
+
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">数据产物新鲜度</h2>
+        <span id="radar-metrics" class="panel-sub"></span>
+      </div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>产物路径</th><th>状态</th><th>更新时间</th><th>距今</th></tr></thead>
+          <tbody id="artifact-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">功能更新记录</h2>
+        <span id="update-log-sub" class="panel-sub"></span>
+      </div>
+      <div id="update-log"></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">运维规程与执行日志</h2>
+        <div class="pill-bar">
+          <button type="button" class="pill-btn active" data-opsdoc="OPERATIONS.md">OPERATIONS.md</button>
+          <button type="button" class="pill-btn" data-opsdoc="BACKUP_RESTORE.md">BACKUP_RESTORE.md</button>
+          <button type="button" class="pill-btn" data-opsdoc="SECURITY_AUDIT.md">SECURITY_AUDIT.md</button>
+        </div>
+      </div>
+      <div id="ops-doc-content" class="log-box"></div>
+    </div>
+  
+    <div id="intel">
+<div class="panel">
+      <div class="panel-head">
+        <div class="pill-bar">
+          <button type="button" class="pill-btn active" data-imode="curated">千问精选情报</button>
+          <button type="button" class="pill-btn" data-imode="reports">研报与周报</button>
+          <button type="button" class="pill-btn" data-imode="media">内容与商机</button>
+          <button type="button" class="pill-btn" data-imode="trend">热榜雷达</button>
+        </div>
+        <span id="intel-summary" class="panel-sub"></span>
+      </div>
+      <div class="controls">
+        <input id="intel-search" type="search" placeholder="搜索标题、关键词、分类或业务域...">
+        <select id="intel-cat"><option value="">全部分类</option></select>
+        <select id="intel-status">
+          <option value="">全部状态</option>
+          <option value="unmarked">未处理 / 待办</option>
+          <option value="star">待深研</option>
+          <option value="adopt">已纳入 / 已完成</option>
+          <option value="hide">已忽略</option>
+        </select>
+      </div>
+      <div id="intel-list"></div>
+    </div>
+    </div>
+
+  </section>
+
+  <!-- 5. 本次待审 -->
+  <section id="review" hidden>
+
+    <p class="page-lead">专门消化外部情报与缺数状态。这里只展示计数、时间和已脱敏的只读预览，不提供批准或拒绝。</p>
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">队列健康与交接摘要</h2>
+        <span class="panel-sub">只读计数与时间</span>
+      </div>
+      <div id="review-health"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">缺研报 / 待抓取名单</h2>
+      </div>
+      <div id="review-gaps"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">待审预览</h2>
+        <span class="panel-sub">命中脱敏规则的条目已跳过</span>
+      </div>
+      <div id="review-preview"></div>
+    </div>
+
+  </section>
+
+</main>
+
+<textarea id="copy-fallback" hidden readonly aria-label="请手动复制"></textarea>
+<dialog id="detail-drawer" class="drawer" aria-labelledby="detail-title">
+  <div class="drawer-head">
+    <div>
+      <h2 id="detail-title"></h2>
+      <div id="detail-meta" class="panel-sub" style="margin-top:.25rem"></div>
+    </div>
+    <button type="button" id="drawer-close" aria-label="关闭详情">关闭</button>
+  </div>
+  <div id="detail-body"></div>
+  <div class="item-actions" style="margin-top:1rem">
+    <button type="button" id="drawer-copy">复制详情</button>
+    <a id="drawer-link" target="_blank" rel="noopener noreferrer" hidden>打开原文 ↗</a>
+  </div>
+</dialog>
+
+<script>
+const MARKS_KEY = 'ai_hub_item_marks_v1';
+const DONE_TASKS_KEY = 'ai_hub_done_tasks_v1';
+
+function storedRecord(key) {
+  try {
+    const result = JSON.parse(localStorage.getItem(key));
+    if (result && typeof result === 'object' && !Array.isArray(result)) return Object.assign(Object.create(null), result);
+  } catch {}
+  return Object.create(null);
+}
+function store(key, value) { try { localStorage.setItem(key, value); } catch {} }
+
+const state = {
+  page: 'gaps',
+  sectorFilter: 'all',
+  intelMode: 'curated',
+  opsDocTab: 'OPERATIONS.md',
+  details: new Map(),
+  failures: {},
+  modules: [],
+  rejected: [],
+  moduleData: Object.create(null),
+  moduleErrors: Object.create(null),
+  registryReady: false,
+  reachable: false,
+  safeSummary: null,
+  safeSummarySavedAt: null,
+  safeSummaryFailed: false,
+  safeSummaryAttempted: false,
+  lastUpdated: null,
+  opsDocsCache: {},
+  live: { sectors: null, curated: null, raw: null, quant: null, quantHealth: null, roadmap: null, sysStatus: null, report: '', briefing: null, deepDives: null, baseline: null, github: null, gates: null, reports: null, workLedger: null, buildLog: null, quota: null, reviewHealth: null, inboxPending: null, reviewPreview: null },
+  quotaHold: false,
+  repoProfiles: Object.create(null),
+  buildLogFailed: false,
+  visibleIntel: [],
+  marks: storedRecord(MARKS_KEY),
+  doneTasks: storedRecord(DONE_TASKS_KEY)
+};
+
+const primitive = value => ['string', 'number', 'boolean'].includes(typeof value) ? String(value) : '';
+function el(tag, attrs, ...children) {
+  const element = document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs || {})) {
+    if (value != null) element.setAttribute(name, primitive(value));
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child instanceof Node) element.append(child);
+    else if (child != null) element.append(document.createTextNode(primitive(child)));
+  }
+  return element;
+}
+function svgEl(tag, attrs, ...children) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v != null) node.setAttribute(k, String(v));
+  }
+  for (const c of children.flat(Infinity)) {
+    if (c instanceof Node) node.append(c);
+    else if (c != null) node.append(document.createTextNode(String(c)));
+  }
+  return node;
+}
+
+const byId = id => document.getElementById(id);
+const fmtTime = iso => { if (!iso || typeof iso !== 'string') return '—'; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString('zh-CN', { hour12: false }); };
+const badge = (status, label) => el('span', { class: 'status-pill ' + (/^[A-Za-z0-9_-]+$/.test(primitive(status)) ? status : 'unknown') },
+  label || statusLabel[status] || ({ above: '站上 MA10', below: '均线下方', done: '已完成', todo: '待推进' }[status]) || status);
+const empty = (message, source) => el('div', { class: 'empty' }, message, source ? el('button', { type: 'button', 'data-retry': source }, '重试') : null);
+const tableEmpty = (cols, message) => el('tr', null, el('td', { colspan: cols }, message));
+
+const OPS_DOCS = ['OPERATIONS.md', 'BACKUP_RESTORE.md', 'SECURITY_AUDIT.md'];
+const ALERTS = ['error', 'stale', 'warn', 'missing', 'block', 'failed', 'failure'];
+const SOURCES = {
+  sectors: ['outputs/sector_cards.json'],
+  curated: ['outputs/curated_candidates.json', 'candidates'],
+  raw: ['archives/latest_candidates.json', 'candidates'],
+  quant: ['outputs/quant_signals.json', 'signals'],
+  quantHealth: ['outputs/quant_sync_health.json'],
+  roadmap: ['outputs/roadmap_tasks.json', 'tasks'],
+  sysStatus: ['outputs/system_status.json'],
+  report: ['outputs/latest_report.md', 'text'],
+  briefing: ['architecture_briefing'],
+  deepDives: ['outputs/repo_deep_dives.json'],
+  baseline: ['evals/baseline.json'],
+  github: ['github'],
+  workLedger: ['work_ledger'],
+  gates: ['outputs/pr_review_status.json'],
+  reports: ['outputs/research_reports.json', 'items'],
+  reviewHealth: ['review_queue_health'],
+  inboxPending: ['inbox_pending_summary'],
+  reviewPreview: ['review_queue_preview']
+};
+
+/* --- Registry Parser Contract (Verified by tests/test_dashboard_modules.py) --- */
+const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const records = value => Array.isArray(value) ? value.filter(object) : [];
+const text = value => typeof value === 'string' ? value.trim() : '';
+const statusLabel = { active: '活跃', beta: '试运行', paused: '暂停', ok: '正常', error: '异常', warn: '预警', stale: '超期', missing: '缺失', block: '拦截', failed: '失败', failure: '失败', success: '通过', passed: '通过', pending: '进行中', cancelled: '已取消', skipped: '已跳过', timed_out: '超时' };
+const safeRemote = value => {
+  if (!/^https:\/\//i.test(text(value))) return '';
+  try {
+    const url = new URL(text(value));
+    return url.protocol === 'https:' && !url.username && !url.password ? url.href : '';
+  } catch { return ''; }
+};
+
+const forbiddenMetricParts = new Set(['__proto__', 'constructor', 'prototype']);
+const nativePath = value => typeof value === 'string' && !value.includes('..') &&
+  /^(outputs|archives)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.json$/.test(value);
+const metricParts = path => typeof path === 'string' && /^[\w-]+(?:\.[\w-]+)*$/.test(path) &&
+  path.split('.').every(part => !forbiddenMetricParts.has(part)) ? path.split('.') : [];
+const virtualReadonly = value => value === 'quota_status';
+
+function parseModules(payload) {
+  if (!Array.isArray(payload)) throw new TypeError('注册表必须是数组');
+  const modules = [], rejected = [], seen = new Set();
+  for (const [index, item] of payload.entries()) {
+    const id = text(item?.id);
+    const source = text(item?.source);
+    const type = item?.entry_type;
+    const validSource = type === 'native_data'
+      ? nativePath(source)
+      : type === 'virtual_readonly'
+        ? virtualReadonly(source)
+        : ['iframe', 'external_link'].includes(type) && Boolean(safeRemote(source));
+    const metrics = item?.metrics;
+    const validMetrics = Array.isArray(metrics) && metrics.every(metric =>
+      object(metric) && text(metric.label) &&
+      metricParts(metric.path).length > 0 &&
+      (metric.format === undefined || ['number', 'datetime', 'text'].includes(metric.format)));
+    if (!object(item) || !/^[a-z][a-z0-9-]*$/.test(id) || seen.has(id) ||
+        !['name', 'category', 'icon', 'summary'].every(key => text(item[key])) ||
+        !['active', 'beta', 'paused'].includes(item.status) || !validSource || !validMetrics) {
+      rejected.push(index + 1);
+      continue;
+    }
+    seen.add(id);
+    modules.push({ ...item, id, source, template: item.template === true });
+  }
+  return { modules, rejected };
+}
+
+function formatProbeTime(value) {
+  if (typeof value !== 'string' || !value.trim()) return '未生成';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '未生成';
+  const pad = number => String(number).padStart(2, '0');
+  const day = [String(date.getFullYear()).padStart(4, '0'), pad(date.getMonth() + 1), pad(date.getDate())].join('-');
+  const time = [date.getHours(), date.getMinutes(), date.getSeconds()].map(pad).join(':');
+  return day + ' ' + time;
+}
+
+function metricValue(data, metric) {
+  const parts = metricParts(metric?.path);
+  if (!parts.length) return '—';
+  let value = data;
+  for (const key of parts) {
+    if (value == null || typeof value !== 'object' || !Object.prototype.hasOwnProperty.call(value, key)) return '—';
+    value = value[key];
+  }
+  if (value == null) return '—';
+  if (metric.format === 'datetime') return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? formatProbeTime(value) : '—';
+  if (metric.format === 'number') return typeof value === 'number' && Number.isFinite(value) ? value.toLocaleString('zh-CN') : '—';
+  return ['string', 'boolean', 'number'].includes(typeof value) ? String(value) : '—';
+}
+
+const ledgerCode = value => typeof value === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(value) ? value : '';
+const ledgerNumber = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+function projectWorkLedger(data) {
+  const disabled = {
+    enabled: false, denominatorKnown: false, taskCount: null, runCount: null,
+    failureRate: null, machineDurationSeconds: null, evaluatedTaskCount: null,
+    attainmentRate: null, attainedTaskCount: null, evaluationDueCount: null,
+    evaluationCoveredCount: null, evaluationCoverage: null, savedLaborSeconds: null, rows: []
+  };
+  if (!object(data) || data.schema !== 'work_ledger_aggregate_v1' || data.available !== true) return disabled;
+  if (data.evaluation_coverage_denominator !== 'optimize_tasks_past_observation_due') return disabled;
+  const totals = object(data.totals) ? data.totals : null;
+  if (!totals) return disabled;
+  const rows = [];
+  for (const group of records(data.groups)) {
+    const moduleCode = ledgerCode(group.module_code);
+    const channel = ledgerCode(group.channel);
+    const taskType = ledgerCode(group.task_type);
+    if (!moduleCode || !channel || !taskType) continue;
+    rows.push({
+      moduleCode, channel, taskType,
+      taskCount: ledgerNumber(group.task_count),
+      runCount: ledgerNumber(group.run_count),
+      failureRate: ledgerNumber(group.failure_rate),
+      machineDurationSeconds: ledgerNumber(group.machine_duration_seconds)
+    });
+  }
+  const evaluated = ledgerNumber(data.evaluated_task_count);
+  return {
+    enabled: true,
+    denominatorKnown: true,
+    taskCount: ledgerNumber(totals.task_count),
+    runCount: ledgerNumber(totals.run_count),
+    failureRate: ledgerNumber(totals.failure_rate),
+    machineDurationSeconds: ledgerNumber(totals.machine_duration_seconds),
+    evaluatedTaskCount: evaluated,
+    attainmentRate: evaluated > 0 ? ledgerNumber(data.attainment_rate) : null,
+    attainedTaskCount: evaluated > 0 ? ledgerNumber(data.attained_task_count) : null,
+    evaluationDueCount: ledgerNumber(data.evaluation_due_count),
+    evaluationCoveredCount: ledgerNumber(data.evaluation_covered_count),
+    evaluationCoverage: ledgerNumber(data.evaluation_coverage),
+    savedLaborSeconds: ledgerNumber(totals.saved_labor_seconds),
+    rows
+  };
+}
+
+function selectItems(items, options = {}) {
+  const searchEl = document.getElementById('intel-search');
+  const keyword = searchEl ? searchEl.value.trim().toLowerCase() : '';
+  return items.filter(item => !keyword || JSON.stringify(item).toLowerCase().includes(keyword));
+}
+/* --- End Registry Parser Contract --- */
+
+/* --- Quota observer (tested) --- */
+const QUOTA_ORDER = ['deepseek', 'qwen_token_plan', 'codex', 'grok', 'gemini', 'antigravity'];
+const QUOTA_NAMES = {
+  deepseek: 'DeepSeek',
+  qwen_token_plan: '千问 Token Plan',
+  codex: 'Codex',
+  grok: 'Grok',
+  gemini: 'Gemini',
+  antigravity: 'Antigravity'
+};
+const QUOTA_MODE = {
+  deepseek: 'on_demand',
+  qwen_token_plan: 'manual_only',
+  codex: 'snapshot',
+  grok: 'snapshot',
+  gemini: 'snapshot',
+  antigravity: 'snapshot'
+};
+const QUOTA_STATUS = new Set(['ok', 'unconfigured', 'unavailable', 'stale']);
+const QUOTA_STATUS_LABEL = { ok: '正常', unconfigured: '未配置', unavailable: '缺测', stale: '已过期' };
+const QUOTA_MODE_LABEL = { manual_only: '仅人工', on_demand: '按需', snapshot: '快照' };
+function quotaText(value) {
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  if (!text || text.length > 64) return null;
+  if (/[\\/\n\r]/.test(text) || /sk-|bearer|cookie|api[_ -]?key|traceback/i.test(text)) return null;
+  if (!/^[\w .,%¥$€£+-]+$/u.test(text)) return null;
+  return text;
+}
+function quotaTime(value) {
+  if (typeof value !== 'string') return null;
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : value;
+}
+function quotaPercent(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100) return null;
+  return value;
+}
+function projectQuotaBoard(payload) {
+  const incoming = object(payload) && Array.isArray(payload.providers) ? payload.providers : [];
+  const byId = Object.create(null);
+  for (const item of incoming) {
+    if (!object(item) || typeof item.provider !== 'string') continue;
+    if (!Object.prototype.hasOwnProperty.call(QUOTA_MODE, item.provider)) continue;
+    if (!Object.prototype.hasOwnProperty.call(byId, item.provider)) byId[item.provider] = item;
+  }
+  return {
+    providers: QUOTA_ORDER.map(id => {
+      const item = byId[id] || {};
+      const status = QUOTA_STATUS.has(item.status) ? item.status : 'unconfigured';
+      return {
+        provider: id,
+        display_name: QUOTA_NAMES[id],
+        status,
+        used_percent: quotaPercent(item.used_percent),
+        remaining_display: quotaText(item.remaining_display),
+        reset_at: quotaTime(item.reset_at),
+        collected_at: quotaTime(item.collected_at),
+        refresh_mode: QUOTA_MODE[id]
+      };
+    })
+  };
+}
+/* --- End quota observer --- */
+
+/* --- Safe summary card (tested) --- */
+const SAFE_SUMMARY_CACHE_KEY = 'ai-hub-last-safe-summary-v1';
+const SAFE_SUMMARY_SOURCE = 'outputs/system_status.summary.json';
+const UNCONFIRMED_STATUS_TEXT = '上次状态，当前无法确认';
+const SAFE_SUMMARY_KEYS = [
+  'module_code', 'collected_at', 'freshness', 'consistency', 'reason_code',
+  'stale_count', 'unresolved_count', 'disk_used_pct', 'mem_avail_mib'
+];
+const SAFE_FIELD_LABELS = [
+  ['module_code', '模块代号'],
+  ['consistency', '一致性'],
+  ['reason_code', '原因码'],
+  ['collected_at', '采集时间'],
+  ['freshness', '时效'],
+  ['stale_count', '过期计数'],
+  ['unresolved_count', '未解决'],
+  ['disk_used_pct', '磁盘使用'],
+  ['mem_avail_mib', '可用内存']
+];
+const SAFE_FRESHNESS = new Set(['fresh', 'stale', 'unknown']);
+const SAFE_CONSISTENCY = new Set(['unknown']);
+const SAFE_REASON = new Set(['snapshot_stale', 'snapshot_time_unknown', 'running_version_unverified']);
+const MODULE_CODE_RE = /^[a-z][a-z0-9_-]{0,31}$/;
+const ISO_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function safeOwn(record, key) {
+  return Object.prototype.hasOwnProperty.call(record, key);
+}
+function safeIso(value) {
+  if (typeof value !== 'string' || !ISO_TIME_RE.test(value)) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : value;
+}
+function safeCount(value) {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 1000000000 ? value : null;
+}
+function safeMetric(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+function projectSafeSummary(raw) {
+  if (!object(raw) || !safeOwn(raw, 'module_code') || !safeOwn(raw, 'collected_at') || !SAFE_FRESHNESS.has(raw.freshness)) return null;
+  const collectedAt = safeIso(raw.collected_at);
+  const freshness = raw.freshness === 'fresh' && collectedAt == null ? 'unknown' : raw.freshness;
+  return {
+    module_code: typeof raw.module_code === 'string' && MODULE_CODE_RE.test(raw.module_code) ? raw.module_code : null,
+    collected_at: collectedAt,
+    freshness,
+    consistency: SAFE_CONSISTENCY.has(raw.consistency) ? raw.consistency : 'unknown',
+    reason_code: SAFE_REASON.has(raw.reason_code) ? raw.reason_code : null,
+    stale_count: safeCount(raw.stale_count),
+    unresolved_count: safeCount(raw.unresolved_count),
+    disk_used_pct: safeMetric(raw.disk_used_pct),
+    mem_avail_mib: safeMetric(raw.mem_avail_mib)
+  };
+}
+function readSafeSummaryCache(storage) {
+  if (!storage || typeof storage.getItem !== 'function') return null;
+  try {
+    const raw = storage.getItem(SAFE_SUMMARY_CACHE_KEY);
+    if (typeof raw !== 'string' || !raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!object(parsed)) return null;
+    const summary = projectSafeSummary(parsed.summary);
+    const savedAt = safeIso(parsed.saved_at);
+    if (!summary || !savedAt) return null;
+    return { summary, saved_at: savedAt };
+  } catch {
+    return null;
+  }
+}
+function writeSafeSummaryCache(storage, summary, savedAt) {
+  const safe = projectSafeSummary(summary);
+  const saved = safeIso(savedAt);
+  if (!safe || !saved || !storage || typeof storage.setItem !== 'function') return false;
+  try {
+    storage.setItem(SAFE_SUMMARY_CACHE_KEY, JSON.stringify({ summary: safe, saved_at: saved }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+// 只缓存成功读到的白名单摘要。失败不得覆盖此键。
+function applySafeSummaryFetch(storage, held, fetched, savedAt) {
+  const heldRecord = object(held) ? held : {};
+  const previousSummary = projectSafeSummary(heldRecord.summary);
+  const previousSaved = safeIso(heldRecord.savedAt);
+  if (object(fetched) && fetched.ok === true) {
+    const summary = projectSafeSummary(fetched.summary);
+    if (summary) {
+      writeSafeSummaryCache(storage, summary, savedAt);
+      return { summary, savedAt: safeIso(savedAt) || previousSaved, failed: false, attempted: true };
+    }
+  }
+  if (previousSummary) return { summary: previousSummary, savedAt: previousSaved, failed: true, attempted: true };
+  const cached = readSafeSummaryCache(storage);
+  if (cached) return { summary: cached.summary, savedAt: cached.saved_at, failed: true, attempted: true };
+  return { summary: null, savedAt: null, failed: true, attempted: true };
+}
+function safeStatusView(input) {
+  const current = object(input) ? input : {};
+  const summary = projectSafeSummary(current.summary);
+  if (current.attempted !== true) {
+    return { kind: 'pending', tone: 'pending', sentence: '', summary: null, savedAt: null, showSummary: false };
+  }
+  if (current.reachable === true && current.failed !== true && summary) {
+    const tone = summary.freshness === 'stale' ? 'stale' : summary.freshness === 'fresh' ? 'fresh' : 'unknown';
+    return { kind: tone, tone, sentence: '', summary, savedAt: null, showSummary: true };
+  }
+  return {
+    kind: summary ? 'cached' : 'empty',
+    tone: 'unconfirmed',
+    sentence: UNCONFIRMED_STATUS_TEXT,
+    summary,
+    savedAt: summary ? safeIso(current.savedAt) : null,
+    showSummary: Boolean(summary)
+  };
+}
+/* --- End safe summary card --- */
+
+/* --- Architecture briefing (tested) --- */
+const BRIEFING_PRIVACY = '本简报不包含雇主资料、密钥和原始日志。';
+const BRIEFING_COPY_LIMIT = 3500;
+const BRIEFING_AGENTS = ['ai-hub/AGENTS.md', 'investment-research-system/AGENTS.md'];
+const BRIEFING_PUBLIC_REPO = 'Sherry-yanqi/ai-hub';
+const BRIEFING_SHA = /^[0-9a-f]{40}$/;
+const BRIEFING_SECRET = new RegExp(
+  'sk-[A-Za-z0-9]{8,}|BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY|' +
+  'log' + '_tail|gh[pousr]_[A-Za-z0-9_]|github_pat_|AKIA[0-9A-Z]{16}|预期年化|预期收益|余额\\s*\\d|工资\\s*\\d|年收入\\s*\\d',
+  'i'
+);
+const BRIEFING_SUMMARY_LABELS = [
+  ['module_code', '模块代号'],
+  ['collected_at', '采集时间'],
+  ['freshness', '时效'],
+  ['consistency', '一致性'],
+  ['reason_code', '原因码'],
+  ['stale_count', '过期计数'],
+  ['unresolved_count', '未解决'],
+  ['disk_used_pct', '磁盘使用'],
+  ['mem_avail_mib', '可用内存']
+];
+function scrubBriefingLine(value) {
+  if (typeof value !== 'string') return '';
+  const line = value.replace(/\u0000/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!line || BRIEFING_SECRET.test(line)) return '';
+  return line
+    .replace(/\/home\/(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\/?/g, '〔路径已省略〕')
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '〔主机已省略〕')
+    .replace(/\b[A-Za-z0-9.-]+\.(?:local|internal|lan)\b/gi, '〔主机已省略〕')
+    .trim();
+}
+function projectArchitectureBriefing(raw) {
+  if (!object(raw)) return null;
+  const incoming = Array.isArray(raw.agents) ? raw.agents : [];
+  const agents = BRIEFING_AGENTS.map(label => {
+    const item = incoming.find(entry => entry && entry.path === label) || {};
+    const sha = typeof item.commit_sha === 'string' && BRIEFING_SHA.test(item.commit_sha) ? item.commit_sha : null;
+    const bullets = [];
+    for (const bullet of (Array.isArray(item.bullets) ? item.bullets : [])) {
+      if (!bullet || typeof bullet !== 'object') continue;
+      const heading = scrubBriefingLine(bullet.heading).slice(0, 80);
+      const text = scrubBriefingLine(bullet.text).slice(0, 240);
+      if (!heading || !text) continue;
+      bullets.push({ heading, text });
+      if (bullets.length >= 8) break;
+    }
+    return { path: label, commit_sha: sha, bullets };
+  });
+  const pulls = [];
+  for (const item of (Array.isArray(raw.merged_pulls) ? raw.merged_pulls : [])) {
+    if (!item || typeof item !== 'object' || !Number.isInteger(item.number) || item.number < 1) continue;
+    const merged = safeIso(item.merged_at);
+    const title = scrubBriefingLine(item.title).slice(0, 140);
+    const expected = 'https://github.com/' + BRIEFING_PUBLIC_REPO + '/pull/' + item.number;
+    if (!merged || !title || item.html_url !== expected) continue;
+    pulls.push({ number: item.number, title, merged_at: merged, html_url: expected });
+    if (pulls.length >= 8) break;
+  }
+  return {
+    generated_at: safeIso(raw.generated_at),
+    privacy_statement: BRIEFING_PRIVACY,
+    agents,
+    summary: raw.summary == null ? null : projectSafeSummary(raw.summary),
+    merged_pulls: pulls,
+    pulls_status: raw.pulls_status === 'ok' ? 'ok' : 'unavailable',
+    archive: {
+      path: 'context/my_architecture.md',
+      role: 'historical_archive',
+      used_as_default: false,
+      note: 'context/my_architecture.md 是历史档案，可能落后，不是当前架构。'
+    }
+  };
+}
+function briefingCopyText(view) {
+  if (!view) return '';
+  const lines = ['【架构简报】', '隐私声明：' + view.privacy_statement, '生成时间：' + (view.generated_at || '未采集'), ''];
+  for (const agent of view.agents) {
+    lines.push('【' + agent.path + '】');
+    lines.push('提交：' + (agent.commit_sha || '未采集'));
+    if (agent.bullets.length) {
+      lines.push('红线原文：');
+      for (const bullet of agent.bullets) lines.push('- （' + bullet.heading + '）' + bullet.text);
+    } else lines.push('红线原文：未采集');
+    lines.push('');
+  }
+  lines.push('【安全摘要白名单】');
+  if (!view.summary) lines.push('未采集');
+  else {
+    for (const [key, label] of BRIEFING_SUMMARY_LABELS) {
+      const value = view.summary[key];
+      const shown = value == null ? '未采集' : key === 'disk_used_pct' ? value + '%' : key === 'mem_avail_mib' ? value + ' MiB' : String(value);
+      lines.push(label + '：' + shown);
+    }
+  }
+  lines.push('');
+  lines.push('【ai-hub 最近已合并的公开 PR】');
+  if (view.merged_pulls.length) {
+    for (const item of view.merged_pulls) lines.push('- #' + item.number + ' ' + item.title + '（' + item.merged_at + '）');
+  } else lines.push(view.pulls_status === 'ok' ? '没有已合并的公开 PR' : '未采集');
+  lines.push('');
+  lines.push(view.archive.note);
+  return lines.join('\n');
+}
+function capBriefingCopy(value) {
+  const text = typeof value === 'string' ? value : '';
+  const note = '…（已按字数上限截断）';
+  if (text.length <= BRIEFING_COPY_LIMIT) return text;
+  return text.slice(0, BRIEFING_COPY_LIMIT - note.length) + note;
+}
+/* --- End architecture briefing --- */
+
+/* --- Update log (tested) --- */
+function parseBuildLog(markdown) {
+  if (typeof markdown !== 'string' || !markdown.trim()) return [];
+  const heading = /^#{1,6}[ \t]+(\d{4}-\d{2}-\d{2})(?=[ \t｜|:：]|$)/gm;
+  const marks = [...markdown.matchAll(heading)];
+  const notes = [];
+  for (let index = 0; index < marks.length; index += 1) {
+    const start = marks[index].index;
+    const end = index + 1 < marks.length ? marks[index + 1].index : markdown.length;
+    const block = markdown.slice(start, end).trim();
+    const firstLine = block.split(/\r?\n/, 1)[0];
+    const title = firstLine.replace(/^#{1,6}[ \t]+\d{4}-\d{2}-\d{2}[ \t]*[｜|:：]?[ \t]*/, '').trim();
+    if (!title) continue;
+    const field = name => {
+      const found = block.match(new RegExp('^- ' + name + '：([^\\n]+)$', 'm'));
+      return found ? found[1].trim() : '';
+    };
+    notes.push({
+      date: marks[index][1],
+      title: title.slice(0, 160),
+      problem: field('问题'),
+      change: field('改动'),
+      check: field('验证'),
+      source: 'build-log'
+    });
+  }
+  return notes.sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+}
+function deployCountRows(rows) {
+  if (!Array.isArray(rows)) return [];
+  const code = value => typeof value === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(value) ? value : '';
+  const count = value => typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null;
+  const rate = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
+  const result = [];
+  for (const row of rows) {
+    if (!row || row.taskType !== 'deploy') continue;
+    const moduleCode = code(row.moduleCode);
+    const channel = code(row.channel);
+    if (!moduleCode || !channel) continue;
+    result.push({
+      moduleCode,
+      channel,
+      taskCount: count(row.taskCount),
+      runCount: count(row.runCount),
+      failureRate: rate(row.failureRate)
+    });
+  }
+  return result;
+}
+function updateLogView(notes, ledgerView) {
+  const list = Array.isArray(notes) ? notes.filter(note => note && note.date && note.title && note.source === 'build-log') : [];
+  const enabled = !!(ledgerView && ledgerView.enabled === true);
+  return { notes: list, ledgerEnabled: enabled, deployments: enabled ? deployCountRows(ledgerView.rows) : [] };
+}
+/* --- End update log --- */
+
+/* --- Follow-up prompt (tested) --- */
+const JARVIS_TYPES = new Set(['情报', '板块', '任务', '运维']);
+function followUpLine(value, max) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+function followUpId(value) {
+  if (typeof value !== 'string') return '';
+  const token = value.trim();
+  if (/^https:\/\//i.test(token)) {
+    try {
+      const url = new URL(token);
+      if (url.protocol !== 'https:' || url.username || url.password) return '';
+      url.search = '';
+      url.hash = '';
+      const href = url.origin + url.pathname;
+      return href.length > 200 ? '' : href;
+    } catch { return ''; }
+  }
+  return /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,80}$/.test(token) ? token : '';
+}
+function followUpRepo(value) {
+  if (typeof value !== 'string') return '';
+  const token = value.trim();
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(token) || token.includes('..')) return '';
+  return token;
+}
+function followUpRepoFromUrl(value) {
+  const id = followUpId(value);
+  if (!id.startsWith('https://')) return '';
+  try {
+    const url = new URL(id);
+    if (url.hostname !== 'github.com') return '';
+    const parts = url.pathname.split('/').filter(Boolean);
+    return parts.length >= 2 ? followUpRepo(parts[0] + '/' + parts[1]) : '';
+  } catch { return ''; }
+}
+function followUpTime(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? value : '';
+}
+function redactFollowUp(value) {
+  let text = followUpLine(value, 600);
+  text = text.replace(/\/(?:home|tmp|var|opt|Users)\/\S+/g, '');
+  text = text.replace(/https?:\/\/(?:127\.0\.0\.1|localhost|0\.0\.0\.0)(?::\d+)?\S*/gi, '');
+  text = text.replace(/\b(?:sk-|ghp_|github_pat_|AKIA)[A-Za-z0-9_-]{8,}\b/g, '');
+  text = text.replace(new RegExp('log_' + 'tail\\s*[:：]?\\s*\\S*', 'gi'), '');
+  text = text.replace(/预期(?:收益|年化|回报)[^。；;]*/g, '');
+  text = text.replace(/预计(?:收益|年化)[^。；;]*/g, '');
+  return text.replace(/\s+/g, ' ').trim();
+}
+function jarvisPrompt(input) {
+  const card = input && typeof input === 'object' ? input : {};
+  const type = JARVIS_TYPES.has(card.type) ? card.type : '情报';
+  const title = followUpLine(card.title, 120) || '未命名';
+  const id = followUpId(card.id) || 'unknown';
+  const moduleCode = typeof card.module === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(card.module) ? card.module : 'ai-hub';
+  const repo = followUpRepo(card.repo) || followUpRepoFromUrl(id);
+  const version = followUpTime(card.version) || 'unknown';
+  const context = redactFollowUp(card.context);
+  const lines = [
+    '【驾驶舱追问】',
+    '类型：' + type,
+    '条目：' + title,
+    'ID：' + id,
+    '模块：' + moduleCode
+  ];
+  if (repo) lines.push('仓库：' + repo);
+  lines.push('版本：' + version);
+  lines.push('事实摘要：' + (context || '无'));
+  lines.push('我想问：', '☐ 为什么值得关注', '☐ 能否接入我的体系', '☐ 对比同类', '☐ 风险与验证办法', '☐ 自由输入：');
+  return lines.join('\n');
+}
+/* --- End follow-up prompt --- */
+
+/* --- Value tag (tested) --- */
+const VALUE_FIT = new Set(['建议纳入体系', '局部借鉴思路', '暂不纳入']);
+const VALUE_TARGET = new Set(['ai-hub / 技能流水线', '本地与云端混合网关', '量化投资研究系统', '科研与知识自动化', '仅作技术视野']);
+function omitExpectedReturn(value) {
+  if (typeof value !== 'string') return '';
+  return value.split(/(?<=[。！？\n])/).filter(part => !/预期收益|预期年化|预期回报|预计收益|预计年化/.test(part)).join('').trim();
+}
+function valueTag(kind, item) {
+  const record = item && typeof item === 'object' ? item : {};
+  if (kind === '板块') {
+    return { label: '历史回溯，不构成预期', verify: '对照该板块最近一次采集的均线位置和动量名次。' };
+  }
+  if (kind === '任务') {
+    return { label: '待负责人核对的任务', verify: '按任务说明检查完成标准，由负责人标记是否完成。' };
+  }
+  const fit = VALUE_FIT.has(record.arch_fit) ? record.arch_fit : '待核对';
+  const target = VALUE_TARGET.has(record.arch_target) ? record.arch_target : '';
+  return {
+    label: target ? fit + ' · ' + target : fit,
+    verify: '打开公开原文，对照 README 自述和仓库文件，确认它是否做这件事。'
+  };
+}
+const DEEP_DIVE_VALUES = new Set(['强烈建议深研', '按需了解', '暂不投入']);
+function intelDetailFields(item) {
+  const record = item && typeof item === 'object' ? item : {};
+  const clean = value => omitExpectedReturn(typeof value === 'string' ? value : '').slice(0, 400);
+  return {
+    engineering_point: clean(record.engineering_point),
+    deep_dive: DEEP_DIVE_VALUES.has(record.deep_dive) ? record.deep_dive : '',
+    deep_dive_reason: omitExpectedReturn(typeof record.deep_dive_reason === 'string' ? record.deep_dive_reason : '').slice(0, 200),
+    arch_fit: VALUE_FIT.has(record.arch_fit) ? record.arch_fit : '',
+    arch_target: VALUE_TARGET.has(record.arch_target) ? record.arch_target : ''
+  };
+}
+function projectDeepDiveEntry(entry) {
+  if (!entry || typeof entry !== 'object' || entry.trigger !== 'operator_click') return null;
+  const source = entry.fields && typeof entry.fields === 'object' ? entry.fields : {};
+  const fields = intelDetailFields(source);
+  fields.what_it_does = omitExpectedReturn(typeof source.what_it_does === 'string' ? source.what_it_does : '').slice(0, 400);
+  const called = typeof entry.called_at === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(entry.called_at)
+    ? entry.called_at.slice(0, 40) : null;
+  return { trigger: 'operator_click', called_at: called, usage: null, fields };
+}
+/* --- End value tag --- */
+
+function detail(key, title, body, meta = [], url = '', extra = {}) {
+  state.details.set(key, { title, body, meta, url, ...extra });
+  return key;
+}
+
+function registerSectorDetail(sector) {
+  const id = text(sector.id) || text(sector.name);
+  const name = text(sector.name) || '未命名板块';
+  const tierLabel = sector.tier === 'core' ? '核心配置' : sector.tier === 'satellite' ? '卫星弹性' : '观察标的';
+  const quant = sector.quant || {};
+  const maText = quant.ma10_above === true ? '站上 10月均线' : quant.ma10_above === false ? '跌破 10月均线' : '均线待采集';
+  const rankText = typeof quant.momentum_rank === 'number' ? `12M 动量第 ${quant.momentum_rank} 名` : '动量待计算';
+  const valText = typeof quant.valuation_pct === 'number' ? `历史估值分位 ${quant.valuation_pct}%` : null;
+
+  const sections = [
+    ['定量信号', [maText, rankText, valText].filter(Boolean).join(' · ')],
+    ['核心驱动', Array.isArray(sector.core_drivers) && sector.core_drivers.length ? sector.core_drivers.map(text).filter(Boolean).join('；') : text(sector.core_drivers)],
+    ['当前主逻辑', omitExpectedReturn(text(sector.current_thesis))],
+    ['最新边际变化', omitExpectedReturn(text(sector.marginal_change))],
+    ['逻辑失效红线', omitExpectedReturn(text(sector.invalidation_redline))],
+    ['最近研报日期', text(sector.last_report_date)]
+  ].filter(([, v]) => Boolean(v));
+
+  const tag = valueTag('板块', sector);
+  const bodyText = (sections.map(([k, v]) => `【${k}】\n${v}`).join('\n\n') || '暂无定性研报记录，当前仅展示定量信号。') + '\n\n价值标签：' + tag.label + '\n验证：' + tag.verify;
+  return detail('sector:' + id, name, bodyText, [tierLabel, maText, rankText], '', {
+    evidence: records(sector.evidence_chain)
+  });
+}
+
+function openDetail(key) {
+  const item = state.details.get(key);
+  if (!item) return;
+  const dialog = document.getElementById('detail-drawer');
+  document.getElementById('detail-title').textContent = primitive(item.title);
+  const meta = document.getElementById('detail-meta');
+  meta.textContent = item.meta.map(primitive).filter(Boolean).join(' · ');
+  const body = document.getElementById('detail-body');
+  body.replaceChildren();
+
+  const article = document.createElement('pre');
+  article.style.lineHeight = '1.65';
+  article.textContent = primitive(item.body) || '暂无详情。';
+  body.append(article);
+
+  if (Array.isArray(item.sections)) {
+    for (const section of item.sections) {
+      if (!section || !section.title || !section.body) continue;
+      body.append(el('div', { class: 'drawer-section' },
+        el('h3', null, primitive(section.title)),
+        el('p', null, primitive(section.body))
+      ));
+    }
+  }
+  if (item.repo) body.append(renderProfileSection(item.repo));
+  if (item.diveUrl) {
+    body.append(el('div', { class: 'drawer-section' },
+      el('h3', null, '千问深挖'),
+      el('p', { class: 'panel-sub' }, '只有点击才会调用千问，定时任务不会调用。'),
+      el('button', { type: 'button', 'data-qwen-dive': item.diveUrl, 'data-detail': key }, '用千问深挖')
+    ));
+  }
+
+  if (Array.isArray(item.evidence)) {
+    const sec = el('div', { class: 'drawer-section' }, el('h3', null, `研报证据链（${item.evidence.length} 条）`));
+    if (item.evidence.length) {
+      for (const entry of [...item.evidence].reverse()) {
+        const link = safeRemote(entry.url);
+        sec.append(el('div', { class: 'evidence-item' },
+          el('div', { style: 'font-weight:650;margin-bottom:.2rem' }, entry.title || '研报记录'),
+          el('div', { class: 'panel-sub', style: 'margin-bottom:.3rem' },
+            [entry.date, entry.source, typeof entry.score === 'number' ? `评分 ${entry.score}` : ''].filter(Boolean).join(' · ')),
+          entry.delta_note ? el('div', { style: 'font-size:.84rem' }, entry.delta_note) : null,
+          link ? el('a', { href: link, target: '_blank', rel: 'noopener noreferrer', style: 'display:inline-block;margin-top:.3rem;font-size:.78rem' }, '查看原文 ↗') : null
+        ));
+      }
+    } else {
+      sec.append(el('div', { class: 'panel-sub' }, '暂无推送研报，等待 Muse 同步。'));
+    }
+    body.append(sec);
+  }
+
+  dialog.dataset.key = key;
+  const link = document.getElementById('drawer-link');
+  const url = safeRemote(item.url);
+  if (url) link.href = url; else link.removeAttribute('href');
+  link.hidden = !url;
+
+  const copy = document.getElementById('drawer-copy');
+  copy.textContent = '复制详情';
+  copy.onclick = () => copyText(copy, [item.title, meta.textContent, item.body, url].filter(Boolean).join('\n\n'));
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
+async function copyText(button, value) {
+  const label = button.textContent;
+  const fallback = byId('copy-fallback');
+  try {
+    await navigator.clipboard.writeText(value);
+    if (fallback) fallback.hidden = true;
+    button.textContent = '已复制';
+  } catch {
+    if (fallback) {
+      fallback.hidden = false;
+      fallback.value = typeof value === 'string' ? value : '';
+      fallback.focus();
+      fallback.select();
+    }
+    button.textContent = '请手动复制';
+  }
+  setTimeout(() => { button.textContent = label; }, 1600);
+}
+const jarvisPrompts = new Map();
+let jarvisSeq = 0;
+function followUpVersion() {
+  const collected = state.safeSummary && state.safeSummary.collected_at;
+  return typeof collected === 'string' ? collected : '';
+}
+function jarvisButton(spec) {
+  const id = String(++jarvisSeq);
+  jarvisPrompts.set(id, jarvisPrompt(spec));
+  return el('button', { type: 'button', 'data-jarvis': id }, '问贾维斯');
+}
+
+/* --- SVG Charts for Cockpit --- */
+function renderMaDonutSvg(sectors) {
+  const total = sectors.length;
+  if (!total) return empty('暂无板块数据', 'sectors');
+  const above = sectors.filter(s => s.quant?.ma10_above === true).length;
+  const below = sectors.filter(s => s.quant?.ma10_above === false).length;
+  const pending = total - above - below;
+
+  const r = 46, cx = 64, cy = 64, circ = 2 * Math.PI * r;
+  const segs = [
+    { label: '站上 10月均线', count: above, color: 'var(--green)' },
+    { label: '跌破 10月均线', count: below, color: 'var(--bar-muted)' },
+    { label: '待采集', count: pending, color: 'var(--line)' }
+  ].filter(s => s.count > 0);
+
+  let offset = 0;
+  const circles = [
+    svgEl('circle', { cx, cy, r, fill: 'none', stroke: 'var(--soft)', 'stroke-width': 15 })
+  ];
+  for (const seg of segs) {
+    const len = (seg.count / total) * circ;
+    circles.push(svgEl('circle', {
+      cx, cy, r, fill: 'none', stroke: seg.color, 'stroke-width': 15,
+      'stroke-dasharray': `${len} ${circ - len}`,
+      'stroke-dashoffset': -offset,
+      transform: `rotate(-90 ${cx} ${cy})`
+    }));
+    offset += len;
+  }
+
+  const svg = svgEl('svg', { viewBox: '0 0 128 128', width: '128', height: '128', role: 'img', 'aria-label': '10月均线多空分布图' },
+    ...circles,
+    svgEl('text', { x: cx, y: cy - 2, 'text-anchor': 'middle', fill: 'var(--text)', 'font-size': '20', 'font-weight': '750' }, `${above}/${total}`),
+    svgEl('text', { x: cx, y: cy + 15, 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': '10.5' }, '站上均线')
+  );
+
+  const legend = el('div', { class: 'legend-list' },
+    [
+      { label: '站上 10月线（趋势多头）', count: above, color: 'var(--green)' },
+      { label: '均线下方（防御观察）', count: below, color: 'var(--bar-muted)' }
+    ].map(item => el('div', { class: 'legend-item' },
+      el('span', { class: 'legend-left' }, el('span', { class: 'dot', style: `background:${item.color}` }), item.label),
+      el('strong', null, `${item.count} 个（${Math.round((item.count / total) * 100)}%）`)
+    ))
+  );
+
+  return el('div', { class: 'donut-wrap' }, svg, legend);
+}
+
+function renderTierStructure(sectors) {
+  if (!sectors.length) return empty('暂无结构数据');
+  const groups = [
+    { name: '核心资产池', items: sectors.filter(s => s.tier === 'core') },
+    { name: '卫星弹性池', items: sectors.filter(s => s.tier === 'satellite') }
+  ];
+
+  const bars = el('div', { class: 'tier-bars' }, groups.map(g => {
+    const total = g.items.length || 1;
+    const bull = g.items.filter(s => s.quant?.ma10_above === true).length;
+    const pct = Math.round((bull / total) * 100);
+    return el('div', null,
+      el('div', { class: 'tier-row-head' },
+        el('span', null, el('strong', null, g.name), `（${g.items.length} 个）`),
+        el('span', { class: 'panel-sub' }, `站上 MA10：${bull} / ${g.items.length}`)
+      ),
+      el('div', { class: 'stack-track' },
+        el('div', { class: 'stack-seg', style: `width:${pct}%;background:var(--green)` }),
+        el('div', { class: 'stack-seg', style: `width:${100 - pct}%;background:var(--bar-muted);opacity:.35` })
+      )
+    );
+  }));
+
+  const top3 = [...sectors]
+    .filter(s => typeof s.quant?.momentum_rank === 'number')
+    .sort((a, b) => a.quant.momentum_rank - b.quant.momentum_rank)
+    .slice(0, 3);
+
+  const topRow = el('div', { class: 'top-chips' },
+    el('span', { class: 'panel-sub' }, '12M 动量前三：'),
+    top3.length ? top3.map(s => {
+      const key = registerSectorDetail(s);
+      const btn = el('button', { type: 'button', class: 'rank-chip' }, `#${s.quant.momentum_rank} ${s.name}`);
+      btn.addEventListener('click', () => openDetail(key));
+      return btn;
+    }) : el('span', { class: 'panel-sub' }, '等待计算')
+  );
+
+  return el('div', null, bars, topRow);
+}
+
+function renderMomentumChart(sectors) {
+  if (!sectors.length) return empty('暂无板块动量数据', 'sectors');
+  const sorted = [...sectors].sort((a, b) => {
+    const ra = typeof a.quant?.momentum_rank === 'number' ? a.quant.momentum_rank : 999;
+    const rb = typeof b.quant?.momentum_rank === 'number' ? b.quant.momentum_rank : 999;
+    return ra - rb;
+  });
+  const maxRank = Math.max(11, ...sorted.map(s => typeof s.quant?.momentum_rank === 'number' ? s.quant.momentum_rank : 0));
+  const rowH = 34, padTop = 8, height = sorted.length * rowH + padTop * 2;
+  const barX = 185, barMaxW = 435;
+
+  const rows = sorted.map((s, idx) => {
+    const y = padTop + idx * rowH;
+    const rank = typeof s.quant?.momentum_rank === 'number' ? s.quant.momentum_rank : null;
+    const above = s.quant?.ma10_above === true;
+    const below = s.quant?.ma10_above === false;
+    const fillRatio = rank ? Math.max(0.12, (maxRank + 1 - rank) / maxRank) : 0.06;
+    const barW = Math.round(barMaxW * fillRatio);
+    const barColor = above ? 'var(--green)' : below ? 'var(--bar-muted)' : 'var(--line)';
+    const statusText = above ? '站上 MA10' : below ? '均线下方' : '待采集';
+    const tierText = s.tier === 'core' ? '核心' : '卫星';
+    const key = registerSectorDetail(s);
+
+    const g = svgEl('g', { class: 'chart-row', role: 'button', tabindex: '0', 'aria-label': `${s.name} 动量排名 ${rank ?? '未知'} ${statusText}` },
+      svgEl('rect', { class: 'row-bg', x: 0, y, width: 760, height: rowH - 2, rx: 6, fill: 'transparent' }),
+      svgEl('rect', { x: 8, y: y + 6, width: 32, height: 20, rx: 5, fill: rank && rank <= 3 ? 'var(--tint)' : 'var(--soft)' }),
+      svgEl('text', { x: 24, y: y + 20, 'text-anchor': 'middle', fill: rank && rank <= 3 ? 'var(--accent)' : 'var(--muted)', 'font-size': '11.5', 'font-weight': '700' }, rank ? `#${rank}` : '—'),
+      svgEl('text', { x: 48, y: y + 20, fill: 'var(--text)', 'font-size': '13', 'font-weight': '650' }, s.name),
+      svgEl('text', { x: 142, y: y + 19, fill: 'var(--muted)', 'font-size': '11' }, tierText),
+      svgEl('rect', { x: barX, y: y + 9, width: barMaxW, height: 14, rx: 7, fill: 'var(--soft)' }),
+      svgEl('rect', { x: barX, y: y + 9, width: barW, height: 14, rx: 7, fill: barColor }),
+      svgEl('circle', { cx: 638, cy: y + 16, r: 4, fill: above ? 'var(--green)' : 'var(--bar-muted)' }),
+      svgEl('text', { x: 648, y: y + 20, fill: above ? 'var(--green-text)' : 'var(--muted)', 'font-size': '12', 'font-weight': above ? '650' : '500' }, statusText),
+      text(s.marginal_change) ? svgEl('text', { x: 735, y: y + 20, fill: 'var(--accent)', 'font-size': '11.5', 'font-weight': '650' }, '研报') : null
+    );
+    g.addEventListener('click', () => openDetail(key));
+    g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(key); } });
+    return g;
+  });
+
+  return svgEl('svg', { viewBox: `0 0 760 ${height}`, class: 'svg-chart', role: 'img', 'aria-label': '11 板块 12M 动量排名横向柱状图' }, ...rows);
+}
+
+function getSectorPayload() {
+  return state.live.sectors || state.moduleData['sector-cards'] || null;
+}
+
+
+function previewItems() {
+  const payload = state.live.reviewPreview;
+  return records(payload && payload.items);
+}
+
+function isMissingReport(sector) {
+  const date = sector && sector.last_report_date;
+  const evidence = sector && sector.evidence_chain;
+  return !date || !Array.isArray(evidence) || !evidence.length;
+}
+
+function isPendingFetch(sectorName, items) {
+  if (!sectorName || !Array.isArray(items)) return false;
+  return items.some(item => item && String(item.title || '').includes(sectorName));
+}
+
+function sectorGapKind(sector) {
+  const name = text(sector && sector.name);
+  if (isPendingFetch(name, previewItems())) return 'fetching';
+  if (isMissingReport(sector)) return 'missing';
+  return '';
+}
+
+function measuredOrMissing(value, ok) {
+  return ok ? value : '缺测';
+}
+
+function renderGapSummary() {
+  const box = byId('gap-summary');
+  if (!box) return;
+  const sectors = records(getSectorPayload()?.sectors);
+  const missing = sectors.filter(isMissingReport).length;
+  const fetching = sectors.filter(s => sectorGapKind(s) === 'fetching').length;
+  const health = object(state.live.reviewHealth) ? state.live.reviewHealth : null;
+  const inbox = object(state.live.inboxPending) ? state.live.inboxPending : null;
+  const healthFailed = Boolean(state.failures.reviewHealth);
+  const inboxFailed = Boolean(state.failures.inboxPending);
+  const pendingCount = !healthFailed && health && typeof health.pending_count === 'number' ? health.pending_count : null;
+  const museCount = !inboxFailed && inbox && typeof inbox.count === 'number' ? inbox.count : null;
+  const quota = object(state.live.quota) ? state.live.quota : null;
+  const providers = records(quota && quota.providers);
+  const quotaIssues = providers.filter(item => item.status === 'unavailable' || item.status === 'stale' || item.status === 'unconfigured').length;
+  const quotaLabel = state.failures.quota
+    ? '缺测'
+    : (providers.length ? `${quotaIssues} 项缺测/过期` : '缺测');
+  const cards = [
+    ['缺研报', String(missing) + (fetching ? `（其中待抓取 ${fetching}）` : ''), missing ? 'is-gap' : ''],
+    ['待审积压', pendingCount == null ? '缺测' : String(pendingCount), (health && health.alert_over_12h) ? 'is-alert' : ''],
+    ['Muse 待取件', museCount == null ? '缺测' : String(museCount), ''],
+    ['额度缺测/过期', quotaLabel, quotaIssues ? 'is-alert' : ''],
+    ['覆盖率基线', '待建基线', ''],
+    ['滞留基线', '待建基线', ''],
+    ['省时指标', '缺测', '']
+  ];
+  box.replaceChildren(...cards.map(([title, value, cls]) => el('div', { class: 'gap-card' + (cls ? ' ' + cls : '') },
+    el('div', { class: 'kpi-title' }, title),
+    el('div', { class: 'kpi-num' }, value)
+  )));
+}
+
+function renderGaps() {
+  renderGapSummary();
+  renderCockpit();
+}
+
+function renderSteps() {
+  const listEl = byId('steps-list');
+  const barBox = byId('roadmap-bar-box');
+  const summary = byId('steps-summary');
+  if (!listEl || !barBox || !summary) return;
+  const rm = state.live.roadmap;
+  const tasks = records(rm?.tasks);
+  if (!tasks.length) {
+    summary.textContent = '';
+    barBox.hidden = true;
+    listEl.replaceChildren(empty('暂无路线图任务。', 'roadmap'));
+    return;
+  }
+  const doneCnt = tasks.filter(isTaskDone).length;
+  const pct = Math.round((doneCnt / tasks.length) * 100);
+  summary.textContent = `已完成 ${doneCnt} / ${tasks.length}（${pct}%）`;
+  barBox.hidden = false;
+  barBox.replaceChildren(
+    el('div', { style: 'margin-bottom:.75rem' },
+      el('div', { class: 'stack-track' }, el('div', { class: 'stack-seg', style: `width:${pct}%;background:var(--green)` }))
+    )
+  );
+  listEl.replaceChildren(...tasks.map((t, i) => {
+    const done = isTaskDone(t);
+    const taskTag = valueTag('任务', t);
+    const phase = text(t.phase) || text(t.horizon) || text(t.priority);
+    const key = detail('rm:' + i, t.title, [omitExpectedReturn(t.detail), t.prompt, '价值标签：' + taskTag.label, '验证：' + taskTag.verify].filter(Boolean).join('\n\n'), [t.priority, t.domain, t.target_repo], safeRemote(t.url));
+    const card = el('article', { class: 'item-card' + (done ? ' dimmed' : '') },
+      el('div', { class: 'card-top' },
+        el('strong', null, t.title),
+        el('div', { class: 'pill-bar' }, phase ? badge('todo', phase) : null, badge(t.priority, t.priority), badge(done ? 'done' : 'todo'))
+      ),
+      el('div', { class: 'panel-sub', style: 'margin:.2rem 0' }, [t.domain, t.target_repo].filter(Boolean).join(' · ')),
+      t.detail ? el('p', { class: 'card-note has-delta' }, omitExpectedReturn(t.detail)) : null,
+      el('p', { class: 'panel-sub' }, '价值标签：' + valueTag('任务').label),
+      el('p', { class: 'panel-sub' }, '验证：' + valueTag('任务').verify),
+      el('div', { class: 'item-actions' },
+        el('button', { type: 'button', 'data-tact': 'toggle', 'data-tid': t.id, class: done ? 'on-mark' : '' }, done ? '已完成' : '标记完成'),
+        t.prompt ? el('button', { type: 'button', 'data-tact': 'copy', 'data-prompt': t.prompt }, '复制派活指令') : null,
+        jarvisButton({
+          type: '任务', title: t.title, id: t.id, module: 'ai-hub', repo: t.target_repo,
+          context: t.detail, version: followUpVersion()
+        })
+      )
+    );
+    card.addEventListener('click', e => { if (!e.target.closest('button,a')) openDetail(key); });
+    return card;
+  }));
+}
+
+function renderReview() {
+  const healthBox = byId('review-health');
+  const gapBox = byId('review-gaps');
+  const previewBox = byId('review-preview');
+  if (!healthBox || !gapBox || !previewBox) return;
+  const health = object(state.live.reviewHealth) ? state.live.reviewHealth : null;
+  const inbox = object(state.live.inboxPending) ? state.live.inboxPending : null;
+  const healthFailed = Boolean(state.failures.reviewHealth);
+  const inboxFailed = Boolean(state.failures.inboxPending);
+  const rows = [];
+  if (healthFailed) {
+    rows.push(el('p', { class: 'panel-sub' }, '待审队列健康：缺测', el('button', { type: 'button', class: 'icon-btn', 'data-retry': 'reviewHealth' }, '重试')));
+  } else if (health) {
+    rows.push(el('div', { class: 'gap-summary' },
+      el('div', { class: 'gap-card' }, el('div', { class: 'kpi-title' }, '待审积压'), el('div', { class: 'kpi-num' }, String(health.pending_count ?? '缺测'))),
+      el('div', { class: 'gap-card' + (health.alert_over_12h ? ' is-alert' : '') }, el('div', { class: 'kpi-title' }, '最长滞留（小时）'), el('div', { class: 'kpi-num' }, health.max_dwell_hours == null ? '—' : String(health.max_dwell_hours))),
+      el('div', { class: 'gap-card' }, el('div', { class: 'kpi-title' }, '12 小时告警'), el('div', { class: 'kpi-num' }, health.alert_over_12h ? '是' : '否')),
+      el('div', { class: 'gap-card' }, el('div', { class: 'kpi-title' }, '近 24 小时已消化'), el('div', { class: 'kpi-num' }, String(health.digested_24h ?? '缺测'))),
+      el('div', { class: 'gap-card' }, el('div', { class: 'kpi-title' }, '近 24 小时超时拒收'), el('div', { class: 'kpi-num' }, String(health.timeout_rejected_24h ?? '缺测')))
+    ));
+  } else {
+    rows.push(el('p', { class: 'panel-sub' }, '待审队列健康：缺测'));
+  }
+  if (inboxFailed) {
+    rows.push(el('p', { class: 'panel-sub' }, 'Muse 待取件：缺测', el('button', { type: 'button', class: 'icon-btn', 'data-retry': 'inboxPending' }, '重试')));
+  } else if (inbox) {
+    rows.push(el('p', { class: 'card-note has-delta' },
+      'Muse 待取件 ' + (typeof inbox.count === 'number' ? inbox.count : '缺测') +
+      ' · 最旧 ' + (inbox.oldest_at ? fmtTime(inbox.oldest_at) : '—') +
+      ' · 最新 ' + (inbox.newest_at ? fmtTime(inbox.newest_at) : '—')
+    ));
+  } else {
+    rows.push(el('p', { class: 'panel-sub' }, 'Muse 待取件：缺测'));
+  }
+  healthBox.replaceChildren(...rows);
+
+  const sectors = records(getSectorPayload()?.sectors);
+  const gapRows = sectors.map(s => {
+    const kind = sectorGapKind(s);
+    if (!kind) return null;
+    return el('div', { class: 'review-row' },
+      el('span', null, text(s.name) || '未命名板块'),
+      kind === 'fetching' ? el('span', { class: 'fetch-flag' }, '待抓取') : el('span', { class: 'missing-flag' }, '缺研报')
+    );
+  }).filter(Boolean);
+  gapBox.replaceChildren(...(gapRows.length ? gapRows : [el('div', { class: 'empty' }, '本轮无缺研报')]));
+
+  const items = previewItems();
+  const skipped = object(state.live.reviewPreview) && typeof state.live.reviewPreview.skipped_count === 'number'
+    ? state.live.reviewPreview.skipped_count : 0;
+  if (state.failures.reviewPreview) {
+    previewBox.replaceChildren(empty('待审预览暂不可用。', 'reviewPreview'));
+    return;
+  }
+  if (!items.length) {
+    previewBox.replaceChildren(
+      el('div', { class: 'empty' }, '本轮无待审'),
+      skipped ? el('p', { class: 'panel-sub' }, `已脱敏跳过 ${skipped} 条`) : null
+    );
+    return;
+  }
+  previewBox.replaceChildren(
+    ...items.map(item => {
+      const url = safeRemote(item.url);
+      return el('div', { class: 'review-row' },
+        el('div', null,
+          el('strong', null, text(item.title) || '未命名条目'),
+          el('div', { class: 'panel-sub' }, [item.source, item.status, item.enqueued_at ? fmtTime(item.enqueued_at) : '', typeof item.dwell_hours === 'number' ? `滞留 ${item.dwell_hours} 小时` : ''].filter(Boolean).join(' · '))
+        ),
+        url ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, '打开链接') : null
+      );
+    }),
+    skipped ? el('p', { class: 'panel-sub' }, `已脱敏跳过 ${skipped} 条`) : null
+  );
+}
+
+function renderProgress() {
+  renderIntel();
+  renderOps();
+}
+
+function renderSafeJumps() {
+  const box = byId('safe-status-jumps');
+  if (!box) return;
+  const sectors = records(getSectorPayload()?.sectors);
+  const missing = sectors.filter(isMissingReport).length;
+  const health = object(state.live.reviewHealth) ? state.live.reviewHealth : null;
+  const healthFailed = Boolean(state.failures.reviewHealth);
+  const pending = !healthFailed && health && typeof health.pending_count === 'number' ? health.pending_count : null;
+  const alert = Boolean(health && health.alert_over_12h);
+  const buttons = [
+    el('button', { type: 'button', 'data-jump': 'gaps' }, '缺研报 ' + String(missing)),
+    el('button', { type: 'button', 'data-jump': 'review' }, '待审 ' + (pending == null ? '缺测' : String(pending)))
+  ];
+  if (alert) buttons.push(el('button', { type: 'button', 'data-jump': 'review' }, '滞留告警'));
+  box.replaceChildren(...buttons);
+}
+
+function renderCockpit() {
+  const payload = getSectorPayload();
+  const sectors = records(payload?.sectors);
+  byId('sector-updated').textContent = payload?.updated_at ? `更新：${fmtTime(payload.updated_at)}` : '等待数据';
+
+  byId('ma-donut-box').replaceChildren(renderMaDonutSvg(sectors));
+  byId('tier-structure-box').replaceChildren(renderTierStructure(sectors));
+  byId('momentum-chart-box').replaceChildren(renderMomentumChart(sectors));
+
+  document.querySelectorAll('#sector-filters button').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.sfilter === state.sectorFilter);
+  });
+
+  const filtered = sectors.filter(s => {
+    if (state.sectorFilter === 'above') return s.quant?.ma10_above === true;
+    if (state.sectorFilter === 'core') return s.tier === 'core';
+    if (state.sectorFilter === 'satellite') return s.tier === 'satellite';
+    if (state.sectorFilter === 'updated') return Boolean(text(s.marginal_change) || (Array.isArray(s.evidence_chain) && s.evidence_chain.length));
+    if (state.sectorFilter === 'missing') return isMissingReport(s) || sectorGapKind(s) === 'fetching';
+    return true;
+  }).sort((a, b) => (a.quant?.momentum_rank ?? 99) - (b.quant?.momentum_rank ?? 99));
+
+  const grid = byId('sector-grid');
+  if (!sectors.length) {
+    grid.replaceChildren(empty('暂无板块数据，请检查 sector_cards.json 同步。', 'sectors'));
+  } else if (!filtered.length) {
+    grid.replaceChildren(el('div', { class: 'empty' }, '当前筛选条件下暂无板块。'));
+  } else {
+    grid.replaceChildren(...filtered.map(s => {
+      const key = registerSectorDetail(s);
+      const q = s.quant || {};
+      const above = q.ma10_above === true;
+      const below = q.ma10_above === false;
+      const warn = text(s.marginal_change).startsWith('风险：') || s.status === 'warning';
+      const delta = omitExpectedReturn(text(s.marginal_change) || text(s.current_thesis));
+      const gapKind = sectorGapKind(s);
+
+      const card = el('article', {
+        class: 'sector-card' + (gapKind === 'missing' ? ' is-missing' : gapKind === 'fetching' ? ' is-fetching' : warn ? ' is-warn' : above ? ' is-bull' : ''),
+        tabindex: '0',
+        role: 'button'
+      },
+        el('div', { class: 'card-top' },
+          el('span', { class: 'sector-name' }, s.name, el('span', { class: 'tier-tag' }, s.tier === 'core' ? '核心' : '卫星'),
+            gapKind === 'fetching' ? el('span', { class: 'fetch-flag' }, '待抓取') : gapKind === 'missing' ? el('span', { class: 'missing-flag' }, '缺研报') : null),
+          typeof q.momentum_rank === 'number'
+            ? el('span', { class: 'rank-badge' + (q.momentum_rank <= 3 ? ' top3' : '') }, `动量 #${q.momentum_rank}`)
+            : null
+        ),
+        el('div', { class: 'signal-row' },
+          above ? badge('above', '站上 MA10') : below ? badge('below', '均线下方') : badge('unknown', '均线待采'),
+          warn ? badge('warn', '风险提示') : null,
+          gapKind === 'fetching' ? badge('warn', '待抓取') : gapKind === 'missing' ? badge('error', '缺研报') : null,
+          typeof q.valuation_pct === 'number' ? el('span', { class: 'panel-sub' }, `估值分位 ${q.valuation_pct}%`) : null
+        ),
+        typeof q.valuation_pct === 'number'
+          ? el('div', { class: 'mini-bar' }, el('div', { class: 'mini-bar-fill', style: `width:${Math.min(100, Math.max(0, q.valuation_pct))}%;${q.valuation_pct > 75 ? 'background:var(--amber)' : ''}` }))
+          : null,
+        el('p', { class: 'card-note' + (delta ? ' has-delta' : '') }, delta || '点击查看详细逻辑与研报证据链 →'),
+        el('p', { class: 'panel-sub' }, '价值标签：' + valueTag('板块').label),
+        el('p', { class: 'panel-sub' }, '验证：' + valueTag('板块').verify),
+        el('div', { class: 'item-actions' }, jarvisButton({
+          type: '板块', title: s.name, id: s.id, module: 'ai-hub', context: delta, version: followUpVersion()
+        }))
+      );
+      card.addEventListener('click', e => { if (e.target.closest('button')) return; openDetail(key); });
+      card.addEventListener('keydown', e => {
+        if (e.target.closest('button')) return;
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(key); }
+      });
+      return card;
+    }));
+  }
+
+  // Render Quant Signals panel only when signals exist
+  const q = state.live.quant;
+  const qPanel = byId('quant-panel');
+  const qSignals = records(q?.signals);
+  if (!qSignals.length) {
+    qPanel.hidden = true;
+  } else {
+    qPanel.hidden = false;
+    byId('quant-regime').textContent = [text(q.market_regime), q.updated_at ? `更新：${fmtTime(q.updated_at)}` : ''].filter(Boolean).join(' · ');
+    byId('quant-grid').replaceChildren(...qSignals.map((item, idx) => {
+      const key = detail('quant:' + idx, item.asset, omitExpectedReturn(item.action_hint) || '暂无建议', [item.ma10_trend, item.guardrail_status], safeRemote(item.url));
+      const card = el('article', { class: 'sector-card' },
+        el('div', { class: 'card-top' },
+          el('span', { class: 'sector-name' }, item.asset),
+          badge(item.guardrail_status)
+        ),
+        el('div', { class: 'signal-row' },
+          badge(item.ma10_trend),
+          typeof item.momentum_rank === 'number' ? el('span', { class: 'panel-sub' }, `动量 ${item.momentum_rank}/100`) : null,
+          typeof item.valuation_percentile === 'number' ? el('span', { class: 'panel-sub' }, `估值 ${item.valuation_percentile}%`) : null
+        ),
+        omitExpectedReturn(item.action_hint) ? el('p', { class: 'card-note has-delta' }, omitExpectedReturn(item.action_hint)) : null,
+        el('p', { class: 'panel-sub' }, '价值标签：' + valueTag('板块').label),
+        el('p', { class: 'panel-sub' }, '验证：' + valueTag('板块').verify),
+        el('div', { class: 'item-actions' }, jarvisButton({
+          type: '板块', title: item.asset, id: item.symbol || item.ticker || '', module: 'ai-hub',
+          repo: '', context: omitExpectedReturn(item.action_hint || ''), version: followUpVersion()
+        }))
+      );
+      card.addEventListener('click', e => { if (e.target.closest('button')) return; openDetail(key); });
+      return card;
+    }));
+  }
+  renderQuota();
+}
+
+function renderQuota() {
+  const box = byId('quota-grid');
+  if (!box) return;
+  const view = projectQuotaBoard(state.live.quota);
+  const sub = byId('quota-sub');
+  if (sub) sub.textContent = '快照只读 · 点击后单次刷新 · 千问不自动轮询';
+  box.replaceChildren(...view.providers.map(item => {
+    const used = item.used_percent;
+    return el('article', { class: 'sector-card' },
+      el('div', { class: 'card-top' },
+        el('span', { class: 'sector-name' }, item.display_name),
+        badge(item.status, QUOTA_STATUS_LABEL[item.status] || '缺测')
+      ),
+      el('p', { class: 'card-note' }, '已用 ' + (used == null ? '缺测' : used + '%')),
+      used == null ? null : el('div', { class: 'mini-bar' }, el('div', { class: 'mini-bar-fill', style: 'width:' + used + '%' })),
+      el('p', { class: 'panel-sub' }, '剩余 ' + (item.remaining_display == null ? '缺测' : item.remaining_display)),
+      el('p', { class: 'panel-sub' }, '重置 ' + (item.reset_at ? fmtTime(item.reset_at) : '—')),
+      el('p', { class: 'panel-sub' }, '采集 ' + (item.collected_at ? fmtTime(item.collected_at) : '—')),
+      el('p', { class: 'panel-sub' }, QUOTA_MODE_LABEL[item.refresh_mode] || '快照')
+    );
+  }));
+}
+
+/* --- Repo profile (tested) --- */
+const PROFILE_FACT_KEYS = ['languages', 'topics', 'license', 'pushed_at', 'released_at', 'readme_excerpt', 'tree', 'signals', 'dependencies'];
+function profileTime(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : value;
+}
+function profileSource(value, repo) {
+  if (typeof value !== 'string' || value.includes('..') || value.includes('://')) return '';
+  if (!value.startsWith('/repos/' + repo)) return '';
+  if (!/^\/repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.~+/-]*)?(?:\?per_page=1)?$/.test(value)) return '';
+  return value;
+}
+function profileLanguages(value) {
+  if (!Array.isArray(value)) return null;
+  const rows = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || typeof item.language !== 'string' || !item.language.trim()) continue;
+    if (typeof item.bytes !== 'number' || !Number.isInteger(item.bytes) || item.bytes < 0) continue;
+    const share = item.share == null ? null : (typeof item.share === 'number' && Number.isFinite(item.share) ? item.share : null);
+    rows.push({ language: item.language.slice(0, 40), bytes: item.bytes, share });
+    if (rows.length >= 20) break;
+  }
+  return rows;
+}
+function profileStrings(value) {
+  if (!Array.isArray(value)) return null;
+  return value.filter(item => typeof item === 'string' && item.trim()).map(item => item.slice(0, 80)).slice(0, 30);
+}
+function profileSignals(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const flag = key => value[key] === true;
+  return { tests: flag('tests'), docs: flag('docs'), examples: flag('examples'), ci: flag('ci') };
+}
+function profileDependencies(value) {
+  if (!Array.isArray(value)) return null;
+  const rows = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || typeof item.path !== 'string') continue;
+    const source = typeof item.source === 'string' ? item.source.slice(0, 180) : '';
+    const lines = Array.isArray(item.lines) ? item.lines.filter(line => typeof line === 'string').map(line => line.slice(0, 200)).slice(0, 8) : null;
+    rows.push({ path: item.path.slice(0, 80), lines, source, fetched_at: profileTime(item.fetched_at) });
+    if (rows.length >= 3) break;
+  }
+  return rows;
+}
+function profileTree(value) {
+  if (!Array.isArray(value)) return null;
+  const rows = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || typeof item.name !== 'string' || typeof item.type !== 'string') continue;
+    rows.push({ name: item.name.slice(0, 80), type: item.type === 'dir' ? 'dir' : 'file' });
+    if (rows.length >= 40) break;
+  }
+  return rows;
+}
+function projectRepoProfile(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const repo = typeof raw.repo === 'string' && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(raw.repo) ? raw.repo : '';
+  if (!repo || repo.split('/').some(part => part === '.' || part === '..')) return null;
+  const incoming = raw.facts && typeof raw.facts === 'object' ? raw.facts : {};
+  const facts = {};
+  for (const key of PROFILE_FACT_KEYS) {
+    const fact = incoming[key];
+    const source = fact && profileSource(fact.source, repo);
+    const fetched = fact ? profileTime(fact.fetched_at) : null;
+    if (!source) {
+      facts[key] = { value: null, source: '/repos/' + repo, fetched_at: null };
+      continue;
+    }
+    let value = null;
+    if (key === 'languages') value = profileLanguages(fact.value);
+    else if (key === 'topics') value = profileStrings(fact.value);
+    else if (key === 'license') value = typeof fact.value === 'string' ? fact.value.slice(0, 80) : null;
+    else if (key === 'pushed_at' || key === 'released_at') value = profileTime(fact.value);
+    else if (key === 'readme_excerpt') value = typeof fact.value === 'string' ? fact.value.slice(0, 1200) : null;
+    else if (key === 'tree') value = profileTree(fact.value);
+    else if (key === 'signals') value = profileSignals(fact.value);
+    else if (key === 'dependencies') value = profileDependencies(fact.value);
+    const projected = { value, source, fetched_at: fetched };
+    if (key === 'readme_excerpt' && typeof value === 'string' && /\d/.test(value)) {
+      if (!value.includes('仓库自述，未验证')) projected.value = value + '（仓库自述，未验证）';
+      projected.verification = 'unverified_repo_statement';
+    } else if (fact.verification === 'unverified_repo_statement') {
+      projected.verification = 'unverified_repo_statement';
+    }
+    facts[key] = projected;
+  }
+  const status = raw.status === 'ok' ? 'ok' : raw.status === 'missing' ? 'missing' : 'unavailable';
+  return { schema: 'repo_profile_v1', repo, status, facts };
+}
+function githubRepo(value) {
+  if (typeof value !== 'string') return '';
+  const token = value.trim();
+  if (!/^https:\/\/github\.com\//i.test(token)) return '';
+  try {
+    const url = new URL(token);
+    if (url.protocol !== 'https:' || url.hostname !== 'github.com' || url.username || url.password) return '';
+    const parts = url.pathname.split('/').filter(Boolean);
+    if (parts.length < 2) return '';
+    const owner = parts[0];
+    const repo = parts[1].replace(/\.git$/, '');
+    if (!/^[A-Za-z0-9_.-]+$/.test(owner) || !/^[A-Za-z0-9_.-]+$/.test(repo)) return '';
+    if (owner === '.' || repo === '.' || owner === '..' || repo === '..') return '';
+    return owner + '/' + repo;
+  } catch {
+    return '';
+  }
+}
+/* --- End repo profile --- */
+
+/* --- 2. Intel & Roadmap Workbench --- */
+const radarMarkKey = item => item.url || item.link || 'title:' + (item.cn_title || item.title || item.name || '');
+function isTaskDone(t) {
+  if (Object.prototype.hasOwnProperty.call(state.doneTasks, t.id)) return !!state.doneTasks[t.id];
+  return t.status === 'done';
+}
+
+function renderIntel() {
+  document.querySelectorAll('[data-imode]').forEach(b => b.classList.toggle('active', b.dataset.imode === state.intelMode));
+  const mode = state.intelMode;
+  const listEl = byId('intel-list');
+  const barBox = byId('roadmap-bar-box');
+  const catSel = byId('intel-cat');
+  const statusSel = byId('intel-status');
+  const kw = byId('intel-search').value.trim().toLowerCase();
+
+  if (barBox) barBox.hidden = true;
+  if (mode === 'roadmap') {
+    state.intelMode = 'curated';
+  }
+  if (false && mode === 'roadmap') {
+    const rm = state.live.roadmap;
+    const tasks = records(rm?.tasks);
+    if (!tasks.length) {
+      byId('intel-summary').textContent = '';
+      listEl.replaceChildren(empty('暂无路线图任务。', 'roadmap'));
+      return;
+    }
+    const doneCnt = tasks.filter(isTaskDone).length;
+    const pct = Math.round((doneCnt / tasks.length) * 100);
+    byId('intel-summary').textContent = `已完成 ${doneCnt} / ${tasks.length}（${pct}%）`;
+    barBox.hidden = false;
+    barBox.replaceChildren(
+      el('div', { style: 'margin-bottom:.75rem' },
+        el('div', { class: 'stack-track' }, el('div', { class: 'stack-seg', style: `width:${pct}%;background:var(--green)` }))
+      )
+    );
+    const cats = [...new Set(tasks.map(t => text(t.domain)).filter(Boolean))];
+    const prevCat = catSel.value;
+    catSel.replaceChildren(el('option', { value: '' }, '全部业务域'), ...cats.map(c => el('option', { value: c }, c)));
+    if (cats.includes(prevCat)) catSel.value = prevCat;
+
+    const shown = tasks.filter(t => {
+      const done = isTaskDone(t);
+      if (catSel.value && t.domain !== catSel.value) return false;
+      if (statusSel.value === 'adopt' && !done) return false;
+      if (statusSel.value === 'unmarked' && done) return false;
+      return !kw || JSON.stringify(t).toLowerCase().includes(kw);
+    });
+
+    listEl.replaceChildren(...(shown.length ? shown.map((t, i) => {
+      const done = isTaskDone(t);
+      const taskTag = valueTag('任务', t);
+      const key = detail('rm:' + i, t.title, [omitExpectedReturn(t.detail), t.prompt, '价值标签：' + taskTag.label, '验证：' + taskTag.verify].filter(Boolean).join('\n\n'), [t.priority, t.domain, t.target_repo], safeRemote(t.url));
+      const card = el('article', { class: 'item-card' + (done ? ' dimmed' : '') },
+        el('div', { class: 'card-top' },
+          el('strong', null, t.title),
+          el('div', { class: 'pill-bar' }, badge(t.priority, t.priority), badge(done ? 'done' : 'todo'))
+        ),
+        el('div', { class: 'panel-sub', style: 'margin:.2rem 0' }, [t.domain, t.target_repo].filter(Boolean).join(' · ')),
+        t.detail ? el('p', { class: 'card-note has-delta' }, omitExpectedReturn(t.detail)) : null,
+        el('p', { class: 'panel-sub' }, '价值标签：' + valueTag('任务').label),
+        el('p', { class: 'panel-sub' }, '验证：' + valueTag('任务').verify),
+        el('div', { class: 'item-actions' },
+          el('button', { type: 'button', 'data-tact': 'toggle', 'data-tid': t.id, class: done ? 'on-mark' : '' }, done ? '已完成' : '标记完成'),
+          t.prompt ? el('button', { type: 'button', 'data-tact': 'copy', 'data-prompt': t.prompt }, '复制派活指令') : null,
+          jarvisButton({
+            type: '任务', title: t.title, id: t.id, module: 'ai-hub', repo: t.target_repo,
+            context: t.detail, version: followUpVersion()
+          })
+        )
+      );
+      card.addEventListener('click', e => { if (!e.target.closest('button,a')) openDetail(key); });
+      return card;
+    }) : [el('div', { class: 'empty' }, '没有匹配的路线图任务。')]));
+    return;
+  }
+
+  let items = [];
+  if (mode === 'curated') {
+    items = records(state.live.curated?.candidates);
+    byId('intel-summary').textContent = state.live.curated?.curated_at ? `精选更新：${fmtTime(state.live.curated.curated_at)}` : '';
+  } else if (mode === 'reports') {
+    const weekly = state.live.report ? [{ title: 'AI 深度周报', body: state.live.report, source: '周报' }] : [];
+    items = [...records(state.live.reports?.items), ...weekly];
+    byId('intel-summary').textContent = `共 ${items.length} 篇`;
+  } else if (mode === 'media') {
+    const mData = state.moduleData['media'];
+    items = records(Array.isArray(mData) ? mData : mData?.items || mData?.opportunities);
+    byId('intel-summary').textContent = mData?.updated_at ? `更新：${fmtTime(mData.updated_at)}` : '';
+  } else if (mode === 'trend') {
+    const tData = state.moduleData['trend-radar'];
+    items = records(tData?.items);
+    byId('intel-summary').textContent = trendRadarSummary(tData);
+  }
+
+  const cats = [...new Set(items.map(x => text(x.category || x.source)).filter(Boolean))];
+  const prevCat = catSel.value;
+  catSel.replaceChildren(el('option', { value: '' }, '全部分类'), ...cats.map(c => el('option', { value: c }, c)));
+  if (cats.includes(prevCat)) catSel.value = prevCat;
+
+  const shown = items.filter(item => {
+    const mark = state.marks[radarMarkKey(item)] || '';
+    if (catSel.value && (item.category || item.source) !== catSel.value) return false;
+    if (statusSel.value === 'unmarked' && mark) return false;
+    if (['star', 'adopt', 'hide'].includes(statusSel.value) && mark !== statusSel.value) return false;
+    return !kw || JSON.stringify(item).toLowerCase().includes(kw);
+  });
+  state.visibleIntel = shown;
+
+  if (!items.length) {
+    listEl.replaceChildren(empty('暂无该类情报条目。', mode === 'curated' ? 'curated' : 'reports'));
+    return;
+  }
+
+  listEl.replaceChildren(...(shown.length ? shown.map((item, idx) => {
+    const title = item.cn_title || item.title || item.name || '未命名条目';
+    const canonical = text(item.url || item.link).replace(/\/+$/, '');
+    const savedDive = projectDeepDiveEntry(state.live.deepDives && state.live.deepDives[canonical]);
+    const record = savedDive ? Object.assign({}, item, savedDive.fields) : item;
+    const intelTag = valueTag('情报', record);
+    const fields = intelDetailFields(record);
+    const sections = [];
+    if (fields.engineering_point) sections.push({ title: '关键工程点', body: fields.engineering_point });
+    const diveLine = [fields.deep_dive, fields.deep_dive_reason].filter(Boolean).join(' — ');
+    if (diveLine) sections.push({ title: '深研评估', body: diveLine });
+    const fitLine = [fields.arch_fit, fields.arch_target].filter(Boolean).join(' · ');
+    if (fitLine) sections.push({ title: '体系落点', body: fitLine });
+    const body = [
+      omitExpectedReturn(record.summary),
+      omitExpectedReturn(record.what_it_does || record.conclusion),
+      omitExpectedReturn(record.innovation_point),
+      omitExpectedReturn(record.body),
+      '价值标签：' + intelTag.label,
+      '验证：' + intelTag.verify
+    ].filter(Boolean).join('\n\n');
+    const url = safeRemote(record.url || record.link);
+    const repo = githubRepo(url);
+    const key = detail('intel:' + idx, title, body, [record.source, record.category, record.score != null ? `评分 ${record.score}` : ''], url, {
+      sections, repo, diveUrl: repo ? canonical : ''
+    });
+    const mark = state.marks[radarMarkKey(item)];
+    const digest = omitExpectedReturn(text(record.what_it_does || record.conclusion || record.summary || record.body));
+    const expandable = digest.length > 180 || fields.engineering_point.length > 80;
+
+    const card = el('article', { class: 'item-card' + (mark === 'hide' ? ' dimmed' : '') },
+      el('div', { class: 'card-top' },
+        el('strong', null, title),
+        el('div', { class: 'pill-bar' },
+          item.category || item.source ? el('span', { class: 'tier-tag' }, item.category || item.source) : null,
+          item.score != null ? el('span', { class: 'rank-badge top3' }, `评分 ${item.score}`) : null
+        )
+      ),
+      digest ? el('p', { class: 'card-summary' }, digest) : null,
+      fields.engineering_point ? el('p', { class: 'card-summary' }, '工程点：' + fields.engineering_point) : null,
+      el('p', { class: 'panel-sub' }, '价值标签：' + intelTag.label),
+      el('p', { class: 'panel-sub' }, '验证：' + intelTag.verify),
+      el('div', { class: 'item-actions' },
+        url ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, '原文 ↗') : null,
+        expandable ? el('button', { type: 'button', 'data-expand': 'summary' }, '展开简介') : null,
+        [['star', '待深研'], ['adopt', '纳入'], ['hide', '忽略']].map(([v, l]) =>
+          el('button', { type: 'button', class: mark === v ? 'on-mark' : '', 'data-act': 'mark', 'data-val': v, 'data-idx': idx }, l)
+        ),
+        repo ? el('button', { type: 'button', 'data-qwen-dive': canonical, 'data-detail': key }, '用千问深挖') : null,
+        jarvisButton({
+          type: '情报', title, id: url || '', module: 'ai-hub',
+          context: [item.summary, item.what_it_does || item.conclusion].filter(Boolean).join(' '),
+          version: state.live.curated && state.live.curated.curated_at
+        })
+      )
+    );
+    card.addEventListener('click', e => { if (!e.target.closest('button,a')) openDetail(key); });
+    return card;
+  }) : [el('div', { class: 'empty' }, '没有符合筛选的情报。')]));
+}
+
+function trendRadarSummary(data) {
+  const sum = object(data) && object(data.summary) ? data.summary : null;
+  if (!sum) return '';
+  const parts = [];
+  if (sum.last_crawl) parts.push(`最新抓取：${fmtTime(sum.last_crawl)}`);
+  if (Number.isFinite(sum.matched_items)) parts.push(`命中 ${sum.matched_items}`);
+  if (Number.isFinite(sum.new_items)) parts.push(`本轮新增 ${sum.new_items}`);
+  if (Number.isFinite(sum.platforms_ok) && Number.isFinite(sum.platforms)) parts.push(`源 ${sum.platforms_ok}/${sum.platforms}`);
+  return parts.join(' · ');
+}
+
+/* --- 3. Ops Workbench --- */
+function renderUpdateLog() {
+  const box = byId('update-log');
+  const sub = byId('update-log-sub');
+  if (!box || !sub) return;
+  const view = updateLogView(parseBuildLog(state.live.buildLog), projectWorkLedger(state.live.workLedger));
+  sub.textContent = '搭建日记是记录，不代表已部署';
+  const blocks = [];
+  if (state.live.buildLog == null && !state.buildLogFailed) {
+    blocks.push(el('p', { class: 'panel-sub' }, '搭建日记尚未读取。'));
+  } else if (!view.notes.length) {
+    blocks.push(el('p', { class: 'panel-sub' }, state.buildLogFailed ? '搭建日记没有读到。' : '搭建日记里没有带日期的条目。'));
+  } else {
+    for (const note of view.notes) {
+      blocks.push(el('article', { class: 'item-card' },
+        el('div', { class: 'card-top' },
+          el('strong', null, note.title),
+          el('span', { class: 'tier-tag' }, note.date + ' · 搭建日记')
+        ),
+        note.problem ? el('p', { class: 'card-note has-delta' }, '问题：' + note.problem) : null,
+        note.change ? el('p', { class: 'card-note' }, '改动：' + note.change) : null,
+        note.check ? el('p', { class: 'card-note' }, '验证：' + note.check) : null
+      ));
+    }
+  }
+  blocks.push(el('h3', { class: 'panel-sub', style: 'margin:.8rem 0 .35rem' }, '账本部署计数'));
+  if (!view.ledgerEnabled) {
+    blocks.push(el('p', { class: 'panel-sub' }, '工作账本未启用，没有部署计数。'));
+  } else if (!view.deployments.length) {
+    blocks.push(el('p', { class: 'panel-sub' }, '账本里没有部署类运行。'));
+  } else {
+    for (const row of view.deployments) {
+      const rate = row.failureRate == null ? '—' : (Math.round(row.failureRate * 1000) / 10) + '%';
+      blocks.push(el('p', { class: 'panel-sub' },
+        '模块 ' + row.moduleCode + ' · 通道 ' + row.channel + ' · 任务 ' + (row.taskCount == null ? '—' : row.taskCount) + ' · 运行 ' + (row.runCount == null ? '—' : row.runCount) + ' · 失败率 ' + rate
+      ));
+    }
+    blocks.push(el('p', { class: 'panel-sub' }, '只有次数，没有单次日期，因此不排进上面的日记。'));
+  }
+  box.replaceChildren(...blocks);
+}
+
+function renderOps() {
+  const s = state.live.sysStatus;
+  const h = s?.host || {};
+  const svcs = records(s?.ops?.services);
+  const okSvc = svcs.filter(x => x.status === 'ok').length;
+  byId('probe-status').textContent = s?.generated_at ? `探针时间：${formatProbeTime(s.generated_at)}` : '暂无探针';
+
+  const memPct = h.mem_total_mb ? Math.round(((h.mem_total_mb - (h.mem_avail_mb ?? 0)) / h.mem_total_mb) * 100) : null;
+  const diskPct = typeof h.disk_used_pct === 'number' ? h.disk_used_pct : null;
+
+  byId('ops-kpi').replaceChildren(
+    el('div', { class: 'kpi-box' },
+      el('div', { class: 'kpi-title' }, '内存使用率', memPct != null ? badge(memPct < 85 ? 'ok' : 'warn', `${memPct}%`) : badge('unknown', '—')),
+      el('div', { class: 'kpi-num' }, h.mem_avail_mb != null ? `${h.mem_avail_mb} MB 可用` : '—'),
+      memPct != null ? el('div', { class: 'mini-bar' }, el('div', { class: 'mini-bar-fill', style: `width:${memPct}%` })) : null
+    ),
+    el('div', { class: 'kpi-box' },
+      el('div', { class: 'kpi-title' }, '磁盘使用率', diskPct != null ? badge(diskPct < 85 ? 'ok' : 'warn', `${diskPct}%`) : badge('unknown', '—')),
+      el('div', { class: 'kpi-num' }, h.disk_free_gb != null ? `${h.disk_free_gb} GB 可用` : '—'),
+      diskPct != null ? el('div', { class: 'mini-bar' }, el('div', { class: 'mini-bar-fill', style: `width:${diskPct}%` })) : null
+    ),
+    el('div', { class: 'kpi-box' },
+      el('div', { class: 'kpi-title' }, '守护服务', svcs.length ? badge(okSvc === svcs.length ? 'ok' : 'warn') : badge('unknown', '—')),
+      el('div', { class: 'kpi-num' }, svcs.length ? `${okSvc} / ${svcs.length} 正常` : '—')
+    ),
+    el('div', { class: 'kpi-box' },
+      el('div', { class: 'kpi-title' }, '安全基线', s?.ops?.security_clean == null ? badge('unknown', '—') : badge(s.ops.security_clean ? 'ok' : 'error', s.ops.security_clean ? '通过' : '异常')),
+      el('div', { class: 'kpi-num' }, s?.cron?.active ? 'Cron 运行中' : 'Cron 未确认')
+    )
+  );
+
+  byId('ops-services-tbody').replaceChildren(...(svcs.length ? svcs.map((svc, i) => {
+    const key = detail('svc:' + i, svc.name, svc.detail || '正常', [svc.endpoint, statusLabel[svc.status]]);
+    const serviceStatus = ['ok', 'warn', 'error', 'unknown', 'stale', 'missing'].includes(svc.status) ? svc.status : 'unknown';
+    const tr = el('tr', { style: 'cursor:pointer' },
+      el('td', null, svc.name, jarvisButton({
+        type: '运维', title: svc.name, id: '', module: 'ai-hub', version: followUpVersion(),
+        context: '状态 ' + serviceStatus
+      })),
+      el('td', null, el('code', null, svc.endpoint || '—')),
+      el('td', null, badge(svc.status))
+    );
+    tr.addEventListener('click', e => { if (e.target.closest('button')) return; openDetail(key); });
+    return tr;
+  }) : [tableEmpty(3, '暂无服务状态')]));
+
+  // CI & PRs
+  const gh = state.live.github;
+  const workflows = Object.entries({ 'validate.yml': 'CI 验证', 'auto-pr.yml': '自动 PR 审核', 'eval-pr-review.yml': '审核评测' })
+    .flatMap(([wf, label]) => gh?.[wf] ? [{ label, ...gh[wf], st: gh[wf].status === 'completed' ? gh[wf].conclusion : 'pending' }] : []);
+  const pulls = records(gh?.pulls);
+  byId('gate-summary').textContent = pulls.length ? `${pulls.length} 个待合并 PR` : '无待合并 PR';
+  byId('ops-ci-box').replaceChildren(
+    ...(workflows.length ? workflows.map(w => el('div', { style: 'display:flex;justify-content:space-between;align-items:center;padding:.4rem 0;border-bottom:1px solid var(--line)' },
+      el('span', null, w.label),
+      badge(w.st, statusLabel[w.st] || w.st)
+    )) : [empty('暂无 GitHub Actions 状态', 'github')]),
+    ...pulls.map(pr => el('div', { style: 'margin-top:.5rem;font-size:.83rem' }, `PR #${pr.number}：${pr.title}`))
+  );
+
+  // Artifacts
+  const arts = Object.values(s?.artifacts || {}).filter(object);
+  byId('artifact-tbody').replaceChildren(...(arts.length ? arts.map(r => el('tr', null,
+    el('td', null, el('code', null, r.path)),
+    el('td', null, badge(r.status)),
+    el('td', null, fmtTime(r.updated_at)),
+    el('td', null, r.age_hours == null ? '—' : `${r.age_hours}h`)
+  )) : [tableEmpty(4, '暂无产物记录')]));
+
+  renderOpsDoc();
+  renderWorkLedger();
+  renderUpdateLog();
+}
+
+function renderWorkLedger() {
+  const view = projectWorkLedger(state.live.workLedger);
+  const sub = byId('ops-ledger-sub');
+  const kpi = byId('ops-ledger-kpi');
+  const body = byId('ops-ledger-tbody');
+  if (!sub || !kpi || !body) return;
+  const count = value => value == null ? '—' : String(value);
+  const percent = value => value == null ? '—' : (Math.round(value * 1000) / 10) + '%';
+  if (!view.enabled) {
+    sub.textContent = '未启用';
+    kpi.replaceChildren();
+    body.replaceChildren(tableEmpty(7, '账本未启用'));
+    return;
+  }
+  sub.textContent = '评价覆盖率分母：已到观察期的优化任务';
+  const cards = [
+    ['任务数', count(view.taskCount)],
+    ['运行次数', count(view.runCount)],
+    ['失败率', percent(view.failureRate)],
+    ['机器耗时（秒）', count(view.machineDurationSeconds)]
+  ];
+  if (view.evaluatedTaskCount > 0 && view.attainmentRate != null) {
+    cards.push(['达标率（已评价任务）', percent(view.attainmentRate)]);
+  }
+  if (view.evaluationDueCount > 0) {
+    cards.push(['评价覆盖', count(view.evaluationCoveredCount) + ' / ' + count(view.evaluationDueCount)]);
+  }
+  if (view.savedLaborSeconds != null) {
+    cards.push(['节省人工（秒）', count(view.savedLaborSeconds)]);
+  }
+  kpi.replaceChildren(...cards.map(([label, value]) => el('div', { class: 'kpi-box' },
+    el('div', { class: 'kpi-title' }, label),
+    el('div', { class: 'kpi-num' }, value)
+  )));
+  body.replaceChildren(...(view.rows.length ? view.rows.map(row => el('tr', null,
+    el('td', null, row.moduleCode),
+    el('td', null, row.channel),
+    el('td', null, row.taskType),
+    el('td', null, count(row.taskCount)),
+    el('td', null, count(row.runCount)),
+    el('td', null, percent(row.failureRate)),
+    el('td', null, count(row.machineDurationSeconds))
+  )) : [tableEmpty(7, '暂无运行')]));
+}
+
+function renderProfileSection(repo) {
+  const profile = projectRepoProfile(state.repoProfiles[repo]);
+  const sec = el('div', { class: 'drawer-section' },
+    el('h3', null, '公开仓库画像'),
+    el('button', { type: 'button', 'data-repo-profile': repo }, '读取公开仓库画像')
+  );
+  if (!profile || profile.status !== 'ok') {
+    const message = profile && profile.status === 'missing' ? '仓库不存在或未公开。' : '尚未读取。画像只在点击后请求 GitHub。';
+    sec.append(el('p', { class: 'panel-sub' }, message));
+    return sec;
+  }
+  const labels = {
+    languages: '语言占比', topics: '主题', license: '许可证', pushed_at: '最近推送', released_at: '最近发布',
+    readme_excerpt: 'README 节选', tree: '一级目录', signals: '目录线索', dependencies: '依赖文件'
+  };
+  for (const key of PROFILE_FACT_KEYS) {
+    const fact = profile.facts[key];
+    sec.append(el('h3', null, labels[key]));
+    sec.append(el('p', { class: 'fact-meta' }, '来源 ' + fact.source + ' · 读取 ' + (fact.fetched_at ? fmtTime(fact.fetched_at) : '未采集')));
+    if (fact.verification === 'unverified_repo_statement') sec.append(el('p', { class: 'panel-sub' }, '仓库自述，未验证'));
+    const shown = fact.value == null ? '缺测' : typeof fact.value === 'string' ? fact.value : JSON.stringify(fact.value, null, 2);
+    sec.append(el('pre', { class: 'log-box' }, shown));
+  }
+  return sec;
+}
+function renderArchitecture() {
+  const box = byId('arch-briefing');
+  if (!box) return;
+  const view = projectArchitectureBriefing(state.live.briefing);
+  if (!view) {
+    box.replaceChildren(empty('架构简报尚未读取。', 'briefing'));
+    return;
+  }
+  const blocks = [
+    el('p', { class: 'safe-status-sentence' }, view.privacy_statement),
+    el('p', { class: 'panel-sub' }, '生成时间：' + (view.generated_at ? fmtTime(view.generated_at) : '未采集'))
+  ];
+  for (const agent of view.agents) {
+    const list = agent.bullets.length
+      ? el('ul', null, ...agent.bullets.map(bullet => el('li', null, '（' + bullet.heading + '）' + bullet.text)))
+      : el('p', { class: 'panel-sub' }, '红线原文：未采集');
+    blocks.push(el('div', { class: 'briefing-block' },
+      el('h3', null, agent.path),
+      el('p', { class: 'fact-meta' }, '提交：' + (agent.commit_sha || '未采集')),
+      list
+    ));
+  }
+  blocks.push(el('div', { class: 'briefing-block' },
+    el('h3', null, '安全摘要'),
+    view.summary
+      ? el('div', { class: 'safe-fields' }, ...SAFE_FIELD_LABELS.map(([key, label]) => el('div', null,
+          el('span', { class: 'safe-k' }, label),
+          el('span', { class: 'safe-v' }, formatSafeField(key, view.summary))
+        )))
+      : el('p', { class: 'panel-sub' }, '安全摘要未采集')
+  ));
+  const pulls = view.merged_pulls.length
+    ? el('ul', null, ...view.merged_pulls.map(item => el('li', null,
+        el('a', { href: item.html_url, target: '_blank', rel: 'noopener noreferrer' }, '#' + item.number + ' ' + item.title),
+        '（' + fmtTime(item.merged_at) + '）'
+      )))
+    : el('p', { class: 'panel-sub' }, view.pulls_status === 'ok' ? '没有已合并的公开 PR' : '公开 PR 未采集');
+  blocks.push(el('div', { class: 'briefing-block' }, el('h3', null, '最近已合并的公开 PR'), pulls));
+  box.replaceChildren(...blocks);
+  if (byId('ops-services-tbody')) renderOps();
+}
+function renderOpsDoc() {
+  const tab = state.opsDocTab;
+  document.querySelectorAll('[data-opsdoc]').forEach(b => b.classList.toggle('active', b.dataset.opsdoc === tab));
+  const box = byId('ops-doc-content');
+  box.textContent = state.opsDocsCache[tab] || '加载中或暂无文档内容。';
+}
+
+/* --- API Polling & Sync --- */
+class SourceError extends Error { constructor(status) { super('HTTP ' + status); this.status = status; } }
+const OPTIONAL = new Set(['gates', 'reports', 'quantHealth', 'quant', 'workLedger', 'deepDives']);
+let inFlight = false, autoTimer = null, autoRefresh = true;
+try { autoRefresh = localStorage.getItem('ai-hub-auto-refresh') !== 'off'; } catch {}
+
+async function readAPI(path, kind) {
+  const query = new URLSearchParams({ _t: String(Date.now()) });
+  if (path) query.set('source', path);
+  const response = await fetch('./api/dashboard' + (path ? '' : '/health') + '?' + query, {
+    cache: 'no-store', signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) throw new SourceError(response.status);
+  const payload = await response.json();
+  if (!path) {
+    if (payload.ok !== true) throw new TypeError('服务响应无效');
+    return true;
+  }
+  const value = payload.data;
+  if (kind === 'text') {
+    if (!text(value)) throw new TypeError('内容为空');
+  } else if (typeof kind === 'string') {
+    if (!object(value) || !Array.isArray(value[kind])) throw new TypeError('数据结构不匹配');
+    value[kind] = records(value[kind]);
+  } else if (!object(value) && !(kind === true && Array.isArray(value))) {
+    throw new TypeError('需要 JSON 对象');
+  }
+  return value;
+}
+
+async function loadSource(key) {
+  const [path, kind] = SOURCES[key];
+  try {
+    state.live[key] = await readAPI(path, kind);
+    delete state.failures[key];
+    return true;
+  } catch (error) {
+    if (!(OPTIONAL.has(key) && error.status === 404 && state.live[key] == null)) state.failures[key] = path;
+    return false;
+  }
+}
+
+async function loadModule(module) {
+  if (module.template === true || module.entry_type !== 'native_data' || !nativePath(module.source)) return false;
+  try {
+    state.moduleData[module.id] = await readAPI(module.source, true);
+    delete state.moduleErrors[module.id];
+    return true;
+  } catch {
+    state.moduleErrors[module.id] = module.source;
+    return false;
+  }
+}
+
+async function loadRegistry() {
+  try {
+    const registry = parseModules(await readAPI('config/dashboard_modules.json', true));
+    state.modules = registry.modules;
+    state.rejected = registry.rejected;
+    state.registryReady = true;
+    delete state.failures.modules;
+    return true;
+  } catch {
+    state.failures.modules = 'config/dashboard_modules.json';
+    return false;
+  }
+}
+
+async function loadOpsDoc(name) {
+  if (!OPS_DOCS.includes(name)) return false;
+  try {
+    state.opsDocsCache[name] = await readAPI('ops/docs/' + name, 'text');
+    return true;
+  } catch { return false; }
+}
+
+function browserStorage() {
+  try { return window.localStorage; } catch { return null; }
+}
+function heldSafeSummary() {
+  return { summary: state.safeSummary, savedAt: state.safeSummarySavedAt };
+}
+function storeHeld(next) {
+  state.safeSummary = next.summary;
+  state.safeSummarySavedAt = next.savedAt;
+  state.safeSummaryFailed = next.failed === true;
+  state.safeSummaryAttempted = next.attempted === true;
+}
+async function loadQuotaSnapshot() {
+  if (state.quotaHold) return true;
+  try {
+    state.live.quota = projectQuotaBoard(await readAPI('quota_status'));
+    delete state.failures.quota;
+    return true;
+  } catch {
+    state.failures.quota = '额度观测';
+    return false;
+  }
+}
+async function loadSafeSummary() {
+  let fetched = { ok: false };
+  try {
+    fetched = { ok: true, summary: await readAPI(SAFE_SUMMARY_SOURCE) };
+  } catch {}
+  const next = applySafeSummaryFetch(browserStorage(), heldSafeSummary(), fetched, new Date().toISOString());
+  storeHeld(next);
+  if (next.failed) state.failures.safeSummary = '安全摘要';
+  else delete state.failures.safeSummary;
+  return !next.failed;
+}
+async function loadBuildLog() {
+  try {
+    state.live.buildLog = await readAPI('docs/build-log.md', 'text');
+    state.buildLogFailed = false;
+    delete state.failures.buildLog;
+    return true;
+  } catch {
+    state.buildLogFailed = true;
+    state.failures.buildLog = '搭建日记';
+    return false;
+  }
+}
+
+function formatSafeField(key, summary) {
+  const value = summary[key];
+  if (value == null) return '—';
+  if (key === 'collected_at') return fmtTime(value);
+  if (key === 'disk_used_pct') return String(value) + '%';
+  if (key === 'mem_avail_mib') return String(value) + ' MiB';
+  return String(value);
+}
+
+function renderSafeStatus() {
+  const card = byId('safe-status');
+  const sentence = byId('safe-status-sentence');
+  const mark = byId('safe-status-mark');
+  const fields = byId('safe-status-fields');
+  if (!card || !sentence || !mark || !fields) return;
+  const view = safeStatusView({
+    attempted: state.safeSummaryAttempted,
+    reachable: state.reachable,
+    failed: state.safeSummaryFailed,
+    summary: state.safeSummary,
+    savedAt: state.safeSummarySavedAt
+  });
+  card.dataset.tone = view.tone;
+  card.dataset.kind = view.kind;
+  const ask = byId('safe-status-ask');
+  if (ask) {
+    const summary = view.summary;
+    ask.replaceChildren(jarvisButton({
+      type: '运维',
+      title: '安全状态',
+      id: 'ai-hub',
+      module: summary && summary.module_code || 'ai-hub',
+      version: summary && summary.collected_at,
+      context: summary ? SAFE_FIELD_LABELS.map(([key, label]) => label + ' ' + formatSafeField(key, summary)).join('；') : ''
+    }));
+  }
+  sentence.hidden = !view.sentence;
+  sentence.textContent = view.sentence;
+  const retry = view.sentence ? el('button', { type: 'button', class: 'icon-btn', 'data-retry': 'safeSummary' }, '重试') : null;
+  if (!view.showSummary || !view.summary) {
+    mark.replaceChildren(view.kind === 'pending' ? '正在确认' : (retry || ''));
+    fields.replaceChildren();
+    return;
+  }
+  const collected = formatSafeField('collected_at', view.summary);
+  if (view.tone === 'stale') mark.replaceChildren(badge('stale', '已过期'), collected);
+  else if (view.tone === 'unknown') mark.replaceChildren(badge('unknown', '时间未知'), collected);
+  else if (view.tone === 'fresh') mark.replaceChildren(badge('fresh', '未过期'), collected);
+  else {
+    const saved = view.savedAt ? '本地保存 ' + fmtTime(view.savedAt) : '';
+    mark.replaceChildren(saved, retry || '');
+  }
+  fields.replaceChildren(...SAFE_FIELD_LABELS.map(([key, label]) => el('div', null,
+    el('span', { class: 'safe-k' }, label),
+    el('span', { class: 'safe-v' }, formatSafeField(key, view.summary))
+  )));
+}
+
+function renderSync() {
+  const stale = Object.keys(state.failures).length > 0;
+  const status = !state.reachable ? 'error' : stale ? 'warn' : 'ok';
+  const label = !state.reachable ? '离线' : stale ? '部分异常' : '同步正常';
+  byId('sync-time').textContent = state.lastUpdated
+    ? state.lastUpdated.toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
+  byId('sync-indicator').replaceChildren(badge(status, label));
+
+  const warnBar = byId('source-warnings');
+  const keys = Object.keys(state.failures);
+  if (!keys.length) {
+    warnBar.hidden = true;
+  } else {
+    warnBar.hidden = false;
+    warnBar.replaceChildren(
+      el('span', null, `部分数据源未就绪：${keys.map(k => state.failures[k]).join('、')}`),
+      el('button', { type: 'button', class: 'icon-btn', 'data-retry': 'all' }, '重新同步')
+    );
+  }
+}
+
+function renderCurrent() {
+  jarvisPrompts.clear();
+  jarvisSeq = 0;
+  renderSafeStatus();
+  renderSafeJumps();
+  if (state.page === 'gaps') renderGaps();
+  else if (state.page === 'steps') renderSteps();
+  else if (state.page === 'progress') renderProgress();
+  else if (state.page === 'arch') renderArchitecture();
+  else if (state.page === 'review') renderReview();
+  renderSync();
+}
+
+async function refreshSources(source = 'all', silent = false) {
+  if (inFlight) return;
+  inFlight = true;
+  const btn = byId('refresh');
+  if (!silent) { btn.disabled = true; btn.textContent = '刷新中…'; }
+  try {
+    state.reachable = await readAPI('').catch(() => false);
+    if (!state.reachable) {
+      storeHeld(applySafeSummaryFetch(browserStorage(), heldSafeSummary(), { ok: false }, null));
+      delete state.failures.safeSummary;
+      return;
+    }
+    let results = [];
+    if (Object.hasOwn(SOURCES, source)) {
+      results = [await loadSource(source)];
+    } else if (source === 'opsDoc') {
+      results = await Promise.all([loadOpsDoc(state.opsDocTab), loadBuildLog()]);
+    } else if (source === 'safeSummary') {
+      results = [await loadSafeSummary()];
+    } else if (source === 'quota') {
+      results = [await loadQuotaSnapshot()];
+    } else {
+      const docs = state.page === 'ops' ? [loadOpsDoc(state.opsDocTab)] : [];
+      results = await Promise.all([loadRegistry(), ...Object.keys(SOURCES).map(loadSource), ...docs]);
+      results.push(...await Promise.all(state.modules.map(loadModule)));
+      results.push(await loadSafeSummary());
+      results.push(await loadBuildLog());
+      if (!silent) results.push(await loadQuotaSnapshot());
+    }
+    if (results.some(Boolean)) state.lastUpdated = new Date();
+  } finally {
+    inFlight = false;
+    btn.disabled = false;
+    btn.textContent = '刷新';
+    renderCurrent();
+  }
+}
+
+function showPage(id) {
+  state.page = id;
+  document.querySelectorAll('.primary-nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === id));
+  document.querySelectorAll('main > section').forEach(sec => { sec.hidden = sec.id !== id; });
+  renderCurrent();
+  if (id === 'progress') refreshSources('opsDoc', true);
+}
+
+/* --- Events --- */
+byId('theme-toggle').addEventListener('click', () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  store('ai-hub-theme', root.dataset.theme);
+  byId('theme-toggle').textContent = root.dataset.theme === 'dark' ? '浅色' : '深色';
+});
+byId('theme-toggle').textContent = document.documentElement.dataset.theme === 'dark' ? '浅色' : '深色';
+
+byId('auto-refresh').addEventListener('click', () => {
+  autoRefresh = !autoRefresh;
+  store('ai-hub-auto-refresh', autoRefresh ? 'on' : 'off');
+  byId('auto-refresh').textContent = autoRefresh ? '自动' : '手动';
+  clearInterval(autoTimer);
+  if (autoRefresh) autoTimer = setInterval(() => { if (!document.hidden) refreshSources('all', true); }, 60000);
+});
+byId('auto-refresh').textContent = autoRefresh ? '自动' : '手动';
+if (autoRefresh) autoTimer = setInterval(() => { if (!document.hidden) refreshSources('all', true); }, 60000);
+
+byId('refresh').addEventListener('click', () => refreshSources('all'));
+byId('drawer-close').addEventListener('click', () => byId('detail-drawer').close());
+byId('detail-drawer').addEventListener('click', e => { if (e.target === byId('detail-drawer')) byId('detail-drawer').close(); });
+byId('intel-search').addEventListener('input', renderIntel);
+byId('intel-cat').addEventListener('change', renderIntel);
+byId('intel-status').addEventListener('change', renderIntel);
+
+byId('briefing-copy').addEventListener('click', () => {
+  const button = byId('briefing-copy');
+  const view = projectArchitectureBriefing(state.live.briefing);
+  copyText(button, view ? capBriefingCopy(briefingCopyText(view)) : '');
+});
+byId('arch-archive-open').addEventListener('click', async () => {
+  const box = byId('arch-archive');
+  box.hidden = false;
+  box.textContent = '正在读取历史档案…';
+  try {
+    box.textContent = await readAPI('context/my_architecture.md', 'text');
+  } catch {
+    box.textContent = '历史档案没有读到。';
+  }
+});
+
+document.addEventListener('click', e => {
+  const quotaBtn = e.target.closest('#quota-refresh');
+  if (quotaBtn) {
+    if (quotaBtn.disabled) return;
+    quotaBtn.disabled = true;
+    quotaBtn.textContent = '刷新中…';
+    state.quotaHold = true;
+    fetch('./api/quota-refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trigger: 'operator_click' }),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15000)
+    }).then(async response => {
+      const payload = await response.json();
+      if (!response.ok) throw payload;
+      state.live.quota = projectQuotaBoard(payload && payload.data);
+      delete state.failures.quota;
+      renderQuota();
+    }).catch(error => {
+      const code = error && error.error;
+      quotaBtn.textContent = code === 'rate_limited'
+        ? '请稍后再试'
+        : code === 'interactive_only'
+          ? '仅人工点击'
+          : '本次未刷新';
+    }).finally(() => {
+      state.quotaHold = false;
+      quotaBtn.disabled = false;
+      if (quotaBtn.textContent === '刷新中…') quotaBtn.textContent = '按需刷新';
+    });
+    return;
+  }
+  const ask = e.target.closest('[data-jarvis]');
+  if (ask) {
+    copyText(ask, jarvisPrompts.get(ask.dataset.jarvis) || '');
+    return;
+  }
+  const expand = e.target.closest('[data-expand]');
+  if (expand) {
+    const card = expand.closest('.item-card');
+    if (!card) return;
+    card.classList.toggle('is-open');
+    expand.textContent = card.classList.contains('is-open') ? '收起简介' : '展开简介';
+    return;
+  }
+  const profileBtn = e.target.closest('[data-repo-profile]');
+  if (profileBtn) {
+    const repo = profileBtn.dataset.repoProfile;
+    const detailKey = byId('detail-drawer').dataset.key || '';
+    profileBtn.disabled = true;
+    const query = new URLSearchParams({ source: 'repo_profile:' + repo, _t: String(Date.now()) });
+    fetch('./api/dashboard?' + query, { cache: 'no-store', signal: AbortSignal.timeout(25000) }).then(async response => {
+      if (!response.ok) throw new Error('profile');
+      const payload = await response.json();
+      if (!payload || payload.data === null || typeof payload.data !== 'object' || Array.isArray(payload.data)) throw new Error('profile');
+      state.repoProfiles[repo] = payload.data;
+      if (detailKey) openDetail(detailKey);
+    }).catch(() => {
+      state.repoProfiles[repo] = { repo, status: 'unavailable', facts: {} };
+      if (detailKey) openDetail(detailKey);
+    }).finally(() => { profileBtn.disabled = false; });
+    return;
+  }
+  const diveBtn = e.target.closest('[data-qwen-dive]');
+  if (diveBtn) {
+    const diveUrl = diveBtn.dataset.qwenDive;
+    const detailKey = diveBtn.dataset.detail || '';
+    diveBtn.disabled = true;
+    fetch('./api/repo-deep-dive', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trigger: 'operator_click', url: diveUrl }),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(120000)
+    }).then(async response => {
+      const payload = await response.json();
+      if (!response.ok) throw payload;
+      if (!projectDeepDiveEntry(payload)) throw { error: 'deep_dive_failed' };
+      const storeKey = diveUrl.replace(/\/+$/, '');
+      state.live.deepDives = state.live.deepDives && typeof state.live.deepDives === 'object' ? state.live.deepDives : {};
+      state.live.deepDives[storeKey] = payload;
+      if (detailKey) openDetail(detailKey);
+      if (state.page === 'intel') renderIntel();
+    }).catch(error => {
+      const code = error && error.error;
+      diveBtn.textContent = code === 'llm_unconfigured'
+        ? '未配置千问，本次没有调用'
+        : code === 'interactive_only'
+          ? '只有人工点击才会调用千问'
+          : '千问没有返回可用结果';
+    }).finally(() => { diveBtn.disabled = false; });
+    return;
+  }
+
+  const jump = e.target.closest('[data-jump]');
+  if (jump) { showPage(jump.dataset.jump); return; }
+
+  const tab = e.target.closest('.primary-nav button[data-tab]');
+  if (tab) { showPage(tab.dataset.tab); return; }
+
+  const sf = e.target.closest('[data-sfilter]');
+  if (sf) { state.sectorFilter = sf.dataset.sfilter; renderGaps(); return; }
+
+  const im = e.target.closest('[data-imode]');
+  if (im) { state.intelMode = im.dataset.imode; renderIntel(); return; }
+
+  const od = e.target.closest('[data-opsdoc]');
+  if (od) {
+    state.opsDocTab = od.dataset.opsdoc;
+    renderOpsDoc();
+    if (OPS_DOCS.includes(state.opsDocTab)) loadOpsDoc(state.opsDocTab).then(renderOpsDoc);
+    return;
+  }
+
+  const retry = e.target.closest('[data-retry]');
+  if (retry) { refreshSources(retry.dataset.retry); return; }
+
+  const tact = e.target.closest('[data-tact]');
+  if (tact) {
+    if (tact.dataset.tact === 'toggle') {
+      const id = tact.dataset.tid;
+      state.doneTasks[id] = !state.doneTasks[id];
+      store(DONE_TASKS_KEY, JSON.stringify(state.doneTasks));
+      if (state.page === 'steps') renderSteps();
+      else renderIntel();
+    } else if (tact.dataset.tact === 'copy') {
+      copyText(tact, tact.dataset.prompt || '');
+    }
+    return;
+  }
+
+  const act = e.target.closest('[data-act="mark"]');
+  if (act) {
+    const item = state.visibleIntel[Number(act.dataset.idx)];
+    if (!item) return;
+    const k = radarMarkKey(item);
+    state.marks[k] = state.marks[k] === act.dataset.val ? '' : act.dataset.val;
+    if (!state.marks[k]) delete state.marks[k];
+    store(MARKS_KEY, JSON.stringify(state.marks));
+    renderIntel();
+  }
+});
+
+const restoredSafeSummary = readSafeSummaryCache(browserStorage());
+if (restoredSafeSummary) {
+  state.safeSummary = restoredSafeSummary.summary;
+  state.safeSummarySavedAt = restoredSafeSummary.saved_at;
+}
+showPage('gaps');
+refreshSources('all');
+</script>
+</body>
+</html>

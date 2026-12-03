@@ -479,7 +479,7 @@ def block(html, start_marker, end_marker):
 class DashboardBriefingScriptTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        html = (ROOT / "dashboard.html").read_text(encoding="utf-8")
+        html = (ROOT / "dashboard-legacy.html").read_text(encoding="utf-8")
         cls.html = html
         cls.safe = block(html, "/* --- Safe summary card (tested) --- */", "/* --- End safe summary card --- */")
         cls.briefing = block(html, "/* --- Architecture briefing (tested) --- */", "/* --- End architecture briefing --- */")

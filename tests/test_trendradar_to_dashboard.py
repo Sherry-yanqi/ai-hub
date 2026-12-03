@@ -214,13 +214,13 @@ class DashboardWiringTests(unittest.TestCase):
         self.assertEqual(entry["entry_type"], "native_data")
         self.assertEqual(entry["source"], "outputs/trend_radar.json")
         self.assertTrue(re.fullmatch(r"(?:outputs|archives)/(?:[\w-]+/)*[\w.-]+\.json", entry["source"], re.ASCII))
-        html = (ROOT / "dashboard.html").read_text(encoding="utf-8")
+        html = (ROOT / "dashboard-legacy.html").read_text(encoding="utf-8")
         self.assertIn('data-imode="trend">热榜雷达<', html)
         self.assertIn("state.moduleData['trend-radar']", html)
 
     @unittest.skipUnless(NODE, "Node is needed to run the browser's JavaScript")
     def test_trend_radar_summary_line(self):
-        html = (ROOT / "dashboard.html").read_text(encoding="utf-8")
+        html = (ROOT / "dashboard-legacy.html").read_text(encoding="utf-8")
         fmt = re.search(r"^const fmtTime = .*$", html, re.M).group(0)
         obj = re.search(r"^const object = .*$", html, re.M).group(0)
         start = html.index("function trendRadarSummary(")

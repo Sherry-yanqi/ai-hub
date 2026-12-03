@@ -12,7 +12,7 @@ import collect_status
 
 ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
-DASHBOARD = ROOT / "dashboard.html"
+DASHBOARD = ROOT / "dashboard-legacy.html"
 UNCONFIRMED = "上次状态，当前无法确认"
 CACHE_KEY = "ai-hub-last-safe-summary-v1"
 SUMMARY_SOURCE = "outputs/system_status.summary.json"

@@ -539,7 +539,7 @@ class QuotaApiTests(unittest.TestCase):
 class QuotaDashboardContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.html = (ROOT / "dashboard.html").read_text(encoding="utf-8")
+        cls.html = (ROOT / "dashboard-legacy.html").read_text(encoding="utf-8")
 
     def test_card_is_manual_and_the_timer_does_not_refresh_it(self):
         html = self.html

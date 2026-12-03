@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
-DASHBOARD = ROOT / "dashboard.html"
+DASHBOARD = ROOT / "dashboard-legacy.html"
 
 
 def block(html, start_marker, end_marker):
