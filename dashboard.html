@@ -402,6 +402,7 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
           <button type="button" class="pill-btn active" data-imode="curated">千问精选情报</button>
           <button type="button" class="pill-btn" data-imode="reports">研报与周报</button>
           <button type="button" class="pill-btn" data-imode="media">内容与商机</button>
+          <button type="button" class="pill-btn" data-imode="trend">热榜雷达</button>
         </div>
         <span id="intel-summary" class="panel-sub"></span>
       </div>
@@ -1971,6 +1972,10 @@ function renderIntel() {
     const mData = state.moduleData['media'];
     items = records(Array.isArray(mData) ? mData : mData?.items || mData?.opportunities);
     byId('intel-summary').textContent = mData?.updated_at ? `更新：${fmtTime(mData.updated_at)}` : '';
+  } else if (mode === 'trend') {
+    const tData = state.moduleData['trend-radar'];
+    items = records(tData?.items);
+    byId('intel-summary').textContent = trendRadarSummary(tData);
   }
 
   const cats = [...new Set(items.map(x => text(x.category || x.source)).filter(Boolean))];
@@ -2051,6 +2056,17 @@ function renderIntel() {
     card.addEventListener('click', e => { if (!e.target.closest('button,a')) openDetail(key); });
     return card;
   }) : [el('div', { class: 'empty' }, '没有符合筛选的情报。')]));
+}
+
+function trendRadarSummary(data) {
+  const sum = object(data) && object(data.summary) ? data.summary : null;
+  if (!sum) return '';
+  const parts = [];
+  if (sum.last_crawl) parts.push(`最新抓取：${fmtTime(sum.last_crawl)}`);
+  if (Number.isFinite(sum.matched_items)) parts.push(`命中 ${sum.matched_items}`);
+  if (Number.isFinite(sum.new_items)) parts.push(`本轮新增 ${sum.new_items}`);
+  if (Number.isFinite(sum.platforms_ok) && Number.isFinite(sum.platforms)) parts.push(`源 ${sum.platforms_ok}/${sum.platforms}`);
+  return parts.join(' · ');
 }
 
 /* --- 3. Ops Workbench --- */

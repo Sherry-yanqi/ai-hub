@@ -38,6 +38,21 @@
     "metrics": [{"label": "同步时间", "path": "updated_at", "format": "datetime"}]
   },
   {
+    "id": "trend-radar",
+    "name": "热榜雷达",
+    "category": "内容运营",
+    "icon": "◉",
+    "status": "beta",
+    "summary": "本机 newsnow 抓取国内热榜，按关键词分组的纯增量雷达（零 AI、零推送），附原文链接。",
+    "entry_type": "native_data",
+    "source": "outputs/trend_radar.json",
+    "metrics": [
+      {"label": "命中", "path": "summary.matched_items", "format": "number"},
+      {"label": "本轮新增", "path": "summary.new_items", "format": "number"},
+      {"label": "最新抓取", "path": "summary.last_crawl", "format": "datetime"}
+    ]
+  },
+  {
     "id": "quota",
     "name": "额度观测",
     "category": "运维",
