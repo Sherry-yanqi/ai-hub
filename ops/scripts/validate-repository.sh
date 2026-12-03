@@ -8,6 +8,9 @@ find ops/scripts -type f -name '*.sh' -print0 | xargs -0 -n1 bash -n
 # 完成声明门禁：docs/system-upgrade-plan.md 里标为「已完成」的条目必须同时有 PR+CI、线上验活、文档同步证据。
 bash ./ops/scripts/check_completion_gate.sh
 
+# 升级计划唯一真值：禁止「实施路线」待实施概览与「已纳入更新计划」明细重复计数。
+python3 ./scripts/guards/upgrade_plan_inventory.py
+
 for forbidden in '.env' '*.pem' '*.key' '*.p12' '*.pfx' '*.sqlite' '*.sqlite3' '*.db' '*.parquet' '*.log' '*.backup' '*.dump'; do
   if git ls-files --cached --others --exclude-standard -- "$forbidden" "**/$forbidden" | grep -q .; then
     echo "forbidden tracked or candidate file: $forbidden" >&2

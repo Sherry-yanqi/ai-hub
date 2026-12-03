@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -317,9 +318,13 @@ class TestRoadmap(unittest.TestCase):
         write_text(Path(dash.root) / "docs" / "system-upgrade-plan.md", PLAN_TEXT)
         roadmap = cockpit_v2.build("tasks", dash, NOW)["roadmap"]
         items = roadmap["items"]
-        self.assertEqual(len(items), 7)
+        # PLAN_TEXT 明细节只有 P1 项，故仅丢掉路线节 P1 概览；P2/P3 概览因没有对应明细而保留。
+        self.assertEqual(len(items), 6)
         self.assertFalse(any("代码围栏" in it["key"] for it in items))
         self.assertFalse(any("注释里" in it["key"] for it in items))
+        self.assertFalse(any(it["key"].startswith("P1 ") for it in items))
+        self.assertTrue(any(it["key"].startswith("P2 ") for it in items))
+        self.assertTrue(any(it["key"].startswith("P3 ") for it in items))
 
         def find(kw):
             return next(it for it in items if kw in it["key"])
@@ -343,8 +348,105 @@ class TestRoadmap(unittest.TestCase):
         self.assertEqual(ongoing["status_label"], "进行中")
         self.assertIsNone(ongoing["level"])
 
-        self.assertEqual(roadmap["counts"], {"done": 2, "in_progress": 1, "planned": 4, "unknown": 0})
+        self.assertEqual(roadmap["counts"], {"done": 2, "in_progress": 1, "planned": 3, "unknown": 0})
         self.assertIsNotNone(roadmap["updated_at"])
+
+        issues = cockpit_v2.upgrade_plan_inventory_issues(PLAN_TEXT)
+        self.assertTrue(issues)
+        self.assertTrue(any("重复登记" in msg and "P1 " in msg for msg in issues))
+        self.assertFalse(any("P2 " in msg or "P3 " in msg for msg in issues))
+
+
+
+    def test_route_only_plan_keeps_priority_items(self):
+        # 没有明细节时，路线节里的待实施 P1/P2/P3 仍是权威条目。
+        text = """
+## 实施路线与优先级
+### P0 前置硬锁
+状态：已完成
+### P1 门禁下沉
+状态：已纳入更新计划（待实施）
+### P2 系统操作地图
+状态：已纳入更新计划（待实施）
+"""
+        items = cockpit_v2._parse_upgrade_plan(text)
+        self.assertEqual([it["key"] for it in items], ["P0 前置硬锁", "P1 门禁下沉", "P2 系统操作地图"])
+        self.assertEqual(cockpit_v2.upgrade_plan_inventory_issues(text), [])
+
+    def test_duplicate_titles_collapsed_and_flagged(self):
+        text = """
+## 已纳入更新计划（待实施）
+### 2. 系统操作地图
+状态：已纳入更新计划（待实施）
+优先级：P2
+### 系统操作地图（Feature / Ops Map）
+状态：已纳入更新计划（待实施）
+优先级：P2
+"""
+        items = cockpit_v2._parse_upgrade_plan(text)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["title"], "系统操作地图（Feature / Ops Map）")
+        issues = cockpit_v2.upgrade_plan_inventory_issues(text)
+        self.assertTrue(any("规范化标题相同" in msg for msg in issues))
+
+    def test_real_upgrade_plan_is_unique_and_complete(self):
+        root = Path(__file__).resolve().parent.parent
+        plan = (root / "docs" / "system-upgrade-plan.md").read_text(encoding="utf-8")
+        items = cockpit_v2._parse_upgrade_plan(plan)
+        self.assertEqual(cockpit_v2.upgrade_plan_inventory_issues(plan), [])
+        titles = [it["title"] for it in items]
+        self.assertEqual(
+            titles,
+            [
+                "前置硬锁",
+                "完成声明门禁（「已完成」三处对账铁律）",
+                "可视化证据回传验收",
+                "系统操作地图（Feature / Ops Map）",
+                "技能三题考卷验收与规则分层",
+                "机器硬锁持续下沉",
+            ],
+        )
+        counts = {"done": 0, "in_progress": 0, "planned": 0, "unknown": 0}
+        for it in items:
+            counts[it["status"]] += 1
+        self.assertEqual(counts, {"done": 2, "in_progress": 0, "planned": 4, "unknown": 0})
+        identities = [cockpit_v2._normalize_plan_identity(it["title"]) for it in items]
+        self.assertEqual(len(identities), len(set(identities)))
+        self.assertTrue(all(it["level"] for it in items))
+
+    def test_rewritten_overview_status_is_flagged(self):
+        root = Path(__file__).resolve().parent.parent
+        plan = (root / "docs" / "system-upgrade-plan.md").read_text(encoding="utf-8")
+        polluted = plan.replace(
+            "路线索引（非独立任务，不写状态行，不计入驾驶舱条目）：对应下方权威清单第 2 项。",
+            "状态：已纳入更新计划（待实施）\n\n对应下方权威清单第 2 项。",
+            1,
+        )
+        items = cockpit_v2._parse_upgrade_plan(polluted)
+        self.assertEqual(sum(1 for it in items if it["status"] == "planned"), 4)
+        self.assertFalse(any(it["key"] == "P2 系统操作地图" for it in items))
+        issues = cockpit_v2.upgrade_plan_inventory_issues(polluted)
+        self.assertTrue(any("P2 系统操作地图" in msg and "重复登记" in msg for msg in issues))
+
+    def test_inventory_cli_passes_real_doc_and_blocks_duplicates(self):
+        root = Path(__file__).resolve().parent.parent
+        script = root / "scripts" / "guards" / "upgrade_plan_inventory.py"
+        good = subprocess.run(["python3", str(script)], capture_output=True, text=True)
+        self.assertEqual(good.returncode, 0, good.stderr)
+        self.assertIn("权威条目 6 条", good.stdout)
+        with tempfile.TemporaryDirectory() as tmp:
+            polluted = (root / "docs" / "system-upgrade-plan.md").read_text(encoding="utf-8")
+            polluted = polluted.replace(
+                "路线索引（非独立任务，不写状态行，不计入驾驶舱条目）：对应下方权威清单第 2 项。",
+                "状态：已纳入更新计划（待实施）\n\n对应下方权威清单第 2 项。",
+                1,
+            )
+            path = Path(tmp) / "plan.md"
+            path.write_text(polluted, encoding="utf-8")
+            bad = subprocess.run(["python3", str(script), "--doc", str(path)], capture_output=True, text=True)
+            self.assertEqual(bad.returncode, 1)
+            self.assertIn("阻断", bad.stderr)
+            self.assertIn("P2 系统操作地图", bad.stderr)
 
 
 class TestDeploys(unittest.TestCase):

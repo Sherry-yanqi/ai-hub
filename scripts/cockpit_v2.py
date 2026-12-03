@@ -766,6 +766,22 @@ def _clean_title(title: str) -> str:
     return title.strip()
 
 
+# 升级计划唯一真值边界：
+# - 权威条目 = 带「状态：」行的 ### 工作条目。
+# - 「实施路线与优先级」只登记已完成 / 进行中的权威条目，以及不写「状态：」的路线索引。
+# - 「已纳入更新计划（待实施）」登记待实施权威条目。
+# - 路线节里以 P0–P3 开头、状态为待实施的小节，若同优先级已在明细节出现，视为索引重复，不计数。
+_ROUTE_GROUP_MARK = "实施路线与优先级"
+_DETAIL_GROUP_MARK = "已纳入更新计划"
+
+
+def _normalize_plan_identity(title: str) -> str:
+    text = _clean_title(title)
+    text = re.sub(r"（[^）]*）", "", text)
+    text = re.sub(r"\([^)]*\)", "", text)
+    return re.sub(r"\s+", "", text)
+
+
 def _evidence_kind(body: str) -> str:
     if "线上验活" in body:
         return "线上验活"
@@ -776,8 +792,8 @@ def _evidence_kind(body: str) -> str:
     return "其他"
 
 
-def _parse_upgrade_plan(text: str) -> List[dict]:
-    """解析 system-upgrade-plan.md：仅收录含「状态：」行的 ### 条目。"""
+def _collect_upgrade_plan_status_entries(text: str) -> List[dict]:
+    """原始采集：所有带「状态：」的 ### 条目，尚未按唯一真值边界去重。"""
     entries: List[dict] = []
     group: Optional[str] = None
     current: Optional[dict] = None
@@ -858,6 +874,83 @@ def _parse_upgrade_plan(text: str) -> List[dict]:
         for ev in entry["evidence"]:
             ev["ok"] = done
     return kept
+
+
+def _is_route_index(entry: dict, detail_levels: set) -> bool:
+    group = entry.get("group") or ""
+    if _ROUTE_GROUP_MARK not in group:
+        return False
+    if entry.get("status") != "planned":
+        return False
+    key = str(entry.get("key") or "")
+    if not re.match(r"^P[0-3]\b", key):
+        return False
+    return entry.get("level") in detail_levels
+
+
+def _entry_keep_score(entry: dict) -> tuple:
+    group = entry.get("group") or ""
+    title = str(entry.get("title") or "")
+    return (
+        int(_DETAIL_GROUP_MARK in group),
+        len(entry.get("evidence") or []),
+        len(title),
+    )
+
+
+def _finalize_upgrade_plan(entries: List[dict]) -> Tuple[List[dict], List[str]]:
+    """去掉路线索引与同名重复，并返回供 CI 拦截的问题列表。"""
+    issues: List[str] = []
+    detail_levels = {
+        entry.get("level")
+        for entry in entries
+        if _DETAIL_GROUP_MARK in (entry.get("group") or "")
+        and entry.get("status") == "planned"
+        and entry.get("level")
+    }
+    kept: List[dict] = []
+    skipped: List[dict] = []
+    for entry in entries:
+        if _is_route_index(entry, detail_levels):
+            skipped.append(entry)
+            continue
+        kept.append(entry)
+    if skipped:
+        names = "、".join(str(entry["key"]) for entry in skipped)
+        issues.append(
+            "「实施路线与优先级」中的待实施概览与「已纳入更新计划」明细重复登记："
+            f"{names}。路线节只保留已完成/进行中的权威条目和不写状态行的索引，"
+            "待实施状态行只写在明细节。"
+        )
+    unique: List[dict] = []
+    by_identity: dict = {}
+    for entry in kept:
+        ident = _normalize_plan_identity(entry.get("title") or "")
+        if not ident:
+            unique.append(entry)
+            continue
+        prev = by_identity.get(ident)
+        if prev is None:
+            by_identity[ident] = entry
+            unique.append(entry)
+            continue
+        issues.append(f"重复条目「{prev['key']}」与「{entry['key']}」（规范化标题相同）。")
+        if _entry_keep_score(entry) > _entry_keep_score(prev):
+            unique[unique.index(prev)] = entry
+            by_identity[ident] = entry
+    return unique, issues
+
+
+def _parse_upgrade_plan(text: str) -> List[dict]:
+    """解析 system-upgrade-plan.md 的权威任务清单（已去掉路线索引与重复项）。"""
+    unique, _issues = _finalize_upgrade_plan(_collect_upgrade_plan_status_entries(text))
+    return unique
+
+
+def upgrade_plan_inventory_issues(text: str) -> List[str]:
+    """检查升级计划是否把同一工作重复登记为多条权威条目。空列表表示通过。"""
+    _unique, issues = _finalize_upgrade_plan(_collect_upgrade_plan_status_entries(text))
+    return issues
 
 
 def _roadmap_block(dash: Any, now: datetime) -> dict:
