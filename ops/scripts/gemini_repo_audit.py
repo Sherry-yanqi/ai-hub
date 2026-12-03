@@ -12,6 +12,11 @@ import sys
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+_SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+if str(_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS))
+from guards.outbound_guard import OutboundBlocked, guard_outbound
+
 ROOT = Path(__file__).resolve().parents[2]
 ALLOWED_SUFFIXES = {".py", ".html", ".js", ".css", ".json", ".yml", ".yaml", ".sh", ".md"}
 PRIVATE_DIRS = {"vault", "outputs", "archives", "logs", "context", ".git"}
@@ -108,6 +113,7 @@ def build_context(files):
 def request_audit(context, key, model):
     if not re.fullmatch(r"gemini-[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*", model):
         raise ValueError("Invalid Gemini model ID")
+    guard_outbound(context, channel="model_egress")
     payload = {
         "systemInstruction": {"parts": [{"text": AUDIT_INSTRUCTIONS}]},
         "contents": [{"role": "user", "parts": [{"text": context}]}],
@@ -154,6 +160,9 @@ def main(argv=None):
     model = os.environ.get("GEMINI_MODEL", DEFAULT_MODEL).strip()
     try:
         report = request_audit(context, key, model)
+    except OutboundBlocked as exc:
+        print(exc.safe_message, file=sys.stderr)
+        return 1
     except HTTPError as error:
         print(f"Gemini 体检失败（HTTP {error.code}）。", file=sys.stderr)
         return 1

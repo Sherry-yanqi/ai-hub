@@ -45,31 +45,6 @@ CREDENTIAL_QUERY_KEYS = frozenset({
     "sig",
     "signature",
 })
-SECRET_PATTERNS = (
-    re.compile(
-        r"(?i)(?:api[_-]?key|secret|access[_-]?token|refresh[_-]?token|"
-        r"auth[_-]?token|password|passwd|private[_-]?key)"
-        r"\s*[:=]\s*['\"]?[A-Za-z0-9_\-./+=]{8,}"
-    ),
-    re.compile(
-        r"\b(?:sk-[A-Za-z0-9]{10,}|sk-ant-[A-Za-z0-9_\-]{10,}|"
-        r"ghp_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|"
-        r"xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{8,}|"
-        r"AIza[0-9A-Za-z_\-]{16,})"
-    ),
-    re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._\-]{12,}"),
-)
-SENSITIVE_PATTERNS = (
-    re.compile(r"银行卡"),
-    re.compile(r"身份证"),
-    re.compile(r"证件号"),
-    re.compile(r"订单号"),
-    re.compile(r"保单"),
-    re.compile(r"私人账单"),
-    re.compile(r"伴侣档案"),
-    re.compile(r"公司内部"),
-    re.compile(r"\b[1-9]\d{16}[\dXx]\b"),
-)
 HTML_PATTERN = re.compile(
     r"(?i)<\s*/?\s*(script|iframe|object|embed|html|meta|link)\b|<!doctype\b|javascript:"
 )
@@ -210,16 +185,18 @@ def _validate_url(url) -> None:
 
 
 def _scan(text: str, where: str) -> None:
-    if any(pattern.search(text) for pattern in SECRET_PATTERNS) or _has_private_key_marker(text):
-        raise HandoffError("suspected_secret", f"{where}含疑似密钥，已拒绝。原文不会写入交接文件。")
-    if any(pattern.search(text) for pattern in SENSITIVE_PATTERNS):
-        raise HandoffError("sensitive_content", f"{where}含个人或内部敏感信息，已拒绝。")
+    scripts = Path(__file__).resolve().parents[2] / "scripts"
+    if str(scripts) not in sys.path:
+        sys.path.insert(0, str(scripts))
+    from guards.outbound_guard import OutboundBlocked, guard_outbound
 
-
-def _has_private_key_marker(text: str) -> bool:
-    begin = "-----BEGIN "
-    marker = "PRIVATE KEY-----"
-    return begin in text and marker in text
+    try:
+        guard_outbound(text, channel="muse_handoff")
+    except OutboundBlocked as exc:
+        categories = {hit.category for hit in exc.result.hits}
+        if "credential" in categories:
+            raise HandoffError("suspected_secret", f"{where}含疑似密钥，已拒绝。原文不会写入交接文件。") from None
+        raise HandoffError("sensitive_content", f"{where}含个人或内部敏感信息，已拒绝。") from None
 
 
 def _reject_controls(text: str) -> None:

@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 from tempfile import NamedTemporaryFile
 from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
@@ -15,6 +16,9 @@ from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+from guards.outbound_guard import OutboundBlocked, guard_outbound
 OUTPUT_PATH = ROOT / "outputs/arxiv_latest.json"
 API_URL = "https://export.arxiv.org/api/query"
 ATOM = "{http://www.w3.org/2005/Atom}"
@@ -109,6 +113,7 @@ def parse_atom(raw, maximum):
 
 
 def write_result(path, result):
+    guard_outbound(result, channel="archive_export")
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
     try:
@@ -164,6 +169,9 @@ def main(argv=None):
     }
     try:
         write_result(OUTPUT_PATH, result)
+    except OutboundBlocked as exc:
+        print(exc.safe_message)
+        return 1
     except OSError:
         print("无法写入 arXiv 输出，请检查目标目录权限或磁盘空间。")
         return 1

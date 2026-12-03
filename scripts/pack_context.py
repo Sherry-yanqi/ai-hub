@@ -63,6 +63,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         package = build_package(args.ctx_root, args.skills_root, args.project, args.skill)
+        try:
+            from guards.outbound_guard import guard_outbound
+        except ImportError:  # repo-root import of scripts.pack_context
+            from scripts.guards.outbound_guard import guard_outbound
+        guard_outbound(package, channel="content_export")
         if args.out:
             args.out.write_text(package, encoding="utf-8")
         else:

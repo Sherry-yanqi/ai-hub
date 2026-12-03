@@ -14,6 +14,11 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+try:
+    from guards.outbound_guard import OutboundBlocked, guard_outbound
+except ImportError:  # repo-root import of scripts.qwen_curate
+    from scripts.guards.outbound_guard import OutboundBlocked, guard_outbound
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_IN = BASE_DIR / "archives" / "latest_candidates.json"
 DEFAULT_HISTORY = BASE_DIR / "archives" / "seen_history.json"
@@ -195,6 +200,7 @@ def call_llm_json(messages: list[dict], api_key: str, base_url: str, model: str,
         "response_format": {"type": "json_object"},
         "messages": messages,
     }
+    guard_outbound(payload, channel="model_egress")
     endpoint = base_url.rstrip("/") + "/chat/completions"
     req = Request(
         endpoint,
@@ -441,9 +447,13 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         s1 = stage1_select_top(pool, arch_text, api_key, base_url, model)
+    except OutboundBlocked as exc:
+        write_failure_notice(exc.safe_message)
+        print(exc.safe_message, file=sys.stderr)
+        return 1
     except Exception as exc:
         write_failure_notice(f"初筛异常: {type(exc).__name__}")
-        print(f"stage1 error: {exc}", file=sys.stderr)
+        print(f"stage1 error: {type(exc).__name__}", file=sys.stderr)
         return 1
 
     chosen_orig: list[dict] = []
@@ -483,8 +493,10 @@ def main(argv: list[str] | None = None) -> int:
         batch = enriched_inputs[i : i + 5]
         try:
             analyzed_raw.extend(stage2_deep_analyze_batch(batch, arch_text, api_key, base_url, model))
+        except OutboundBlocked as exc:
+            print(f"stage2 batch {i//5 + 1} blocked: {exc.safe_message}", file=sys.stderr)
         except Exception as exc:
-            print(f"stage2 batch {i//5 + 1} warning: {exc}", file=sys.stderr)
+            print(f"stage2 batch {i//5 + 1} warning: {type(exc).__name__}", file=sys.stderr)
 
     analyzed_by_url = {str(x.get("url", "")).strip().rstrip("/"): x for x in analyzed_raw}
     verified_items: list[dict] = []
@@ -517,6 +529,13 @@ def main(argv: list[str] | None = None) -> int:
         write_failure_notice("深度拆解解析失败")
         return 1
 
+    try:
+        guard_outbound(verified_items, channel="archive_export")
+    except OutboundBlocked as exc:
+        write_failure_notice(exc.safe_message)
+        print(exc.safe_message, file=sys.stderr)
+        return 1
+
     now_iso = now.isoformat(timespec="seconds")
     for v in verified_items:
         key = v["url"].rstrip("/")
@@ -539,9 +558,18 @@ def main(argv: list[str] | None = None) -> int:
         "candidates": verified_items,
     }
 
+    markdown = render_markdown(curated_doc)
+    digest = render_wechat_digest(curated_doc)
+    try:
+        guard_outbound({"document": curated_doc, "markdown": markdown}, channel="archive_export")
+        guard_outbound(digest, channel="content_export")
+    except OutboundBlocked as exc:
+        write_failure_notice(exc.safe_message)
+        print(exc.safe_message, file=sys.stderr)
+        return 1
     DEFAULT_OUT_JSON.write_text(json.dumps(curated_doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    DEFAULT_OUT_MD.write_text(render_markdown(curated_doc), encoding="utf-8")
-    DEFAULT_OUT_WX.write_text(render_wechat_digest(curated_doc), encoding="utf-8")
+    DEFAULT_OUT_MD.write_text(markdown, encoding="utf-8")
+    DEFAULT_OUT_WX.write_text(digest, encoding="utf-8")
     print(f"qwen_curate ok: deep-analyzed {len(verified_items)}/{len(raw_candidates)} items via {model}")
     return 0
 

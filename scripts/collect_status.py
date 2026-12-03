@@ -306,6 +306,7 @@ def build_safety_summary(raw: object, *, now: datetime, max_age_hours: float = S
     }
     if set(summary) != set(SAFETY_SUMMARY_KEYS):
         raise RuntimeError("safety summary keys drifted from the whitelist")
+    _guard_readonly_summary(summary)
     return summary
 
 
@@ -347,7 +348,16 @@ def present_public_summary(stored: object, now: datetime) -> dict:
     }
     if set(summary) != set(SAFETY_SUMMARY_KEYS):
         raise RuntimeError("safety summary keys drifted from the whitelist")
+    _guard_readonly_summary(summary)
     return summary
+
+
+def _guard_readonly_summary(summary: dict) -> None:
+    try:
+        from guards.outbound_guard import guard_outbound
+    except ImportError:  # repo-root import of scripts.collect_status
+        from scripts.guards.outbound_guard import guard_outbound
+    guard_outbound(summary, channel="readonly_summary")
 
 
 def is_hard_excluded(rel: str) -> bool:
