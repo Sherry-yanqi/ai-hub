@@ -195,11 +195,23 @@
           "items": [
             {
               "title": "VISACCEPT-OVERSEAS-SENTINEL：公开样例条目甲",
-              "date": "2026-12-03"
+              "summary": "VISACCEPT-OVERSEAS-FULL-SUMMARY 完整摘要内容，用于视觉验收测试，确保长文本不会被截断处理。内联来源 https://example.com/overseas/sample",
+              "date": "2026-12-03",
+              "sources": [
+                {
+                  "title": "Sample Overseas",
+                  "url": "https://example.com/overseas/sample",
+                  "domain": "example.com"
+                }
+              ],
+              "link_status": "matched"
             },
             {
               "title": "公开样例条目乙",
-              "date": "2026-12-04"
+              "summary": "这是第二条海外前沿动态的完整摘要内容，同样需要保留全文以确保显示正确。",
+              "date": "2026-12-04",
+              "sources": [],
+              "link_status": "未匹配链接"
             }
           ]
         }
