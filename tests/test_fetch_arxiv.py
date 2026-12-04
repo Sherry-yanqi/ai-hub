@@ -126,3 +126,40 @@ class FetchArxivTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("无效", output)
         self.assertEqual(self.path.read_text(encoding="utf-8"), "previous result")
+
+    # ---- 阶段 3 新增测试 ----
+
+    def test_dry_run_without_output_flag_uses_patched_output_path_and_creates_nothing(self):
+        """未传 --output 时，--dry-run 打印的 output 等于被 patch 后的 OUTPUT_PATH，不创建目录、不访问网络。"""
+        status, output = self.invoke("--dry-run")
+        self.assertEqual(status, 0)
+        result = json.loads(output)
+        self.assertEqual(result["output"], str(self.path))
+        self.assertFalse(self.path.parent.exists())
+        self.network.assert_not_called()
+
+    def test_explicit_output_flag_in_dry_run_and_real_write(self):
+        """显式传入 --output 到另一路径时，--dry-run 打印该路径且不创建目录；真正写入时写到该路径。"""
+        alt_dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        alt_path = alt_dir / "custom_arxiv.json"
+
+        # dry-run 分支
+        status, output = self.invoke("--dry-run", "--output", str(alt_path))
+        self.assertEqual(status, 0)
+        result = json.loads(output)
+        self.assertEqual(result["output"], str(alt_path))
+        self.assertFalse(alt_path.parent.joinpath("custom_arxiv.json").exists() and alt_path.exists())
+
+        # 真正写入分支（mock 网络）
+        self.network.return_value = io.BytesIO(atom("2611.00001v2"))
+        status, _ = self.invoke("--output", str(alt_path))
+        self.assertEqual(status, 0)
+        self.assertTrue(alt_path.exists())
+        payload = json.loads(alt_path.read_text(encoding="utf-8"))
+        self.assertEqual(len(payload["items"]), 1)
+        # 确认没有写到默认的 self.path
+        self.assertFalse(self.path.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

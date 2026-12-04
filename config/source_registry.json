@@ -1,0 +1,74 @@
+{
+  "registry_version": "1.0.0",
+  "description": "已核清数据源静态清单。本文件不含密钥、令牌、密码或公网 IP，默认不被现网定时任务读取。",
+  "sources": [
+    {
+      "id": "trend_radar",
+      "type": "local_input",
+      "script_path": "ops/scripts/trendradar_to_dashboard.py",
+      "associated_scripts": [
+        "ops/scripts/trendradar_to_muse_inbox.py"
+      ],
+      "query_parameters": "CLI 可调：--keywords（默认 config/trend_radar_keywords.json）、--window-hours；另需 --db-dir、--out。已有配置表，改关键词只需改该 JSON。",
+      "exclusion_rules_location": "config/trend_radar_keywords.json",
+      "output": {
+        "filename": "/home/lixianrui/vault/outputs/trend_radar.json",
+        "schema": "trend_radar_v1"
+      },
+      "schedule_status": "cron_exists",
+      "writes_to_vault_bus": true,
+      "notes": "主机有 crontab（阶段 1 只读见到），本阶段不改 crontab 或关键词内容。关联脚本 trendradar_to_muse_inbox.py 仅作关联路径，不视为独立抓取源。"
+    },
+    {
+      "id": "ai_radar",
+      "type": "public_api",
+      "script_path": "scripts/ai_radar.py",
+      "upstream_sources": [
+        "https://api.github.com/search/repositories",
+        "https://hn.algolia.com/api/v1/search"
+      ],
+      "query_parameters": "CLI 可调：--sources、--top、--queries、--days、--config、--out、--archive-out；默认查询词在脚本常量 DEFAULT_QUERIES。未显式传入 --config 时不读取任何配置文件。",
+      "exclusion_rules_location": "无独立排除规则文件",
+      "output": {
+        "filename": "outputs/latest_report.md 与 archives/latest_candidates.json（以 cron 实际参数为准）",
+        "schema": "markdown_report + json_archive"
+      },
+      "schedule_status": "cron_exists",
+      "writes_to_vault_bus": false,
+      "notes": "现网 cron 只传 --days 8 和输出路径，未传 --queries 和 --config。产物不写入 vault/outputs/curated_candidates.json，不写入 vault 总线。"
+    },
+    {
+      "id": "arxiv_papers",
+      "type": "public_api",
+      "script_path": "ops/scripts/fetch_arxiv.py",
+      "upstream_sources": [
+        "https://export.arxiv.org/api/query"
+      ],
+      "query_parameters": "CLI 可调：--categories、--days、--max-results、--output、--dry-run。默认分类/天数/上限仍为脚本常量，本轮未增加隐式配置加载。",
+      "exclusion_rules_location": "无独立排除规则文件",
+      "output": {
+        "filename": "outputs/arxiv_latest.json",
+        "schema": "warehouse JSON（id/title/authors/categories/published/updated/summary/url/pdf_url）"
+      },
+      "schedule_status": "no_cron",
+      "writes_to_vault_bus": false,
+      "notes": "官方 Atom API。crontab 未见对应行。产物不写入 vault 总线。"
+    },
+    {
+      "id": "buildlog_to_content",
+      "type": "local_input",
+      "is_external_crawl_source": false,
+      "script_path": "ops/scripts/buildlog_to_content.py",
+      "input_source": "docs/build-log.md",
+      "query_parameters": "CLI 可调：--limit、--output、--dry-run",
+      "exclusion_rules_location": "无独立排除规则文件",
+      "output": {
+        "filename": "outputs/content_drafts/latest_drafts.md",
+        "schema": "markdown_drafts"
+      },
+      "schedule_status": "no_cron",
+      "writes_to_vault_bus": false,
+      "notes": "仅读取 docs/build-log.md，不是外部抓取源，不应被算进「该抓的都抓」。crontab 未见对应行。"
+    }
+  ]
+}
