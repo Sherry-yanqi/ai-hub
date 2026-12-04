@@ -1,0 +1,467 @@
+{
+  "schema": "visual_acceptance_v1",
+  "generated_at": "2026-12-04T11:01:09.010884+08:00",
+  "generated_at_cn": "2026-12-04 11:01 (UTC+8)",
+  "page_scope": "新版驾驶舱 dashboard.html 四个顶层页签切换，以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。",
+  "html_files": {
+    "dashboard.html": {
+      "sha256": "bfaf7f07396f691238ea0a6afe30e01d505b2c55ed923ad377ba52af39e01a1f",
+      "size": 87458
+    },
+    "dashboard-legacy.html": {
+      "sha256": "c62bb579d312e2d22cb984fcef70de434c1ca6b60618227c9d2b4fa746078a04",
+      "size": 133440
+    },
+    "tests/fixtures/visual-acceptance/architecture.json": {
+      "sha256": "206902516532e34317f23f59a2cafee1b6884fd0b8c09198aad7fb1190554889",
+      "size": 1424
+    },
+    "tests/fixtures/visual-acceptance/decision.json": {
+      "sha256": "5cb4b65b7075ab88528956f11a4f3bb9a348fa0d9bf95943ab757fa2e938304f",
+      "size": 3513
+    },
+    "tests/fixtures/visual-acceptance/ops.json": {
+      "sha256": "132b412162271214fe189d60327293238e996cd5a8e3ed32c92c44b1798242b6",
+      "size": 2032
+    },
+    "tests/fixtures/visual-acceptance/overview.json": {
+      "sha256": "8bfc3425404f21a12e515d3c5afbd280ff26160b57ff7570bc4e560af370282b",
+      "size": 587
+    },
+    "tests/fixtures/visual-acceptance/tasks.json": {
+      "sha256": "9873dc534f034ff4a51e178664ea9bbefa0b100b457768b0841ed6f2da6da308",
+      "size": 2558
+    }
+  },
+  "fixture_dir": "tests/fixtures/visual-acceptance",
+  "viewport": {
+    "width": 1440,
+    "height": 900
+  },
+  "server": {
+    "host": "127.0.0.1",
+    "note": "仅绑定回环地址，无 basic auth，夹具为脱敏样例，不写入公网 IP 或令牌"
+  },
+  "chrome_bin": "google-chrome",
+  "machine_result": "pass",
+  "human_review": {
+    "status": "pending",
+    "reviewer": "",
+    "conclusion": "",
+    "reviewed_at": null,
+    "note": "没有人看过的截图，不单独当作已验收"
+  },
+  "display_change_accepted": false,
+  "steps": [
+    {
+      "id": "decision",
+      "label": "业务决策",
+      "action": "打开页面并点击页签",
+      "selector": "button.tab-btn[data-tab=\"decision\"]",
+      "clicked": true,
+      "screenshot": "screenshots/01-decision.png",
+      "sha256": "b2583163c8af9eb683084b2201befd3174238938860c5c0803528aefedbc79dd",
+      "bytes": 215112,
+      "actual": {
+        "activeTab": "decision",
+        "hash": "#decision",
+        "tabAriaSelected": "true",
+        "panelActive": true,
+        "sticky": {
+          "exists": true,
+          "position": "sticky",
+          "cssTop": "0px",
+          "visible": true,
+          "y": 0,
+          "height": 129,
+          "yAfterScroll": 0
+        },
+        "panelExcerpt": "结论先行 数据时间：12-04 10:00 11 个板块：有最新研报 1 / 待审入库 0 / 已消化入库 0 / 缺失 1 海外前沿今日交卷 2 条 量化信号总览 数据时间：12-04 09:30 正常 框架 MA10趋势 + 动量 + 估值护栏 市场状态 VISACCEPT-QUANT-SENTINEL：样例市场中性 日期 12-04 09:30 资产 趋势 护栏 动量排名 估值分位 操作提示 样例指数 MA10多头 正常 50 50% VISACCEPT-QUANT-SENTINEL：样例观察，无需动作 11 板块状态 数据时间：12/04 09:50 全部 2 有最新研报 1 待审 0 已消化 0 缺失 1 样例宽基 core 有最新研报 MA10 上 动量 #40 研报 2026/12/03 样例主题 theme 缺失 MA10 下 动量 #20 暂无最新研报，建议安排交卷 海外"
+      },
+      "checks": [
+        {
+          "kind": "click",
+          "expected": "关键点击已发生",
+          "ok": true,
+          "actual": "clicked"
+        },
+        {
+          "kind": "screenshot",
+          "expected": "当次运行产生真实截图",
+          "ok": true,
+          "actual": "written"
+        },
+        {
+          "kind": "sticky_chrome",
+          "expected": "吸顶容器可见且贴在顶部",
+          "ok": true,
+          "actual": {
+            "exists": true,
+            "position": "sticky",
+            "cssTop": "0px",
+            "visible": true,
+            "y": 0,
+            "height": 129,
+            "yAfterScroll": 0
+          }
+        },
+        {
+          "kind": "topbar",
+          "expected": "顶部状态栏可见",
+          "ok": true,
+          "actual": true
+        },
+        {
+          "kind": "active_tab",
+          "expected": "当前页签为 decision",
+          "ok": true,
+          "actual": {
+            "activeTab": "decision",
+            "aria": "true",
+            "panelActive": true
+          }
+        },
+        {
+          "kind": "text",
+          "expected": "业务决策",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "量化信号总览",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "VISACCEPT-QUANT-SENTINEL",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "VISACCEPT-OVERSEAS-SENTINEL",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "VISACCEPT-RADAR-SENTINEL",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "sticky_after_scroll",
+          "expected": "滚动后吸顶栏仍贴在顶部",
+          "ok": true,
+          "actual": {
+            "y": 0,
+            "position": "sticky"
+          }
+        }
+      ],
+      "failures": [],
+      "result": "pass"
+    },
+    {
+      "id": "tasks",
+      "label": "任务与进展",
+      "action": "点击页签",
+      "selector": "button.tab-btn[data-tab=\"tasks\"]",
+      "clicked": true,
+      "screenshot": "screenshots/02-tasks.png",
+      "sha256": "888f4aa221c9b9c2fa742484af76a91ad8598e9d2e1a4f590d47f4f0dc3aa4be",
+      "bytes": 178219,
+      "actual": {
+        "activeTab": "tasks",
+        "hash": "#tasks",
+        "tabAriaSelected": "true",
+        "panelActive": true,
+        "sticky": {
+          "exists": true,
+          "position": "sticky",
+          "cssTop": "0px",
+          "visible": true,
+          "y": 0,
+          "height": 129,
+          "yAfterScroll": 0
+        },
+        "panelExcerpt": "升级路线真值 数据时间：12/04 09:00 已完成 1 进行中 1 待实施 0 未知 0 数据源：docs/system-upgrade-plan.md（后端实时解析） 实施路线与优先级 P0 前置硬锁 已完成 已完成（样例） 已纳入更新计划（待实施） P1 VISACCEPT-ROADMAP-SENTINEL 进行中 进行中 近期交付 数据时间：12-04 10:00 已合并 PR #1 VISACCEPT-DELIVERY-SENTINEL：样例已合并改动 合并时间：12-04 09:10 进行中 PR 暂无进行中 PR validate CI 最近状态 success abc1234 12-04 09:10 部署流水 数据时间：12-04 10:00 近 7 天 1 次 / 失败 0 次 / 最近成功 12-04 09:12 时间 SHA 仓库 结果 耗时 12-04 09:12"
+      },
+      "checks": [
+        {
+          "kind": "click",
+          "expected": "关键点击已发生",
+          "ok": true,
+          "actual": "clicked"
+        },
+        {
+          "kind": "screenshot",
+          "expected": "当次运行产生真实截图",
+          "ok": true,
+          "actual": "written"
+        },
+        {
+          "kind": "sticky_chrome",
+          "expected": "吸顶容器可见且贴在顶部",
+          "ok": true,
+          "actual": {
+            "exists": true,
+            "position": "sticky",
+            "cssTop": "0px",
+            "visible": true,
+            "y": 0,
+            "height": 129,
+            "yAfterScroll": 0
+          }
+        },
+        {
+          "kind": "topbar",
+          "expected": "顶部状态栏可见",
+          "ok": true,
+          "actual": true
+        },
+        {
+          "kind": "active_tab",
+          "expected": "当前页签为 tasks",
+          "ok": true,
+          "actual": {
+            "activeTab": "tasks",
+            "aria": "true",
+            "panelActive": true
+          }
+        },
+        {
+          "kind": "text",
+          "expected": "任务与进展",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "升级路线真值",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "VISACCEPT-ROADMAP-SENTINEL",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "VISACCEPT-DELIVERY-SENTINEL",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "VISACCEPT-MUSE-SENTINEL",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "sticky_after_scroll",
+          "expected": "滚动后吸顶栏仍贴在顶部",
+          "ok": true,
+          "actual": {
+            "y": 0,
+            "position": "sticky"
+          }
+        }
+      ],
+      "failures": [],
+      "result": "pass"
+    },
+    {
+      "id": "architecture",
+      "label": "系统架构",
+      "action": "点击页签",
+      "selector": "button.tab-btn[data-tab=\"architecture\"]",
+      "clicked": true,
+      "screenshot": "screenshots/03-architecture.png",
+      "sha256": "2655609342121d7008288a7a66081276d5c03ce81c63d179a726721f658980b0",
+      "bytes": 109966,
+      "actual": {
+        "activeTab": "architecture",
+        "hash": "#architecture",
+        "tabAriaSelected": "true",
+        "panelActive": true,
+        "sticky": {
+          "exists": true,
+          "position": "sticky",
+          "cssTop": "0px",
+          "visible": true,
+          "y": 0,
+          "height": 129,
+          "yAfterScroll": 0
+        },
+        "panelExcerpt": "分层架构图 数据时间：12-04 10:00 系统操作地图 （只含路径、入口和禁止项，详细步骤仍在手册与脚本中） 第 1 层 · 用户入口 VISACCEPT-ARCH-SENTINEL 第 2 层 · 展示与接口 只读接口（样例） VISACCEPT-ARCH-SENTINEL 运行中 它是干什么的 样例驾驶舱节点：四个页签汇总脱敏数据 数据从哪来 样例夹具 多久更新一次 验收时打开 当前真实状态 + 依据 可视化验收样例 已上线 运行中 规划中 异常/过期 历史档案"
+      },
+      "checks": [
+        {
+          "kind": "click",
+          "expected": "关键点击已发生",
+          "ok": true,
+          "actual": "clicked"
+        },
+        {
+          "kind": "screenshot",
+          "expected": "当次运行产生真实截图",
+          "ok": true,
+          "actual": "written"
+        },
+        {
+          "kind": "sticky_chrome",
+          "expected": "吸顶容器可见且贴在顶部",
+          "ok": true,
+          "actual": {
+            "exists": true,
+            "position": "sticky",
+            "cssTop": "0px",
+            "visible": true,
+            "y": 0,
+            "height": 129,
+            "yAfterScroll": 0
+          }
+        },
+        {
+          "kind": "topbar",
+          "expected": "顶部状态栏可见",
+          "ok": true,
+          "actual": true
+        },
+        {
+          "kind": "active_tab",
+          "expected": "当前页签为 architecture",
+          "ok": true,
+          "actual": {
+            "activeTab": "architecture",
+            "aria": "true",
+            "panelActive": true
+          }
+        },
+        {
+          "kind": "text",
+          "expected": "系统架构",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "VISACCEPT-ARCH-SENTINEL",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "sticky_after_scroll",
+          "expected": "滚动后吸顶栏仍贴在顶部",
+          "ok": true,
+          "actual": {
+            "y": 0,
+            "position": "sticky"
+          }
+        }
+      ],
+      "failures": [],
+      "result": "pass"
+    },
+    {
+      "id": "ops",
+      "label": "服务器与运维",
+      "action": "点击页签",
+      "selector": "button.tab-btn[data-tab=\"ops\"]",
+      "clicked": true,
+      "screenshot": "screenshots/04-ops.png",
+      "sha256": "eb96c92493e2a390db712d0089431a08f398837fb37b573ed92833743ab3766d",
+      "bytes": 164010,
+      "actual": {
+        "activeTab": "ops",
+        "hash": "#ops",
+        "tabAriaSelected": "true",
+        "panelActive": true,
+        "sticky": {
+          "exists": true,
+          "position": "sticky",
+          "cssTop": "0px",
+          "visible": true,
+          "y": 0,
+          "height": 129,
+          "yAfterScroll": 0
+        },
+        "panelExcerpt": "主机资源 数据时间：12-04 10:00 10% CPU 负载 50% 内存使用 40% 磁盘使用 Load 1/5/15 0.2 / 0.2 / 0.2 CPU 核数 2 可用内存 1.0 GB / 2.0 GB 磁盘剩余 20 GB 运行时长 24.0 小时 主机状态 ok 核心服务状态灯 数据时间：12-04 10:00 VISACCEPT-SERVICE-SENTINEL 运行中 样例环境，非生产主机 产物新鲜度 数据时间：12-04 10:00 阈值：日更 > 36 小时、周更 > 8 天 即判过期 名称 周期 状态 更新时间 已过时长 量化信号 日更 正常 12-04 09:30 30 分钟 安全与证书 数据时间：12-04 10:00 Muse 访问日志 仅记时间/方法/路径/状态码/来源哈希，不记令牌 最近请求时间 -- 最近状态 -- 启动以来次数 0 错误数 0 HT"
+      },
+      "checks": [
+        {
+          "kind": "click",
+          "expected": "关键点击已发生",
+          "ok": true,
+          "actual": "clicked"
+        },
+        {
+          "kind": "screenshot",
+          "expected": "当次运行产生真实截图",
+          "ok": true,
+          "actual": "written"
+        },
+        {
+          "kind": "sticky_chrome",
+          "expected": "吸顶容器可见且贴在顶部",
+          "ok": true,
+          "actual": {
+            "exists": true,
+            "position": "sticky",
+            "cssTop": "0px",
+            "visible": true,
+            "y": 0,
+            "height": 129,
+            "yAfterScroll": 0
+          }
+        },
+        {
+          "kind": "topbar",
+          "expected": "顶部状态栏可见",
+          "ok": true,
+          "actual": true
+        },
+        {
+          "kind": "active_tab",
+          "expected": "当前页签为 ops",
+          "ok": true,
+          "actual": {
+            "activeTab": "ops",
+            "aria": "true",
+            "panelActive": true
+          }
+        },
+        {
+          "kind": "text",
+          "expected": "服务器与运维",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "VISACCEPT-SERVICE-SENTINEL",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "sticky_after_scroll",
+          "expected": "滚动后吸顶栏仍贴在顶部",
+          "ok": true,
+          "actual": {
+            "y": 0,
+            "position": "sticky"
+          }
+        }
+      ],
+      "failures": [],
+      "result": "pass"
+    }
+  ],
+  "failures": [],
+  "unit_tests": "另计。请运行 python3 -m unittest discover -s tests -v，不与本记录混写。"
+}
