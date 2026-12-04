@@ -125,10 +125,14 @@ P0 级硬锁，与上一条并列。任何助手或人在口头或书面声明�
 
 ### 2. 系统操作地图（Feature / Ops Map）
 
-状态：进行中  
+状态：已完成  
 优先级：P2，可并行，保持低投入
 
-正在落地精简系统操作地图（`docs/ops-map.md`）及仓库路径存在性校验（`scripts/guards/ops_map_paths.py`，接入 `ops/scripts/validate-repository.sh`），并在驾驶舱「系统架构」页签给出地图链接。合入、`validate` CI 通过并完成验活后，再另开仅改文档的 PR 将本条转为已完成。
+三处对账证据：
+
+1. CI 绿 / PR：PR #46（`validate` CI 通过，合并提交 `dd7ba12`，合入时间 2026-12-04 10:58:36 UTC+8）。该 PR 的 `validate` CI 运行 47255433006 通过；合入后 `main` 上由 push 触发的 `validate` 运行 47255669683 实测通过。本地及合入后全量单测 567/567 通过，`bash ops/scripts/validate-repository.sh` 通过（路径校验核验 56 条仓库路径）。
+2. 线上验活：ECS 部署与线上验活实查 2026-12-04 11:01（UTC+8）：主机 `~/ai-hub` 已在 `dd7ba12`；已平滑重启 `ai-hub-dashboard-api.service`，`/api/dashboard/health` 返回 `startup_version_id=dd7ba129feaa8f9b07d89e8c18036c00fa0da22c`、`started_at=2026-12-04T03:01:15+00:00`（即 11:01:15 UTC+8）；`/api/dashboard?source=cockpit:architecture` 返回 `ops_map.repo_path=docs/ops-map.md`、`href=./docs/ops-map.md`；`dashboard.html` 含 `#ops-map-link` 指向 `./docs/ops-map.md`；主机用 `/usr/bin/python3.11 scripts/guards/ops_map_paths.py` 通过。实施说明：宿主机默认 `python3` 为 3.6，不能运行该脚本的 `from __future__ import annotations`，本次验活用 3.11。
+3. 文档同步：本 PR 将本条状态改为「已完成」，并与上述 PR/CI 及 2026-12-04 11:01 实查记录核对后落盘（文档同步记录）。合入后驾驶舱 `cockpit:tasks` 计数应变为已完成 3 / 进行中 0 / 待实施 3（第 1、4 项仍待实施，第 3 项 P3 不动）。
 
 新增一份精简的系统操作地图，标清助手跨模块时需要的位置。地图只做索引：写路径、入口和禁止项，不复制源码或操作步骤。细节留在现有手册和脚本里，避免写完就过期。
 
