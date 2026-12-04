@@ -89,14 +89,15 @@
 - 入口：`python3 ops/scripts/pack_muse_handoff.py`
 - 入口：`python3 ops/scripts/inbox_muse_pull.py`
 - 机器路径（约定，运行状态：未知，复核到期日 2026-12-11）：`/home/lixianrui/vault/inbox/muse`、`<VAULT_DIR>/muse/outbox.json`
+- 调度状态：主机 `.cache` 为空，crontab 无 `inbox_muse_pull.py` 行，主机实际在用的交接仓地址未核到。不得把公开仓 `Sherry-yanqi/muse-handoff` 写成主机已在拉取的交接仓。
 
 ### 热榜雷达
 
 - 仓库路径：`ops/scripts/trendradar_to_dashboard.py`、`ops/scripts/trendradar_to_muse_inbox.py`、`config/trend_radar_keywords.json`
 - 入口：`python3 ops/scripts/trendradar_to_dashboard.py`
 - 入口：`python3 ops/scripts/trendradar_to_muse_inbox.py`
-- 机器路径（约定，运行状态：未知，复核到期日 2026-12-11）：`/home/lixianrui/vault/outputs/trend_radar.json`
-- 本机 newsnow 容器名、监听地址与定时任务 crontab 行：未知，复核到期日 2026-12-11。
+- 机器路径（2026-12-04 23:42–23:45 北京时间只读见到）：`/home/lixianrui/vault/outputs/trend_radar.json`（正在更新，mtime 2026-12-04 23:40:07 北京时间）
+- 本机 newsnow 容器名、监听地址与定时任务 crontab 行（2026-12-04 23:42–23:45 北京时间只读见到）：容器名 `newsnow-local`，监听 `127.0.0.1:4444`，状态 running；crontab 行为 `10,40 * * * * /bin/bash /home/lixianrui/trendradar-hotlist/run.sh >/dev/null 2>&1`。不建议、不执行 crontab 修改。
 
 ### 个人记账（官方导出对账）
 
@@ -113,9 +114,49 @@
 - 机器路径（约定，运行状态：未知，复核到期日 2026-12-11）：`/home/lixianrui/vault/outputs/`、`/home/lixianrui/vault/ledger/work_ledger.sqlite`
 - 工作账本默认关闭，开启条件见 [`README.md`](../README.md)，不在本图复述。
 
+### AI 工程雷达（ai_radar）
+
+- 仓库路径：`scripts/ai_radar.py`
+- 入口：`python3 scripts/ai_radar.py`（支持 `--sources`、`--top`、`--queries`、`--days`、`--summarize-cmd`、`--dry-run`、`--out`、`--archive-out`）
+- 机器路径（2026-12-04 23:42–23:45 北京时间只读见到）：主机 cron 输出到 `/home/lixianrui/ai-hub/outputs/latest_report.md` 与 `/home/lixianrui/ai-hub/archives/latest_candidates.json`，日志追加到 `/home/lixianrui/ai-hub/logs/cron_radar.log`。不要写成写入 `vault/outputs/curated_candidates.json`。
+- 调度状态：有主机 crontab 衔接，每周一 08:00（北京时间）。cron 覆盖了 `--days 8` 和两个输出路径，未覆盖 `--queries`；默认查询词仍写死在脚本常量 `DEFAULT_QUERIES`，没有独立 JSON 配置文件。
+- 禁止项：不得将默认查询词描述为「已有配置表」。交互式搜索不能当稳定抓取通路。
+
+### 千问策展（qwen_curate）
+
+- 仓库路径：`scripts/qwen_curate.py`
+- 入口：`python3 scripts/qwen_curate.py`（仅支持 `--no-dedup`，输入输出路径与模型主要来自脚本常量及环境变量，参数化程度低）
+- 调度状态：无人值守 crontab 已于 2026-12-02 禁用，当前 crontab 无对应执行行。
+
+### arXiv 学术采集（fetch_arxiv）
+
+- 仓库路径：`ops/scripts/fetch_arxiv.py`
+- 入口：`python3 ops/scripts/fetch_arxiv.py`（支持 `--categories`、`--days`、`--max-results`、`--dry-run`）
+- 调度状态：本次只读 crontab 未见该脚本的执行行。
+
+### 构建日志转内容（buildlog_to_content）
+
+- 仓库路径：`ops/scripts/buildlog_to_content.py`
+- 入口：`python3 ops/scripts/buildlog_to_content.py`
+- 调度状态：文件在，本次只读 crontab 未见对应行。
+
+### 余量账本（quota_ledger）
+
+- 仓库路径：`scripts/quota_ledger.py`、`docs/quota-ledger.md`
+- 入口：`python3 scripts/quota_ledger.py`
+- 机器路径（2026-12-04 23:42–23:45 北京时间只读见到）：`/home/lixianrui/vault/outputs/quota/quota_ledger.json`（存在且可读，schema `quota_ledger_v1`，共 7 条；本次只读见到仅 `qwen_token_plan` 有观测，其余缺测；observer 6 条均为 unconfigured）
+- 调度状态：文件在，本次只读 crontab 未见对应行。
+- 禁止项：不得抄录额度百分比等易过期的观测数字。不得把按余量自动选路写成已上线（未做、未获准）。
+
+### 深度调研（qwen_deep_dive）
+
+- 仓库路径：`scripts/qwen_deep_dive.py`
+- 入口：`python3 scripts/qwen_deep_dive.py`（CLI 参数化程度：未核到）
+- 调度状态：仓内文件存在，本次只读 crontab 未见该脚本。
+
 ## 3. ECS 常用只读检查与服务管理位置
 
-本轮实施未登录 ECS 主机做现场核实。下列「约定」路径来自本仓库文档或脚本中的默认值，只能用于定位，不能当成已经核验的运行状态。主机上的实际路径以复核为准。
+下列部分路径已由 2026-12-04 23:42–23:45（北京时间）只读复核更新，未登录 ECS 主机做现场核实的仍标「未知」。
 
 ### 仓库内手册与检查入口
 
@@ -123,24 +164,27 @@
 - 入口：只读健康检查用 `ops/scripts/health-check.sh`；发布与回滚步骤留在 [`ops/docs/OPERATIONS.md`](../ops/docs/OPERATIONS.md) 和上述脚本，本图不抄流程。
 - 禁止项：未获单独批准不得改生产 Caddyfile、LiteLLM、`.env` 或 `crontab`。地图不授予这些变更权限。
 
-### 主机约定路径（运行状态：未知，复核到期日 2026-12-11）
+### 主机约定路径
 
 - 机器路径：`/home/lixianrui/vault/`（私有数据、日志与密钥的约定根目录，详见第 4 节）
 - 机器路径：`/home/lixianrui/vault/.env`
 - 机器路径：`/home/lixianrui/vault/outputs/`
 - 机器路径：`/home/lixianrui/vault/logs/webhook_deploy.log`
 - 机器路径：`/home/lixianrui/vault/logs/webhook_delivery_state.json`
-- 机器路径：`/home/lixianrui/ai-hub`（`scripts/webhook_deploy.py` 中的仓库检出约定路径）
+- 机器路径：`/home/lixianrui/ai-hub`（`scripts/webhook_deploy.py` 中的仓库检出约定路径。2026-12-04 23:42–23:45 北京时间只读见到：工作区 HEAD 为 `fd642237b6f0a591014be66505d70b0483f8e03e`，与公开仓 main 一致）
 - 机器路径：`/home/lixianrui/investment-research-system`（同文件中的独立业务库约定路径）
+- 运行版本区分（2026-12-04 23:42–23:45 北京时间只读见到）：公开仓 / 主机工作区 HEAD 是 `fd642237`；正在运行的驾驶舱进程是 `0a1275e487110f6f026aab22a06f1f840cc8e2a5`，状态为 `pending_confirmation` / `running_version_unverified`。不要把运行版本写成已确认到 fd642237。
 - systemd 单元文件的真实路径、服务启用状态：未知，复核到期日 2026-12-11。驾驶舱展示名是 `ai-hub-dashboard-api`，不代表已经核实单元文件位置。
-- 生产 Caddyfile、LiteLLM 配置、证书续期脚本在主机上的路径与运行状态：未知，复核到期日 2026-12-11。
+- 生产 Caddy / LiteLLM 路径（2026-12-04 23:42–23:45 北京时间只读见到）：Caddy 容器 `coze-https-caddy`，配置文件 `/home/lixianrui/coze-https/Caddyfile`；LiteLLM 容器 `ai-api-gateway-gateway-1`，配置文件 `/opt/ai-api-gateway/config.yaml`。LiteLLM 仍是候选、默认禁用、未验证。容器在运行 ≠ 已验证为任务出口。
+- 机器路径（约定，运行状态：未知，复核到期日 2026-12-11）：`/home/lixianrui/vault/logs/`、`/home/lixianrui/vault/muse/`、`/home/lixianrui/vault/inbox/`、`/home/lixianrui/vault/ledger/`。
 - [`ops/docs/OPERATIONS.md`](../ops/docs/OPERATIONS.md) 记载的推荐布局 `/opt/investment-system/`：未知，复核到期日 2026-12-11。未核实前不要把它当成当前主机实况。
 
-### 驾驶舱使用的本机探活位置（运行状态：未知，复核到期日 2026-12-11）
+### 驾驶舱使用的本机探活位置
 
-以下探活对象写在 `scripts/cockpit_v2.py`，供只读状态灯定位；本轮未在主机上复测，状态均为未知。
+以下探活对象写在 `scripts/cockpit_v2.py`，供只读状态灯定位。
 
-- 接口 / 探活：Dashboard API 当前进程；Caddy（`docker` 容器名 `caddy` 或本机 `127.0.0.1:443`）；定时服务 `crond` / `cron`；NewsNow（`docker` 容器名过滤 `newsnow`）；部署回钩本机端口 `127.0.0.1:8765`。
+- 接口 / 探活：Dashboard API 当前进程（2026-12-04 23:42–23:45 北京时间只读见到：pid 2767081，运行中，cwd `/home/lixianrui/ai-hub`）；Caddy（`docker` 容器名 `caddy` 或本机 `127.0.0.1:443`，只读见到容器 `coze-https-caddy` 运行中）；定时服务 `crond` / `cron`；NewsNow（`docker` 容器名过滤 `newsnow`，只读见到 `newsnow-local` 运行中，监听 `127.0.0.1:4444`）；部署回钩本机端口 `127.0.0.1:8765`（只读见到 `webhook_deploy.py` 在运行）。
+- crontab 实况（2026-12-04 23:42–23:45 北京时间只读见到）：14 行，SHA-256 为 `60bad34912f255234826a5cbe346a29e6177a157a16f1fb1fbdf593b4fdf5ab8`。`system_status` 里 `crontab_entry_unverified` 是采集器自身的未核实标记，不能用来否定本次人工只读见到的 crontab 原文；也不要把采集器状态改写成「采集器已核对 crontab」。不建议、不执行 crontab 修改。
 - 禁止项：不要把本机回环端口改绑到 `0.0.0.0`。网络隔离要求见 [`AGENTS.md`](../AGENTS.md) 第 7 节。
 
 ## 4. 禁止触碰的红线目录与凭据
