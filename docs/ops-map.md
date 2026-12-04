@@ -24,10 +24,12 @@
 
 ### 业务决策页签
 
-- 仓库路径：`dashboard.html`、`scripts/cockpit_v2.py`、`config/dashboard_modules.json`
+- 仓库路径：`dashboard.html`、`scripts/cockpit_v2.py`、`config/dashboard_modules.json`、`config/sector_framework_evidence.json`、`docs/sector-framework.md`
 - 接口：`GET /api/dashboard?source=cockpit:decision`
 - 对应卡片（数据源为运行时产物，属机器路径，不在仓库内）：量化信号、11 板块状态卡、海外前沿雷达、热榜雷达、待审队列与 Muse 待审。运行时约定见第 3 节。
 - 板块注册表仍在 `config/dashboard_modules.json`，用于原生模块与数据源声明；新版四页签以 `cockpit_v2.py` 为准。
+- 决策页板块卡为四格（产业现状 / 股价与产业关联 / 产业未来 / 板块结论）；顶部为行动清单。研报覆盖按最近研报日期是否在 14 天内显示「齐全 / 过期 / 空窗」。配置 / 等待 / 回避只表示规则信号，方法说明与回测口径见 [`docs/sector-framework.md`](sector-framework.md)。
+- 禁止项：不要把「已消化入库」或「交卷已处理」显示成已经齐备；估值、量化、MA10 或动量缺失须标「缺数据」，不得留空；空窗按板块分句判断，不得用交卷前 400 字把整篇报空连带标到其他板块；不要打开 `AI_HUB_ALLOW_SECTOR_LLM`，也不要在接口里重算回测。
 
 ### 任务与进展页签
 
@@ -76,7 +78,7 @@
 
 ### 板块卡与待审队列
 
-- 仓库路径：`ops/scripts/update_sector_card.py`、`ops/scripts/update_sector_quant.py`、`ops/scripts/review_queue.py`、`ops/docs/INBOX.md`
+- 仓库路径：`ops/scripts/update_sector_card.py`、`ops/scripts/update_sector_quant.py`、`ops/scripts/review_queue.py`、`ops/docs/INBOX.md`、`config/sector_framework_evidence.json`
 - 入口：`python3 ops/scripts/update_sector_card.py`
 - 入口：`python3 ops/scripts/review_queue.py`
 - 机器路径（约定，运行状态：未知，复核到期日 2026-12-11）：`/home/lixianrui/vault/outputs/sector_cards.json`、`/home/lixianrui/vault/inbox/review`
