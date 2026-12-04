@@ -41,8 +41,10 @@ class QuotaProviderRegistryTests(unittest.TestCase):
         _collect_keys(self.raw, keys)
         self.assertTrue(keys.isdisjoint(BANNED_KEYS))
         self.assertFalse(self.raw["auto_routing"]["enabled"])
+        # 适配新 status 文案：策略配置已落地，但静默自动切流仍禁用
         self.assertEqual(
-            self.raw["auto_routing"]["status"], "not_implemented_not_approved"
+            self.raw["auto_routing"]["status"],
+            "policy_config_landed_but_silent_auto_switch_still_disabled",
         )
         self.assertEqual(self.raw["canonical_source"], "ledger")
         self.assertEqual(self.raw["observer_role"], "cockpit_display")

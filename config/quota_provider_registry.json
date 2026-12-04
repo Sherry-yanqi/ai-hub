@@ -1,13 +1,13 @@
 {
   "registry_version": "1.0.0",
-  "description": "账本与 observer 的提供方登记映射。本文件不含密钥、令牌、密码或公网 IP。仅作静态登记与文档对齐；默认不被任何路由代码读取（按余量自动选路未做、未获准）。",
+  "description": "账本与 observer 的提供方登记映射。本文件不含密钥、令牌、密码或公网 IP。仅作静态登记与文档对齐。策略配置见 config/model_routing_policy.json；静默自动切流仍禁用（auto_routing.enabled=false）。",
   "canonical_source": "ledger",
   "observer_role": "cockpit_display",
   "auto_routing": {
     "enabled": false,
-    "status": "not_implemented_not_approved"
+    "status": "policy_config_landed_but_silent_auto_switch_still_disabled"
   },
-  "usage_note": "本文件不被路由代码读取（路由代码不存在）。用于账本/observer 清单对齐的静态配置与文档参照。",
+  "usage_note": "策略配置已落地（见 config/model_routing_policy.json），但静默自动切流仍禁用。路由代码须显式调用，不因本文件或策略文件存在而改变 cron 行为。",
   "ledger_providers": [
     "muse",
     "antigravity",
