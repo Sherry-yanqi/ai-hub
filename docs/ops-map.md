@@ -151,8 +151,8 @@
 ### 深度调研（qwen_deep_dive）
 
 - 仓库路径：`scripts/qwen_deep_dive.py`
-- 入口：`python3 scripts/qwen_deep_dive.py`（CLI 参数化程度：未核到）
-- 调度状态：仓内文件存在，本次只读 crontab 未见该脚本。
+- 入口：该文件无 argparse、无 `main()`，不是可独立执行的抓取 CLI；由 `scripts/dashboard_api.py` 在请求体 `trigger` 为 `operator_click` 时调用 `interactive_deep_dive()`；其他触发会被拒绝。
+- 调度状态：仓内文件存在，本次只读 crontab 未见对应行。
 
 ## 3. ECS 常用只读检查与服务管理位置
 

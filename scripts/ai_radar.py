@@ -134,21 +134,70 @@ def run_radar(source_names: list[str], top: int, summarize_cmd: str | None = Non
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--sources", default="github,hn")
-    parser.add_argument("--top", type=int, default=5)
-    parser.add_argument("--queries", default=",".join(DEFAULT_QUERIES))
-    parser.add_argument("--days", type=int, default=14)
+    parser.add_argument("--sources", default=None)
+    parser.add_argument("--top", type=int, default=None)
+    parser.add_argument("--queries", default=None)
+    parser.add_argument("--days", type=int, default=None)
     parser.add_argument("--summarize-cmd")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--archive-out", type=Path)
+    parser.add_argument("--config", default=None, help="可选配置文件路径，仅当显式传入时生效")
     args = parser.parse_args(argv)
-    if args.top < 1:
+
+    # 默认值（与原始硬编码一致）
+    sources_str = "github,hn"
+    top_val = 5
+    queries_str = ",".join(DEFAULT_QUERIES)
+    days_val = 14
+
+    # 仅在显式传入 --config 时才加载配置，绝不自动探测任何路径
+    if args.config is not None:
+        config_path = Path(args.config)
+        if not config_path.is_file():
+            parser.error(f"--config 指向的文件不存在：{args.config}")
+        try:
+            with open(config_path, "r", encoding="utf-8") as fh:
+                config_data = json.load(fh)
+        except (json.JSONDecodeError, OSError) as exc:
+            parser.error(f"--config 文件无法读取或解析：{exc}")
+        try:
+            if "sources" in config_data:
+                sources_str = ",".join(config_data["sources"]) if isinstance(config_data["sources"], list) else str(config_data["sources"])
+            if "top" in config_data:
+                top_val = int(config_data["top"])
+            if "queries" in config_data:
+                queries_str = ",".join(config_data["queries"]) if isinstance(config_data["queries"], list) else str(config_data["queries"])
+            if "days" in config_data:
+                days_val = int(config_data["days"])
+        except (TypeError, ValueError) as exc:
+            parser.error(f"--config 字段无效：{exc}")
+
+    # 命令行显式传入优先于配置
+    if args.sources is not None:
+        sources_str = args.sources
+    if args.top is not None:
+        top_val = args.top
+    if args.queries is not None:
+        queries_str = args.queries
+    if args.days is not None:
+        days_val = args.days
+
+    if top_val < 1:
         parser.error("--top must be positive")
-    if args.days < 1:
+    if days_val < 1:
         parser.error("--days must be positive")
-    query_list = [query.strip() for query in args.queries.split(",") if query.strip()]
-    report, code, warnings = run_radar([name.strip() for name in args.sources.split(",") if name.strip()], args.top, args.summarize_cmd, args.dry_run, query_list, args.days, args.archive_out)
+
+    query_list = [query.strip() for query in queries_str.split(",") if query.strip()]
+    report, code, warnings = run_radar(
+        [name.strip() for name in sources_str.split(",") if name.strip()],
+        top_val,
+        args.summarize_cmd,
+        args.dry_run,
+        query_list,
+        days_val,
+        args.archive_out,
+    )
     for warning in warnings:
         print(f"ai_radar warning: {warning}", file=sys.stderr)
     if code != 0:

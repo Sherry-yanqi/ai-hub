@@ -133,16 +133,21 @@ def main(argv=None):
                         help="arXiv 分类，默认 q-fin cs.AI")
     parser.add_argument("--days", type=positive_int, default=7, help="回溯天数，默认 7")
     parser.add_argument("--max-results", type=positive_int, default=30, help="最多输出条数，默认 30，单次 API 上限 2000")
+    parser.add_argument("--output", type=Path, default=None, help="输出文件路径，默认使用仓库 outputs/arxiv_latest.json")
     parser.add_argument("--dry-run", action="store_true", help="仅显示查询参数和输出位置")
     args = parser.parse_args(argv)
     if args.max_results > 2000:
         parser.error("--max-results 不能超过单次 API 上限 2000")
+
+    # 在 main() 内读取 OUTPUT_PATH，保证 patch 模块级常量后此处能取到最新值
+    output_path = args.output if args.output is not None else OUTPUT_PATH
+
     try:
         query = query_parameters(args.categories, args.days, args.max_results, datetime.now(timezone.utc))
     except OverflowError:
         parser.error("--days 超出可查询的日期范围")
     if args.dry_run:
-        print(json.dumps({"endpoint": API_URL, "query": query, "output": str(OUTPUT_PATH)}, ensure_ascii=False, indent=2))
+        print(json.dumps({"endpoint": API_URL, "query": query, "output": str(output_path)}, ensure_ascii=False, indent=2))
         return 0
 
     request = Request(API_URL + "?" + urlencode(query), headers={"Accept": "application/atom+xml", "User-Agent": "ai-hub-arxiv-fetcher/1.0"})
@@ -168,7 +173,7 @@ def main(argv=None):
         "items": items,
     }
     try:
-        write_result(OUTPUT_PATH, result)
+        write_result(output_path, result)
     except OutboundBlocked as exc:
         print(exc.safe_message)
         return 1
