@@ -54,9 +54,10 @@ class DashboardUpdateLogTests(unittest.TestCase):
         markdown = (ROOT / "docs/build-log.md").read_text(encoding="utf-8")
         notes = self.evaluate("parseBuildLog(input)", markdown)
         self.assertEqual([note["date"] for note in notes], [
-            "2026-12-02", "2026-12-02", "2026-12-02", "2026-11-30", "2026-11-30",
+            "2026-12-04", "2026-12-02", "2026-12-02", "2026-12-02", "2026-11-30", "2026-11-30",
         ])
         self.assertEqual([note["title"] for note in notes], [
+            "决策页四格、行动清单与方法回测口径",
             "驾驶舱实时架构简报与仓库介绍",
             "架构页自动汇总与仓库介绍增强",
             "待审队列容量、超时拒收与传送暂存",
