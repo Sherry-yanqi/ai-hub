@@ -409,7 +409,7 @@ class TestRoadmap(unittest.TestCase):
         counts = {"done": 0, "in_progress": 0, "planned": 0, "unknown": 0}
         for it in items:
             counts[it["status"]] += 1
-        self.assertEqual(counts, {"done": 2, "in_progress": 1, "planned": 3, "unknown": 0})
+        self.assertEqual(counts, {"done": 3, "in_progress": 0, "planned": 3, "unknown": 0})
         identities = [cockpit_v2._normalize_plan_identity(it["title"]) for it in items]
         self.assertEqual(len(identities), len(set(identities)))
         self.assertTrue(all(it["level"] for it in items))

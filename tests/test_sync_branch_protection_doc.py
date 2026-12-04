@@ -201,7 +201,8 @@ class RepoDocTests(unittest.TestCase):
         detail = text.split("## 已纳入更新计划（待实施）", 1)[1].split("\n## ", 1)[0]
         self.assertEqual(detail.count("状态：已纳入更新计划（待实施）"), 3)
         self.assertIn("### 2. 系统操作地图", detail)
-        self.assertIn("状态：进行中", detail)
+        self.assertIn("状态：已完成", detail)
+        self.assertIn("PR #46", detail)
 
     def test_workflow_does_not_touch_validate_and_has_minimal_permissions(self):
         workflow = (sync.ROOT / ".github/workflows/sync-branch-protection-doc.yml").read_text(encoding="utf-8")
