@@ -144,7 +144,8 @@
 
 - 仓库路径：`scripts/quota_ledger.py`、`docs/quota-ledger.md`、`config/quota_provider_registry.json`
 - 路由策略配置：`config/model_routing_policy.json`（须显式调用 `scripts/model_routing.py` 读取，不因文件存在而改变 cron 行为）
-- 入口：`python3 scripts/quota_ledger.py`
+- 路由 CLI：`python3.11 scripts/model_routing.py --task-type <类型> [--human-confirm-deepseek]`
+- 入口：`python3.11 scripts/quota_ledger.py`（系统 `python3` 为 3.6 时请用 3.11）
 - 机器路径（2026-12-04 23:42–23:45 北京时间只读见到）：`/home/lixianrui/vault/outputs/quota/quota_ledger.json`（存在且可读，schema `quota_ledger_v1`，共 7 条；本次只读见到仅 `qwen_token_plan` 有观测，其余缺测；observer 6 条均为 unconfigured）
 - 调度状态：文件在，本次只读 crontab 未见对应行。
 - 角色定位：账本为登记与对账源，observer 为驾驶舱展示；优先级语义与清单对齐见 docs/quota-ledger.md。
