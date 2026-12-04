@@ -2,6 +2,20 @@
 
 账本文件：`<vault>/outputs/quota/quota_ledger.json`（schema `quota_ledger_v1`，权限 600，原子写入）。代码在 `scripts/quota_ledger.py`，驾驶舱「额度观测」卡下方展示。余量未知一律为 `null` / 「缺测」，不填 0。
 
+## 出口优先级语义（任务类型分派）
+
+出口优先级是「任务类型分派」，不是故障切换，也不是按余量自动切流。现行表述对齐 AGENTS.md 第 3 节：
+
+1. **本地确定性脚本优先**：能用本地脚本完成的任务，不走任何外部出口。
+2. **公开/脱敏重活：千问 Token Plan**：需要大模型处理的公开或已脱敏内容，优先走千问 Token Plan。
+3. **代码：Codex / Muse（走 PR）**：代码生成与修改类任务，通过 Codex 或 Muse 以 PR 形式交付。
+4. **入口（Grok Bot）仅轻量派单与短验收**：Grok Bot 只负责轻量级任务派发和简短验收，不作为重活出口。
+5. **DeepSeek 直连**：Token Plan 用完或不可用时须人工确认后才用；当前无预设自动规则。
+
+**失败/额度不足/未知用量处置原则**：用完即停；缺测记 null；不自动付费；不擅自切换未授权模型。
+
+**按余量自动选路 = 未做 / 未获准。** 任何情况下不得依据余量数据自动切换出口路由。
+
 ## 订阅清单（7 条）
 
 | id | 名称 | 采集方式 | 说明 |
@@ -17,8 +31,39 @@
 ## 判定规则
 
 - 新鲜度：没有观测为「缺测」；观测超过 7 天，或已过 `reset_at`（周期已滚动），为「过期」。
-- 等级：已用 ≥ 100%（或无百分比且余额为 0）为「已用完」（红）；剩余低于 20% 为「余量低于20%」（黄）。
+- 等级：已用 ≥ 100%（或无百分比且余额为 0）为「已用完」（红色熔断）；剩余低于 20% 为「余量低于20%」（黄色预警）。
 - 本步不做按余量选路。
+
+## 清单差异与对齐（账本 vs observer）
+
+以账本为登记与对账源；observer 为驾驶舱展示快照。本轮不对齐改代码 PROVIDERS，只做文档/配置映射。
+
+- **账本 7 条**（`quota_ledger.py` PROVIDERS）：muse, antigravity, gemini_web, gemini_subscription, deepseek, qwen_token_plan, chatgpt
+- **observer 6 条**（`quota_observer.py` PROVIDERS）：deepseek, qwen_token_plan, codex, grok, gemini, antigravity
+
+**差异项：**
+- 仅账本有：muse, chatgpt, gemini_web, gemini_subscription
+- 仅 observer 有：codex, grok, gemini（未拆分）
+- 两边都有：deepseek, qwen_token_plan, antigravity
+
+**映射建议：**
+- `gemini`（observer）↔ `gemini_web` + `gemini_subscription`（账本，展示层可合并标注，登记层保持拆分）
+- `codex` / `grok` 记入「观测器侧补充展示项」，不强制并入账本 7 条，除非日后另批扩表
+- `muse` / `chatgpt` 仅人工录入账本，缺测允许
+
+**依赖 .env 的观测项：**
+deepseek 的 `record-deepseek` / on_demand 刷新需要 `DEEPSEEK_API_KEY`；阶段 1 主机四个 `.env` 均未配置该变量。本轮不改 `.env`。
+
+## 未来路由读取原则（本轮只定调，不实现）
+
+若将来路由要读余量：读账本（`quota_ledger_v1`）作为登记与对账真源；observer 只服务驾驶舱 providers 展示与按需刷新。
+
+理由：账本 schema 统一、含缺测/过期/等级、覆盖订阅清单；observer 清单与刷新模式面向界面，且与账本不完全重合。本轮只定调，不实现路由代码。
+
+## 禁用与约束
+
+- **Gemini / ChatGPT**：管家约束禁用（不做出口调用）；覆盖账本 `gemini_web` / `gemini_subscription` / `chatgpt`，以及 observer 侧未拆分的 `gemini`。账本仍可保留缺测条目作登记，不等于允许调用。
+- **LiteLLM**：候选出口、默认禁用、未验证；不得写成已验证供应商。
 
 ## 录入命令（纯参数，不访问网络）
 
