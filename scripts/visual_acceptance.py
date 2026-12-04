@@ -66,6 +66,7 @@ CORE_STEPS = (
             "量化信号总览",
             "VISACCEPT-QUANT-SENTINEL",
             "VISACCEPT-OVERSEAS-SENTINEL",
+            "VISACCEPT-OVERSEAS-FULL-SUMMARY",
             "VISACCEPT-RADAR-SENTINEL",
         ),
     },

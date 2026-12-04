@@ -685,6 +685,146 @@ class TestSectorsAndOverseas(unittest.TestCase):
         self.assertEqual(latest["sources"][0]["domain"], "example.org")
 
 
+class TestOverseasFullSummaryAndLinks(unittest.TestCase):
+    def setUp(self):
+        self.dash = make_dash(self)
+        pdir = Path(self.dash.vault) / "inbox" / "muse" / "pending"
+        long_body = (
+            "Example Beta 报告更新；这是一段非常长的正文内容，"
+            "用来测试摘要是否会被截断，确保完整保留中文分号后面的所有内容，"
+            "字数必须超过八十个字符才能通过断言检查，这里继续补充一些文字以满足长度要求。"
+        )
+        text = (
+            "共 3 条\n\n"
+            "AI 开源：\n"
+            "1. Example Alpha 最新动态 2026-12-03\n"
+            "Polymarket（2026-12-03 16:40 UTC 快照，赔率实时变动）：\n"
+            f"2. {long_body}\n"
+            "其他：\n"
+            "3. 毫无关联的条目 C\n"
+        )
+        write_json(pdir / "20261204T040000Z_linktest.json", {
+            "schema": "muse_inbox_v1",
+            "task_id": "overseas-radar-linktest",
+            "result_text": text,
+            "sources": [
+                {"title": "Example Alpha News", "url": "https://example.org/alpha"},
+                {"title": "Example Beta 报告", "url": "https://example.org/beta-report"},
+                {"title": "Example Beta 仓库", "url": "https://example.com/beta-repo"},
+                {"title": "Unrelated Source", "url": "https://example.org/unrelated"},
+            ],
+        })
+        self.decision = cockpit_v2.build("decision", self.dash, NOW)
+        self.overseas = self.decision["overseas"]
+        self.latest = self.overseas["latest"]
+        self.long_body = long_body
+
+    def test_available_and_counts(self):
+        self.assertTrue(self.overseas["available"])
+        self.assertEqual(self.latest["item_count"], 3)
+        self.assertEqual(self.overseas["history_count"], 1)
+
+    def test_long_group_heading_preserved(self):
+        names = [g["name"] for g in self.latest["groups"]]
+        self.assertIn("Polymarket（2026-12-03 16:40 UTC 快照，赔率实时变动）", names)
+
+    def test_full_summary_not_truncated(self):
+        poly = next(g for g in self.latest["groups"] if g["name"].startswith("Polymarket"))
+        item_b = poly["items"][0]
+        self.assertEqual(item_b["summary"], self.long_body)
+        self.assertIn("；", item_b["summary"])
+        self.assertGreater(len(item_b["summary"]), 80)
+
+    def test_item_a_matched(self):
+        ai = next(g for g in self.latest["groups"] if g["name"] == "AI 开源")
+        item_a = ai["items"][0]
+        self.assertEqual(item_a["link_status"], "matched")
+        urls = [s["url"] for s in item_a["sources"]]
+        self.assertIn("https://example.org/alpha", urls)
+
+    def test_item_b_matched_two_sources(self):
+        poly = next(g for g in self.latest["groups"] if g["name"].startswith("Polymarket"))
+        item_b = poly["items"][0]
+        self.assertEqual(item_b["link_status"], "matched")
+        urls = sorted(s["url"] for s in item_b["sources"])
+        self.assertEqual(urls, ["https://example.com/beta-repo", "https://example.org/beta-report"])
+
+    def test_item_c_unmatched(self):
+        other = next(g for g in self.latest["groups"] if g["name"] == "其他")
+        item_c = other["items"][0]
+        self.assertEqual(item_c["link_status"], "未匹配链接")
+        self.assertEqual(item_c["sources"], [])
+
+    def test_unmatched_sources(self):
+        unmatched = self.latest.get("unmatched_sources", [])
+        urls = [s["url"] for s in unmatched]
+        self.assertIn("https://example.org/unrelated", urls)
+        titles = [s["title"] for s in unmatched]
+        self.assertIn("Unrelated Source", titles)
+
+    def test_top_level_sources_cleaned(self):
+        top_urls = [s["url"] for s in self.latest["sources"]]
+        self.assertIn("https://example.org/alpha", top_urls)
+        self.assertNotIn("https://example.org/%5Cx", top_urls)
+
+
+class TestOverseasRealWorldLinkMapping(unittest.TestCase):
+    def setUp(self):
+        self.dash = make_dash(self)
+        pdir = Path(self.dash.vault) / "inbox" / "muse" / "pending"
+        text = (
+            "共 4 条\n"
+            "AI 开源：\n"
+            "1. OpenAI 十项数学进展与公开仓库 openai/math：后半段正文保持完整。\n"
+            "美国科技大事件：\n"
+            "2. NSA/CISA/ONCD 联合声明，2026-12-02：正文提到密码学安全。\n"
+            "3. 英伟达与 SpaceX 合作轨道数据中心，2026-12-01/02：后半段正文。\n"
+            "Polymarket（2026-12-03 16:40 UTC 快照，赔率实时变动）：\n"
+            "4. 黄仁勋参议院听证会说了什么：后半段正文。\n"
+        )
+        write_json(pdir / "20261204T050000Z_linktest2.json", {
+            "schema": "muse_inbox_v1",
+            "task_id": "overseas-radar-linktest2",
+            "result_text": text,
+            "sources": [
+                {"title": "OpenAI：十项数学进展", "url": "https://example.org/openai-article"},
+                {"title": "OpenAI：math GitHub 仓库", "url": "https://example.com/openai-math-repo"},
+                {"title": "NSA：AI 与密码学联合声明", "url": "https://example.org/nsa-statement"},
+                {"title": "英伟达：SpaceX 轨道数据中心", "url": "https://example.org/nvidia-spacex"},
+                {"title": "Polymarket：黄仁勋听证会", "url": "https://example.org/huang-hearing"},
+                {"title": "Unrelated Source", "url": "https://example.org/unrelated2"},
+            ],
+        })
+        self.decision = cockpit_v2.build("decision", self.dash, NOW)
+        self.latest = self.decision["overseas"]["latest"]
+
+    def _item(self, pred):
+        for g in self.latest["groups"]:
+            for it in g["items"]:
+                if pred(it):
+                    return it
+        self.fail("item not found")
+
+    def test_openai_gets_article_and_repo(self):
+        it = self._item(lambda x: "OpenAI" in (x.get("title") or ""))
+        urls = [s["url"] for s in it["sources"]]
+        self.assertEqual(it["link_status"], "matched")
+        self.assertIn("https://example.org/openai-article", urls)
+        self.assertIn("https://example.com/openai-math-repo", urls)
+
+    def test_nsa_nvidia_huang_matched(self):
+        nsa = self._item(lambda x: "NSA" in (x.get("title") or ""))
+        nv = self._item(lambda x: "英伟达" in (x.get("title") or ""))
+        hu = self._item(lambda x: "黄仁勋" in (x.get("title") or ""))
+        self.assertIn("https://example.org/nsa-statement", [s["url"] for s in nsa["sources"]])
+        self.assertIn("https://example.org/nvidia-spacex", [s["url"] for s in nv["sources"]])
+        self.assertIn("https://example.org/huang-hearing", [s["url"] for s in hu["sources"]])
+
+    def test_unrelated_unmatched(self):
+        urls = [s["url"] for s in self.latest.get("unmatched_sources", [])]
+        self.assertEqual(urls, ["https://example.org/unrelated2"])
+
+
 class TestProcessedMuseDrafts(unittest.TestCase):
     """消化后草稿只在 processed/ 时，Tab 1 海外前沿与板块卡仍能展示。"""
 

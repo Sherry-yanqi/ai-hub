@@ -374,18 +374,35 @@ def _is_overseas_draft(draft: dict) -> bool:
     return "海外源" in draft.get("result_text", "")[:60]
 
 
+def _tokenize_title(title: str) -> List[str]:
+    if not title:
+        return []
+    tokens = []
+    for m in re.finditer(r'[A-Za-z0-9]+', title):
+        tokens.append(m.group().lower())
+    for m in re.finditer(r'[\u4e00-\u9fff]+', title):
+        tokens.append(m.group())
+    return tokens
+
 def _parse_overseas_groups(text: str) -> List[dict]:
     """解析海外雷达草稿的分组小标题与编号条目。"""
     groups: List[dict] = []
     current: Optional[dict] = None
+    stop_content = False
     for raw in text.splitlines():
         line = raw.strip()
         if not line:
             continue
-        heading = re.match(r"^([^\d:：]{1,30})：$", line)
-        if heading and len(line) <= 32:
-            current = {"name": heading.group(1).strip(), "items": []}
+        if not re.match(r"^\d+\.\s+", line) and (line.endswith("：") or line.endswith(":")):
+            heading_name = line[:-1].strip()
+            if heading_name == "来源":
+                stop_content = True
+                current = None
+                continue
+            current = {"name": heading_name, "items": []}
             groups.append(current)
+            continue
+        if stop_content:
             continue
         item = re.match(r"^\d+\.\s+(.*)$", line)
         if item:
@@ -393,16 +410,91 @@ def _parse_overseas_groups(text: str) -> List[dict]:
                 current = {"name": "未分组", "items": []}
                 groups.append(current)
             body = item.group(1).strip()
-            title = re.split(r"[。；;]", body, maxsplit=1)[0][:80]
+            colon_idx = -1
+            idx1 = body.find("：")
+            idx2 = body.find(":")
+            if idx1 != -1 and idx2 != -1:
+                colon_idx = min(idx1, idx2)
+            elif idx1 != -1:
+                colon_idx = idx1
+            elif idx2 != -1:
+                colon_idx = idx2
+            if colon_idx != -1 and colon_idx <= 80:
+                title = body[:colon_idx]
+            else:
+                title = body
             dm = re.search(r"\d{4}-\d{2}-\d{2}", body)
-            current["items"].append({"title": title, "date": dm.group(0) if dm else None})
+            current["items"].append({
+                "title": title,
+                "summary": body,
+                "date": dm.group(0) if dm else None,
+                "sources": [],
+                "link_status": "未匹配链接",
+            })
     return groups
 
 
-# ---------------------------------------------------------------------------
-# decision 子块
-# ---------------------------------------------------------------------------
+def _assign_overseas_sources(groups: List[dict], sources: List[dict]) -> List[dict]:
+    entries = []
+    for g in groups:
+        for item in g.get("items", []):
+            entries.append(item)
 
+    src_tokens_list = [_tokenize_title(s.get('title', '')) for s in sources]
+    src_token_sets = [set(toks) for toks in src_tokens_list]
+
+    entry_texts = []
+    entry_token_sets = []
+    for e in entries:
+        t = e.get('title', '')
+        s = e.get('summary', '')
+        combined = (t + ' ' + s).strip()
+        entry_texts.append(combined)
+        entry_token_sets.append(set(_tokenize_title(combined)))
+
+    unmatched = []
+
+    for si, src in enumerate(sources):
+        s_toks = src_tokens_list[si]
+        s_set = src_token_sets[si]
+        scores = {}
+        for ei in range(len(entries)):
+            score = 0
+            score += len(s_set & entry_token_sets[ei])
+            text = entry_texts[ei]
+            text_lower = text.lower()
+            for tok in s_toks:
+                if re.match(r'^[a-z0-9]+$', tok) and len(tok) >= 3:
+                    if tok in text_lower:
+                        score += 1
+            seen_chinese = set()
+            hit_windows = set()
+            for tok in s_toks:
+                if re.match(r'^[\u4e00-\u9fff]+$', tok) and tok not in seen_chinese:
+                    seen_chinese.add(tok)
+                    if tok in text:
+                        score += 1
+                    for w in (2, 3):
+                        if len(tok) > w:
+                            for k in range(len(tok) - w + 1):
+                                window = tok[k:k + w]
+                                if window in text:
+                                    hit_windows.add(window)
+            score += len(hit_windows)
+            if score >= 2:
+                scores[ei] = score
+        if not scores:
+            unmatched.append(src)
+            continue
+        max_score = max(scores.values())
+        best = [ei for ei, sc in scores.items() if sc == max_score]
+        if len(best) == 1:
+            winner = best[0]
+            entries[winner].setdefault("sources", []).append(src)
+            entries[winner]["link_status"] = "matched"
+        else:
+            unmatched.append(src)
+    return unmatched
 
 def _freshness_dict(updated_at: Optional[datetime], cadence: str, now: datetime) -> dict:
     status = assess_artifact(updated_at, cadence, now)
@@ -855,6 +947,10 @@ def _overseas_block(drafts: List[dict]) -> dict:
         sources.append({"title": src.get("title"), "url": url, "domain": _url_domain(url)})
         if len(sources) >= 20:
             break
+
+    groups = _parse_overseas_groups(text)
+    unmatched_sources = _assign_overseas_sources(groups, sources)
+
     return {
         "available": True,
         "latest": {
@@ -863,12 +959,12 @@ def _overseas_block(drafts: List[dict]) -> dict:
             "submitted_at_cn": _cn(latest["submitted_at"]),
             "headline": latest["headline"],
             "item_count": item_count,
-            "groups": _parse_overseas_groups(text),
+            "groups": groups,
             "sources": sources,
+            "unmatched_sources": unmatched_sources,
         },
         "history_count": history,
     }
-
 
 def _trend_block(dash: Any, now: datetime) -> dict:
     note = "热榜雷达接口已预留，待 TrendRadar 模块（T-75）合入后自动呈现"
