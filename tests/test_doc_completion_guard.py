@@ -78,10 +78,11 @@ class RepoModeTests(unittest.TestCase):
             "P0 完成声明门禁（「已完成」三处对账铁律）",
             "1. 可视化证据回传验收",
             "2. 系统操作地图（Feature / Ops Map）",
+            "5. 决策页四格回测与改版",
         ])
         # 门禁只核验「已完成」权威条目，与驾驶舱唯一真值边界一致；路线索引无状态行，不进入检查。
         sections = [s for s in guard.parse_sections(REAL_DOC.read_text(encoding="utf-8")) if s.completed]
-        self.assertEqual(len(sections), 4)
+        self.assertEqual(len(sections), 5)
 
     def test_complete_item_with_all_evidence_passes(self):
         code, out, err = run_cli(doc(GOOD_ITEM))
