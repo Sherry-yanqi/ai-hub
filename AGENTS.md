@@ -48,6 +48,7 @@
 
 ## 6. 离线门禁与 PR 测试要求
 - 离线校验（`scripts/guards/`）覆盖路径白名单、工具白名单与参数完整性，防止路径穿越与符号链接逃逸；结构校验通过不等于生产权限已开通，历史批准不可重放。
+- 机器硬锁门禁（`scripts/guards/hard_lock_gate.py`，含外发扫描与跨助手权限边界）已接入 `ops/scripts/validate-repository.sh`：当前为只读告警，不拦住合并；一周观察与尚未覆盖的入口见 [`docs/hard-lock-alert-week.md`](docs/hard-lock-alert-week.md)。离线通过不等于生产权限已开通。
 - 任何 PR 提交前必须确保 `python3 -m unittest discover -s tests -v` 全部通过。
 - 完成声明门禁（`scripts/guards/doc_completion_guard.py`，入口 `bash ops/scripts/check_completion_gate.sh`）已接入 `ops/scripts/validate-repository.sh`，随 `validate` 必需检查运行：`docs/system-upgrade-plan.md` 里标为「已完成」的条目缺 PR 号、CI 通过说明、线上验活记录或文档同步记录时，构建失败并阻断合并。
 

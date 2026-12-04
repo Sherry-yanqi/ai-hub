@@ -38,4 +38,13 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; 
     docker compose -f ops/templates/deploy/docker-compose.yml config --quiet
 fi
 
+
+# P1 机器硬锁持续下沉：默认只读告警（退出码 0，不拦住合并）。
+# 仅当 HARD_LOCK_ENFORCE=1 或 HARD_LOCK_MODE=enforce 时才阻断。观察记录见 docs/hard-lock-alert-week.md。
+HARD_LOCK_MODE="${HARD_LOCK_MODE:-alert}"
+if [[ "${HARD_LOCK_ENFORCE:-}" =~ ^(1|true|yes|on)$ ]]; then
+  HARD_LOCK_MODE=enforce
+fi
+python3 ./scripts/guards/hard_lock_gate.py --mode "${HARD_LOCK_MODE}"
+
 echo "repository validation passed"

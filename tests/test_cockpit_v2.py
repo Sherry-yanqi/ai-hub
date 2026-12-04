@@ -409,7 +409,8 @@ class TestRoadmap(unittest.TestCase):
         counts = {"done": 0, "in_progress": 0, "planned": 0, "unknown": 0}
         for it in items:
             counts[it["status"]] += 1
-        self.assertEqual(counts, {"done": 3, "in_progress": 0, "planned": 3, "unknown": 0})
+        # P0 两项与第 2 项（操作地图）已完成；第 4 项机器硬锁为只读告警周（进行中）；第 1、3 项待实施。
+        self.assertEqual(counts, {"done": 3, "in_progress": 1, "planned": 2, "unknown": 0})
         identities = [cockpit_v2._normalize_plan_identity(it["title"]) for it in items]
         self.assertEqual(len(identities), len(set(identities)))
         self.assertTrue(all(it["level"] for it in items))
@@ -423,7 +424,8 @@ class TestRoadmap(unittest.TestCase):
             1,
         )
         items = cockpit_v2._parse_upgrade_plan(polluted)
-        self.assertEqual(sum(1 for it in items if it["status"] == "planned"), 3)
+        # 路线索引被去重后，待实施仍只有明细节第 1、3 项（第 2 项已完成，第 4 项进行中）。
+        self.assertEqual(sum(1 for it in items if it["status"] == "planned"), 2)
         self.assertFalse(any(it["key"] == "P3 技能三题考卷与规则分层" for it in items))
         issues = cockpit_v2.upgrade_plan_inventory_issues(polluted)
         self.assertTrue(any("P3 技能三题考卷与规则分层" in msg and "重复登记" in msg for msg in issues))
