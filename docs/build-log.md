@@ -30,20 +30,6 @@
 - 验证：单测覆盖满载拒收、超时不进生产看板、跨源去重，以及暂存失败后的幂等重推。
 
 ### 2026-12-04｜海外交卷卡片展示全文并内联来源链接
-- 问题：
-  - 分组标题正则使用 `[^\d]` 字符类导致含数字的长标题无法识别为分组名。
-  - 标题被句号/分号 split 且 `[:80]` 截断，摘要不完整。
-  - link_status 成功状态文案不统一，分词包含单字汉字噪声大。
-  - 前端底部重复展示全部来源总清单，卡片内标题未加粗、长摘要无折叠。
-  - 测试 setUp 未按规范路径写 JSON fixture，HTML 测试误用 REPO_ROOT。
-- 改动：
-  - `_parse_overseas_groups` 改为行以 `：` 或 `:` 结尾且非 `^\d+\.\s+` 编号条目即建组，标题名为「来源」时停止后续内容追加；禁止 `[^\d]` 字符类。
-  - title 取第一个冒号前文本（位置<=80），否则 title=body；summary 永远等于完整 body。
-  - link_status 成功改为 `"matched"`，失败保持 `"未匹配链接"`。
-  - 分词改为连续汉字 `{2,}` + 英文数字 `{3,}`；匹配 token 来自 title+summary；重叠>=2 给最高一条，并列最高进 unmatched。
-  - `buildOverseas` 标题用 strong，摘要用 div（>400 字用 details open 包全文）；仅未匹配链接时显示该六字；删除底部 sources 总清单；unmatched_sources 用 div>ul>li 展示「未匹配来源」。
-  - 测试 setUp 改用 `make_dash(self)` + pending 目录 `write_json`；HTML 测试方法用已有变量 HTML；fixture 保留「样例分组」及原标题并补齐新字段。
-- 验证：
-  - `TestOverseasFullSummaryAndLinks` 全 8 个用例通过，覆盖长分组名、全文摘要、matched/未匹配链接状态、多来源分配与未匹配来源回收。
-  - HTML 源码断言含 `it.summary`、`未匹配链接`、`unmatched_sources` 字面量。
-  - 视觉验收 fixture 包含 VISACCEPT-OVERSEAS-SENTINEL 与内联来源链接。
+- 问题：交卷卡片按 80 字截断摘要，来源集中堆在底部，含数字的分组标题也会丢失。
+- 改动：解析层保留全文摘要并按标题与子串匹配内联原文链接，配不上标「未匹配链接」；长分组标题可保留。
+- 验证：单测覆盖不截断、双链接对应与公开交卷回归；可视化验收机器检查通过。
