@@ -1,6 +1,6 @@
 # ai-hub
 
-系统更新计划见 [`docs/system-upgrade-plan.md`](docs/system-upgrade-plan.md)。其中标为「已纳入更新计划（待实施）」的条目尚未落地。
+系统更新计划见 [`docs/system-upgrade-plan.md`](docs/system-upgrade-plan.md)。其中标为「已纳入更新计划（待实施）」的条目尚未落地。跨模块定位见 [`docs/ops-map.md`](docs/ops-map.md)（只含路径、入口和禁止项）。
 
 ## 移动端自动化开发闭环
 

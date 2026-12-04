@@ -1439,6 +1439,12 @@ def _build_architecture(dash: Any, now: datetime) -> dict:
         "edges": edges,
         "legend": {"live": "已上线", "running": "运行中", "planned": "规划中", "degraded": "异常/过期"},
         "archive_note": "旧版 context/my_architecture.md 仅作历史档案，已不作为主展示",
+        "ops_map": {
+            "title": "系统操作地图",
+            "repo_path": "docs/ops-map.md",
+            "href": "./docs/ops-map.md",
+            "note": "只提供路径、入口和禁止项，不含操作步骤",
+        },
     }
 
 
