@@ -1,0 +1,55 @@
+{
+  "schema": "cockpit_v2",
+  "section": "architecture",
+  "generated_at": "2026-12-04T02:00:00+00:00",
+  "generated_at_cn": "12-04 10:00",
+  "layers": [
+    {
+      "id": "entry",
+      "name": "第 1 层 · 用户入口",
+      "nodes": [
+        {
+          "id": "cockpit",
+          "name": "VISACCEPT-ARCH-SENTINEL",
+          "what": "样例驾驶舱节点：四个页签汇总脱敏数据",
+          "source": "样例夹具",
+          "cadence": "验收时打开",
+          "status": "running",
+          "status_label": "运行中",
+          "evidence": "可视化验收样例"
+        }
+      ]
+    },
+    {
+      "id": "serve",
+      "name": "第 2 层 · 展示与接口",
+      "nodes": [
+        {
+          "id": "dashboard_api",
+          "name": "只读接口（样例）",
+          "what": "为页面提供 cockpit_v2 数据",
+          "source": "tests/fixtures/visual-acceptance",
+          "cadence": "当次运行",
+          "status": "live",
+          "status_label": "已上线",
+          "evidence": "夹具服务"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "cockpit",
+      "to": "dashboard_api",
+      "label": "读取样例"
+    }
+  ],
+  "legend": {
+    "live": "已上线",
+    "running": "运行中",
+    "planned": "规划中",
+    "degraded": "异常/过期"
+  },
+  "archive_note": "本图为可视化验收样例，不代表生产主机状态",
+  "redactions": 0
+}

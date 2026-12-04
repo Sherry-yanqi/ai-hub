@@ -108,12 +108,19 @@ P0 级硬锁，与上一条并列。任何助手或人在口头或书面声明�
 
 ### 1. 可视化证据回传验收
 
-状态：已纳入更新计划（待实施）  
+状态：进行中  
 优先级：P1
 
 驾驶舱和相关页面的前端、展示改动，在代码单测之外，对高频核心页面和这条改动实际走到的路径自动打开、点击，并回传真实截图。页面范围写在当次验收说明里。
 
 截图要连同检查结果一起看。预期对不上、该出现的结果没有出现，或关键点击没有发生时，该项未通过，不能把这次展示改动记成已验收。同时保留人工抽检，避免截了图却没有人看。
+
+落地进展（机制与首次真实跑通已提交，本条在 PR 合入、`validate` CI 绿灯、并完成人工抽检之前保持「进行中」，不提前改为已完成）：
+
+- 验收脚本：`python3 ops/scripts/visual_accept.py`（实现 `scripts/visual_acceptance.py`）。用本机无头 Chrome 打开 `dashboard.html`，点击四个页签，回传真实截图。默认在 `127.0.0.1` 用 `tests/fixtures/visual-acceptance/` 脱敏样例渲染，不走公网、不写 basic auth 或令牌。
+- 门禁：`bash ops/scripts/check_visual_acceptance.sh`（`scripts/guards/visual_acceptance_guard.py`），已接入 `ops/scripts/validate-repository.sh`。记录与当前页面/夹具哈希不一致、机器检查失败、关键点击未发生或截图缺失时非零退出。
+- 首次真实跑通：`docs/visual-acceptance/latest/`（记录时间 2026-12-04 11:01，UTC+8；四个页签各一张 PNG；机器检查通过；人工抽检仍为 pending）。
+- 规范入口已写入 `AGENTS.md` 第 6 节和 `skills/task-evidence-acceptance/SKILL.md`。
 
 验收标准：
 

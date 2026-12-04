@@ -47,4 +47,8 @@ if [[ "${HARD_LOCK_ENFORCE:-}" =~ ^(1|true|yes|on)$ ]]; then
 fi
 python3 ./scripts/guards/hard_lock_gate.py --mode "${HARD_LOCK_MODE}"
 
+# 可视化验收门禁：页面或夹具改动后必须有对应当前哈希的真实截图记录。
+# 不在 CI 中启动浏览器；记录由本地/box 跑 ops/scripts/visual_accept.py 后提交。
+python3 ./scripts/guards/visual_acceptance_guard.py
+
 echo "repository validation passed"

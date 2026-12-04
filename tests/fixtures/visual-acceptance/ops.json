@@ -1,0 +1,86 @@
+{
+  "schema": "cockpit_v2",
+  "section": "ops",
+  "generated_at": "2026-12-04T02:00:00+00:00",
+  "generated_at_cn": "12-04 10:00",
+  "host": {
+    "cpu_count": 2,
+    "load_1m": 0.2,
+    "load_5m": 0.2,
+    "load_15m": 0.2,
+    "load_pct": 10,
+    "mem_total_mb": 2048,
+    "mem_avail_mb": 1024,
+    "mem_used_pct": 50,
+    "disk_used_pct": 40,
+    "disk_free_gb": 20.0,
+    "uptime_hours": 24.0,
+    "status": "ok"
+  },
+  "services": [
+    {
+      "id": "dashboard_api",
+      "name": "VISACCEPT-SERVICE-SENTINEL",
+      "status": "up",
+      "status_label": "运行中",
+      "detail": "样例环境，非生产主机"
+    }
+  ],
+  "freshness": {
+    "rules": {
+      "daily_hours": 36,
+      "weekly_days": 8
+    },
+    "items": [
+      {
+        "key": "quant_signals",
+        "name": "量化信号",
+        "path": "outputs/quant_signals.json",
+        "cadence": "daily",
+        "status": "ok",
+        "status_label": "正常",
+        "updated_at": "2026-12-04T01:30:00+00:00",
+        "updated_at_cn": "12-04 09:30",
+        "age_hours": 0.5
+      }
+    ],
+    "counts": {
+      "ok": 1,
+      "stale": 0,
+      "missing": 0
+    }
+  },
+  "security": {
+    "muse_access_log": {
+      "enabled": true,
+      "note": "仅记时间/方法/路径/状态码/来源哈希，不记令牌",
+      "last_seen_at_cn": null,
+      "last_status": null,
+      "count_since_start": 0,
+      "error_count_since_start": 0
+    },
+    "tls": {
+      "available": true,
+      "not_after": "2027-01-01T00:00:00+00:00",
+      "not_after_cn": "01-01 08:00",
+      "days_left": 28.0,
+      "level": "ok",
+      "note": "样例证书到期提醒（非生产）"
+    },
+    "redlines": [
+      "严禁公网 IP、令牌、口令、密钥出现在页面或仓库"
+    ]
+  },
+  "placeholders": {
+    "collapsed": true,
+    "note": "以下数据源暂未接入，不占首屏",
+    "items": [
+      {
+        "key": "sample_placeholder",
+        "name": "样例空壳",
+        "reason": "仅作验收夹具"
+      }
+    ]
+  },
+  "redactions": 0
+}

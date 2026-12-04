@@ -1,0 +1,140 @@
+{
+  "schema": "cockpit_v2",
+  "section": "decision",
+  "generated_at": "2026-12-04T02:00:00+00:00",
+  "generated_at_cn": "12-04 10:00",
+  "quant": {
+    "available": true,
+    "updated_at": "2026-12-04T01:30:00+00:00",
+    "updated_at_cn": "12-04 09:30",
+    "freshness": {
+      "status": "ok",
+      "status_label": "正常",
+      "age_hours": 0.5
+    },
+    "framework": "MA10趋势 + 动量 + 估值护栏",
+    "market_regime": "VISACCEPT-QUANT-SENTINEL：样例市场中性",
+    "signals": [
+      {
+        "asset": "样例指数",
+        "trend": "MA10多头",
+        "guardrail": "ok",
+        "guardrail_label": "正常",
+        "momentum_rank": 50,
+        "valuation_percentile": 50.0,
+        "action_hint": "VISACCEPT-QUANT-SENTINEL：样例观察，无需动作"
+      }
+    ]
+  },
+  "sectors": {
+    "updated_at": "2026-12-04T01:50:00+00:00",
+    "items": [
+      {
+        "id": "sample-core",
+        "name": "样例宽基",
+        "tier": "core",
+        "quant": {
+          "ma10_above": true,
+          "momentum_rank": 40,
+          "valuation_pct": 40.0
+        },
+        "report_state": "latest",
+        "report_state_label": "有最新研报",
+        "last_report_date": "2026-12-03",
+        "pending_draft": null
+      },
+      {
+        "id": "sample-theme",
+        "name": "样例主题",
+        "tier": "theme",
+        "quant": {
+          "ma10_above": false,
+          "momentum_rank": 20,
+          "valuation_pct": null
+        },
+        "report_state": "missing",
+        "report_state_label": "缺失",
+        "last_report_date": null,
+        "pending_draft": null
+      }
+    ],
+    "counts": {
+      "latest": 1,
+      "pending_review": 0,
+      "missing": 1
+    }
+  },
+  "overseas": {
+    "available": true,
+    "latest": {
+      "task_id": "visual-accept-sample",
+      "submitted_at": "2026-12-04T01:00:00+00:00",
+      "submitted_at_cn": "12-04 09:00",
+      "headline": "VISACCEPT-OVERSEAS-SENTINEL：样例海外源 2 条",
+      "item_count": 2,
+      "groups": [
+        {
+          "name": "样例分组",
+          "items": [
+            {
+              "title": "VISACCEPT-OVERSEAS-SENTINEL：公开样例条目甲",
+              "date": "2026-12-03"
+            },
+            {
+              "title": "公开样例条目乙",
+              "date": "2026-12-04"
+            }
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "title": "Example 样例来源",
+          "url": "https://example.com/overseas/sample",
+          "domain": "example.com"
+        }
+      ]
+    },
+    "history_count": 1
+  },
+  "trend_radar": {
+    "connected": true,
+    "updated_at": "2026-12-04T01:50:00+00:00",
+    "updated_at_cn": "12-04 09:50",
+    "freshness": {
+      "status": "ok",
+      "status_label": "正常",
+      "age_hours": 0.2
+    },
+    "summary": {
+      "matched_items": 1,
+      "new_items": 1,
+      "platforms": 1,
+      "platforms_ok": 1,
+      "last_crawl": "2026-12-04T01:50:00+00:00",
+      "last_crawl_cn": "12-04 09:50",
+      "group_counts": {
+        "样例": 1
+      }
+    },
+    "items": [
+      {
+        "title": "VISACCEPT-RADAR-SENTINEL：样例热榜条目",
+        "url": "https://example.com/radar/sample",
+        "source": "Example",
+        "category": "样例",
+        "rank": 1,
+        "is_new": true,
+        "last_seen_cn": "12-04 09:50"
+      }
+    ]
+  },
+  "review_queue": {
+    "available": true,
+    "count": 0,
+    "overdue": 0,
+    "items": [],
+    "by_source": []
+  },
+  "redactions": 0
+}

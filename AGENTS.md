@@ -51,6 +51,7 @@
 - 机器硬锁门禁（`scripts/guards/hard_lock_gate.py`，含外发扫描与跨助手权限边界）已接入 `ops/scripts/validate-repository.sh`：当前为只读告警，不拦住合并；一周观察与尚未覆盖的入口见 [`docs/hard-lock-alert-week.md`](docs/hard-lock-alert-week.md)。离线通过不等于生产权限已开通。
 - 任何 PR 提交前必须确保 `python3 -m unittest discover -s tests -v` 全部通过。
 - 完成声明门禁（`scripts/guards/doc_completion_guard.py`，入口 `bash ops/scripts/check_completion_gate.sh`）已接入 `ops/scripts/validate-repository.sh`，随 `validate` 必需检查运行：`docs/system-upgrade-plan.md` 里标为「已完成」的条目缺 PR 号、CI 通过说明、线上验活记录或文档同步记录时，构建失败并阻断合并。
+- 前端展示改动的可视化验收：改了 `dashboard.html`、`dashboard-legacy.html` 或 `tests/fixtures/visual-acceptance/` 后，在声明该次展示改动已验收之前必须运行 `python3 ops/scripts/visual_accept.py`（实现见 `scripts/visual_acceptance.py`），提交当次真实截图和验收记录。门禁入口 `bash ops/scripts/check_visual_acceptance.sh` 已接入 `ops/scripts/validate-repository.sh`：记录与当前页面/夹具哈希不一致、机器检查未通过、关键点击未发生或截图缺失时阻断。截图验收与代码单测各记各的结果。没有人看过的截图，不单独当作已验收；抽检结论须写在记录的 `human_review` 字段。说明见 [`docs/visual-acceptance/README.md`](docs/visual-acceptance/README.md)。
 
 ## 7. 基础设施与运维安全红线（`ops/`）
 - **小规格主机约束**：ECS 为 2 vCPU / 1.8 GiB 内存配置，任何新容器必须设置内存与 CPU 上限；临时测试环境用完即清理，部署前须确认可用内存与磁盘余量。

@@ -1,0 +1,23 @@
+{
+  "schema": "cockpit_v2",
+  "section": "overview",
+  "generated_at": "2026-12-04T02:00:00+00:00",
+  "generated_at_cn": "12-04 10:00",
+  "health": {
+    "level": "ok",
+    "label": "系统正常",
+    "reasons": [
+      "VISACCEPT-HEALTH-SENTINEL：样例环境健康"
+    ]
+  },
+  "last_refresh_at": "2026-12-04T02:00:00+00:00",
+  "last_refresh_at_cn": "12-04 10:00",
+  "review_backlog": {
+    "count": 0,
+    "overdue_count": 0,
+    "max_dwell_hours": 0
+  },
+  "auto_refresh_seconds": 60,
+  "auto_refresh_note": "自动轮询本地实时接口（样例数据）",
+  "redactions": 0
+}
