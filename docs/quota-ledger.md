@@ -16,6 +16,13 @@
 
 **按余量自动选路 = 未做 / 未获准。** 任何情况下不得依据余量数据自动切换出口路由。
 
+## 路由配置路径与人工确认约束
+
+- **路由策略配置**：`config/model_routing_policy.json`。该文件定义任务类型到出口的映射与熔断规则。
+- **读取方式**：路由配置仅在被 `scripts/model_routing.py` 显式调用时读取。导入库或配置文件存在不等于 cron 会自动加载（与阶段 3 一致）。
+- **人工确认约束**：Token Plan 用完切 DeepSeek 必须仍走人工确认参数（`human_confirm_deepseek=True`）；不得做成静默自动切换。当 `human_confirm_deepseek=False` 时，即使千问 critical 也不得允许 deepseek 出口。
+- **搜索策略配置**：`config/search_policy.json`，默认策略为 `none`（不搜索）。
+
 ## 订阅清单（7 条）
 
 | id | 名称 | 采集方式 | 说明 |
@@ -52,13 +59,16 @@
 - `muse` / `chatgpt` 仅人工录入账本，缺测允许
 
 **依赖 .env 的观测项：**
-deepseek 的 `record-deepseek` / on_demand 刷新需要 `DEEPSEEK_API_KEY`；阶段 1 主机四个 `.env` 均未配置该变量。本轮不改 `.env`。
+deepseek 的 `record-deepseek` / on_demand 刷新需要 `DEEPSEEK_API_KEY`。阶段 1 只读时主机相关 `.env` 未配置；后续若获准写入，仅允许使用已有密钥，不得把密钥提交进仓库。
 
-## 未来路由读取原则（本轮只定调，不实现）
+## 路由读取原则与可配置出口策略
 
-若将来路由要读余量：读账本（`quota_ledger_v1`）作为登记与对账真源；observer 只服务驾驶舱 providers 展示与按需刷新。
-
-理由：账本 schema 统一、含缺测/过期/等级、覆盖订阅清单；observer 清单与刷新模式面向界面，且与账本不完全重合。本轮只定调，不实现路由代码。
+- **读谁**：读账本（`quota_ledger_v1`）作为登记与对账真源；observer 只服务驾驶舱 providers 展示与按需刷新。
+- **配置载体**：`config/model_routing_policy.json`（不含凭据）；库入口 `scripts/model_routing.py`。
+- **语义**：优先级是任务类型分派，不是故障切换，也不是静默按余量自动切流。
+- **硬约束**：Token Plan 用完切 DeepSeek **必须** `human_confirm_deepseek=True`；未确认不得允许 deepseek。用完即停；缺测记 null；不自动付费；已用 ≥ 100%（或无百分比且余额为 0）为红色熔断。
+- **禁用 / 候选**：Gemini / ChatGPT 管家禁用；LiteLLM 候选、默认禁用、未验证。
+- **加载方式**：须显式调用库读取配置；不因配置文件存在而改变 crontab 行为。`config/quota_provider_registry.json` 中 `auto_routing.enabled` 仍为 `false`。
 
 ## 禁用与约束
 

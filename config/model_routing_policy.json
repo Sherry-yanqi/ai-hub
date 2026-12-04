@@ -1,0 +1,45 @@
+{
+  "policy_version": "1.0.0",
+  "description": "出口路由策略配置。本文件不含密钥、令牌、密码或公网 IP。默认不被定时任务自动加载，须显式调用 scripts/model_routing.py 读取。",
+  "canonical_source": "ledger",
+  "priority_order": [
+    "local_script",
+    "qwen_token_plan",
+    "codex_muse",
+    "entry_grok",
+    "deepseek"
+  ],
+  "task_type_mapping": {
+    "local_deterministic": "local_script",
+    "public_heavy": "qwen_token_plan",
+    "code_generation": "codex_muse",
+    "lightweight_dispatch": "entry_grok",
+    "deepseek_direct": "deepseek"
+  },
+  "disabled_exits": [
+    "gemini_web",
+    "gemini_subscription",
+    "chatgpt",
+    "gemini",
+    "litellm"
+  ],
+  "fuse_rules": {
+    "critical_stop": {
+      "condition": "used_percent >= 100 OR (used_percent is null AND balance == 0)",
+      "action": "stop",
+      "level": "critical"
+    },
+    "warn_low": {
+      "condition": "remaining_percent < 20",
+      "action": "warn",
+      "level": "warn"
+    },
+    "unknown_null": {
+      "condition": "used_percent is null AND balance is null",
+      "action": "skip_paid_exit",
+      "level": "unknown"
+    }
+  },
+  "deepseek_human_confirm_required": true,
+  "notes": "优先级是任务类型分派，不是故障切换。Token Plan 用完切 DeepSeek 必须仍走人工确认参数；不得做成静默自动切换。缺测记 null，不自动付费。新配置默认不被定时任务自动加载。"
+}

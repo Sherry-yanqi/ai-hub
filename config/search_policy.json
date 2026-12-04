@@ -1,0 +1,37 @@
+{
+  "policy_version": "1.0.0",
+  "description": "搜索策略配置。本文件不含密钥、令牌、密码或公网 IP。默认策略为 none（不搜索）。未命中规则默认不搜索。",
+  "default_strategy": "none",
+  "strategies": {
+    "none": {
+      "description": "不执行任何搜索"
+    },
+    "local_repo_only": {
+      "description": "仅搜索本地仓库内容"
+    },
+    "public_realtime": {
+      "description": "允许公开实时信息搜索"
+    }
+  },
+  "rules": [
+    {
+      "id": "explicit_no_search",
+      "patterns": ["不搜索", "不要搜索", "无需搜索", "no search", "disable search"],
+      "strategy": "none",
+      "description": "命令明确要求不搜索"
+    },
+    {
+      "id": "need_realtime_info",
+      "patterns": ["最新新闻", "实时", "今天天气", "当前汇率", "latest news", "realtime", "today weather"],
+      "strategy": "public_realtime",
+      "description": "需要公开实时信息的命令"
+    },
+    {
+      "id": "need_local_search",
+      "patterns": ["查找本地", "搜索仓库", "grep", "find in repo", "search local"],
+      "strategy": "local_repo_only",
+      "description": "仅需本地仓库搜索"
+    }
+  ],
+  "notes": "搜索必须能明确选择「不搜索」；未命中规则默认不搜索；不要把交互式 --enable-search 写成稳定抓取通路。"
+}
