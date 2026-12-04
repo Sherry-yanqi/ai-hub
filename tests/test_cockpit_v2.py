@@ -404,18 +404,20 @@ class TestRoadmap(unittest.TestCase):
                 "系统操作地图（Feature / Ops Map）",
                 "技能三题考卷验收与规则分层",
                 "机器硬锁持续下沉",
+                "订阅余量统一账本",
             ],
         )
         counts = {"done": 0, "in_progress": 0, "planned": 0, "unknown": 0}
         for it in items:
             counts[it["status"]] += 1
-        # P0 两项、第 1 项可视化验收与第 2 项操作地图已完成；第 4 项机器硬锁为进行中；第 3 项待实施。
-        self.assertEqual(counts, {"done": 4, "in_progress": 1, "planned": 1, "unknown": 0})
+        # P0 两项、第 1 项可视化验收与第 2 项操作地图已完成；第 4 项机器硬锁与第 5 项订阅余量账本为进行中；第 3 项待实施。
+        self.assertEqual(counts, {"done": 4, "in_progress": 2, "planned": 1, "unknown": 0})
         by_title = {it["title"]: it["status"] for it in items}
         self.assertEqual(by_title["可视化证据回传验收"], "done")
         self.assertEqual(by_title["系统操作地图（Feature / Ops Map）"], "done")
         self.assertEqual(by_title["技能三题考卷验收与规则分层"], "planned")
         self.assertEqual(by_title["机器硬锁持续下沉"], "in_progress")
+        self.assertEqual(by_title["订阅余量统一账本"], "in_progress")
         identities = [cockpit_v2._normalize_plan_identity(it["title"]) for it in items]
         self.assertEqual(len(identities), len(set(identities)))
         self.assertTrue(all(it["level"] for it in items))
@@ -431,7 +433,7 @@ class TestRoadmap(unittest.TestCase):
         items = cockpit_v2._parse_upgrade_plan(polluted)
         # 路线索引被去重后：第 3 项待实施，第 4 项进行中，第 1、2 项已完成。
         self.assertEqual(sum(1 for it in items if it["status"] == "planned"), 1)
-        self.assertEqual(sum(1 for it in items if it["status"] == "in_progress"), 1)
+        self.assertEqual(sum(1 for it in items if it["status"] == "in_progress"), 2)
         self.assertFalse(any(it["key"] == "P3 技能三题考卷与规则分层" for it in items))
         issues = cockpit_v2.upgrade_plan_inventory_issues(polluted)
         self.assertTrue(any("P3 技能三题考卷与规则分层" in msg and "重复登记" in msg for msg in issues))
@@ -441,7 +443,7 @@ class TestRoadmap(unittest.TestCase):
         script = root / "scripts" / "guards" / "upgrade_plan_inventory.py"
         good = subprocess.run(["python3", str(script)], capture_output=True, text=True)
         self.assertEqual(good.returncode, 0, good.stderr)
-        self.assertIn("权威条目 6 条", good.stdout)
+        self.assertIn("权威条目 7 条", good.stdout)
         with tempfile.TemporaryDirectory() as tmp:
             polluted = (root / "docs" / "system-upgrade-plan.md").read_text(encoding="utf-8")
             polluted = polluted.replace(
