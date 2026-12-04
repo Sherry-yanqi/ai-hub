@@ -108,18 +108,23 @@ P0 级硬锁，与上一条并列。任何助手或人在口头或书面声明�
 
 ### 1. 可视化证据回传验收
 
-状态：进行中  
+状态：已完成  
 优先级：P1
+
+三处对账证据：
+
+1. CI 绿 / PR：PR #47（`validate` CI 通过，合并提交 `04cc738`，合入时间 2026-12-04 11:11 UTC+8）。该 PR 的 `validate` CI 运行 47257199454 通过；合入后 `main` 上由 push 触发的 `validate` 运行 47257350825 实测通过。
+2. 线上验活：本机 `127.0.0.1` 脱敏夹具无头验收实查 2026-12-04 11:01（UTC+8），机器检查通过，四个页签各一张当次真实 PNG，记录见 `docs/visual-acceptance/latest/`。人工抽检由宪睿于 2026-12-04 18:20（UTC+8）通过，范围是截图机制可靠性（页面完整、无白屏、无报错），对话原话「通过」。
+3. 文档同步：本 PR 将本条状态改为「已完成」，并把人工抽检结论写入 `docs/visual-acceptance/latest/record.json`，与上述 PR/CI、11:01 机器验收记录及 18:20 抽检结论核对后落盘（文档同步记录）。合入后权威清单计数应为已完成 4 / 进行中 1（第 4 项机器硬锁只读告警周）/ 待实施 1（第 3 项 P3）。
 
 驾驶舱和相关页面的前端、展示改动，在代码单测之外，对高频核心页面和这条改动实际走到的路径自动打开、点击，并回传真实截图。页面范围写在当次验收说明里。
 
 截图要连同检查结果一起看。预期对不上、该出现的结果没有出现，或关键点击没有发生时，该项未通过，不能把这次展示改动记成已验收。同时保留人工抽检，避免截了图却没有人看。
 
-落地进展（机制与首次真实跑通已提交，本条在 PR 合入、`validate` CI 绿灯、并完成人工抽检之前保持「进行中」，不提前改为已完成）：
+机制入口：
 
-- 验收脚本：`python3 ops/scripts/visual_accept.py`（实现 `scripts/visual_acceptance.py`）。用本机无头 Chrome 打开 `dashboard.html`，点击四个页签，回传真实截图。默认在 `127.0.0.1` 用 `tests/fixtures/visual-acceptance/` 脱敏样例渲染，不走公网、不写 basic auth 或令牌。
-- 门禁：`bash ops/scripts/check_visual_acceptance.sh`（`scripts/guards/visual_acceptance_guard.py`），已接入 `ops/scripts/validate-repository.sh`。记录与当前页面/夹具哈希不一致、机器检查失败、关键点击未发生或截图缺失时非零退出。
-- 首次真实跑通：`docs/visual-acceptance/latest/`（记录时间 2026-12-04 11:01，UTC+8；四个页签各一张 PNG；机器检查通过；人工抽检仍为 pending）。
+- 验收脚本：`python3 ops/scripts/visual_accept.py`（实现 `scripts/visual_acceptance.py`）。默认在 `127.0.0.1` 用 `tests/fixtures/visual-acceptance/` 脱敏样例渲染，不走公网、不写 basic auth 或令牌。
+- 门禁：`bash ops/scripts/check_visual_acceptance.sh`（`scripts/guards/visual_acceptance_guard.py`），已接入 `ops/scripts/validate-repository.sh`。
 - 规范入口已写入 `AGENTS.md` 第 6 节和 `skills/task-evidence-acceptance/SKILL.md`。
 
 验收标准：

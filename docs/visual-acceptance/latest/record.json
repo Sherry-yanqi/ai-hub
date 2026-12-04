@@ -45,13 +45,13 @@
   "chrome_bin": "google-chrome",
   "machine_result": "pass",
   "human_review": {
-    "status": "pending",
-    "reviewer": "",
-    "conclusion": "",
-    "reviewed_at": null,
-    "note": "没有人看过的截图，不单独当作已验收"
+    "status": "pass",
+    "reviewer": "宪睿",
+    "conclusion": "通过。抽检范围：截图机制可靠性，即页面完整、无白屏、无报错。页面内容改版不在本次抽检范围。",
+    "reviewed_at": "2026-12-04 18:20 (UTC+8)",
+    "note": "对话原话「通过」（2026-12-04 18:20，UTC+8）。"
   },
-  "display_change_accepted": false,
+  "display_change_accepted": true,
   "steps": [
     {
       "id": "decision",

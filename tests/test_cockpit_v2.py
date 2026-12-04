@@ -409,10 +409,10 @@ class TestRoadmap(unittest.TestCase):
         counts = {"done": 0, "in_progress": 0, "planned": 0, "unknown": 0}
         for it in items:
             counts[it["status"]] += 1
-        # P0 两项与第 2 项（操作地图）已完成；第 1 项可视化验收与第 4 项机器硬锁为进行中；第 3 项待实施。
-        self.assertEqual(counts, {"done": 3, "in_progress": 2, "planned": 1, "unknown": 0})
+        # P0 两项、第 1 项可视化验收与第 2 项操作地图已完成；第 4 项机器硬锁为进行中；第 3 项待实施。
+        self.assertEqual(counts, {"done": 4, "in_progress": 1, "planned": 1, "unknown": 0})
         by_title = {it["title"]: it["status"] for it in items}
-        self.assertEqual(by_title["可视化证据回传验收"], "in_progress")
+        self.assertEqual(by_title["可视化证据回传验收"], "done")
         self.assertEqual(by_title["系统操作地图（Feature / Ops Map）"], "done")
         self.assertEqual(by_title["技能三题考卷验收与规则分层"], "planned")
         self.assertEqual(by_title["机器硬锁持续下沉"], "in_progress")
@@ -429,9 +429,9 @@ class TestRoadmap(unittest.TestCase):
             1,
         )
         items = cockpit_v2._parse_upgrade_plan(polluted)
-        # 路线索引被去重后：第 3 项待实施，第 1、4 项进行中，第 2 项已完成。
+        # 路线索引被去重后：第 3 项待实施，第 4 项进行中，第 1、2 项已完成。
         self.assertEqual(sum(1 for it in items if it["status"] == "planned"), 1)
-        self.assertEqual(sum(1 for it in items if it["status"] == "in_progress"), 2)
+        self.assertEqual(sum(1 for it in items if it["status"] == "in_progress"), 1)
         self.assertFalse(any(it["key"] == "P3 技能三题考卷与规则分层" for it in items))
         issues = cockpit_v2.upgrade_plan_inventory_issues(polluted)
         self.assertTrue(any("P3 技能三题考卷与规则分层" in msg and "重复登记" in msg for msg in issues))
