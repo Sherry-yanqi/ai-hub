@@ -154,7 +154,7 @@
 ### 搜索策略（search_policy）
 
 - 仓库路径：`scripts/search_policy.py`、`config/search_policy.json`
-- 入口：`python3 scripts/search_policy.py --command "..."`
+- 入口：`python3.11 scripts/search_policy.py --command "..."`（主机系统 `python3` 为 3.6，本模块需 3.11+；与账本/驾驶舱一致）
 - 默认策略：`none`（不搜索）。未命中规则默认不搜索。
 - 调度状态：无 cron 绑定；仅显式调用时生效。
 - 禁止项：不要把交互式 `--enable-search` 写成稳定抓取通路。搜索必须能明确选择「不搜索」。
