@@ -1,12 +1,12 @@
 {
   "schema": "visual_acceptance_v1",
-  "generated_at": "2026-12-04T18:57:17.804303+08:00",
-  "generated_at_cn": "2026-12-04 18:57 (UTC+8)",
+  "generated_at": "2026-12-04T19:04:55.718264+08:00",
+  "generated_at_cn": "2026-12-04 19:04 (UTC+8)",
   "page_scope": "新版驾驶舱 dashboard.html 四个顶层页签切换，以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。",
   "html_files": {
     "dashboard.html": {
-      "sha256": "f8a19a23b9977a405fae096f46142c3444573e1ece69f86052674fd709725c1f",
-      "size": 94779
+      "sha256": "333341db7b355c55802881ec80447e16e30580e4e58e2e644d285a802c0098e7",
+      "size": 95945
     },
     "dashboard-legacy.html": {
       "sha256": "c62bb579d312e2d22cb984fcef70de434c1ca6b60618227c9d2b4fa746078a04",
@@ -17,8 +17,8 @@
       "size": 1424
     },
     "tests/fixtures/visual-acceptance/decision.json": {
-      "sha256": "5555a061e45c67c5a5eb22546ca1e25dfd21dc9ffc1ceb1dd47c03e773ec9820",
-      "size": 6942
+      "sha256": "e00f51bf2a03378abf8350f7ba59f511f26a2628274d4920c0a4e25cbad7dd42",
+      "size": 7621
     },
     "tests/fixtures/visual-acceptance/ops.json": {
       "sha256": "132b412162271214fe189d60327293238e996cd5a8e3ed32c92c44b1798242b6",
@@ -60,8 +60,8 @@
       "selector": "button.tab-btn[data-tab=\"decision\"]",
       "clicked": true,
       "screenshot": "screenshots/01-decision.png",
-      "sha256": "03152ab7168950e1f09d010a98968b3ab19e3a33a71b28494e56c2b57beff175",
-      "bytes": 373482,
+      "sha256": "b523f652edbbcea323dc4a73043a420fa74dde195f3185dfd4566404afe8ac85",
+      "bytes": 407670,
       "actual": {
         "activeTab": "decision",
         "hash": "#decision",
@@ -196,6 +196,12 @@
         {
           "kind": "text",
           "expected": "VISACCEPT-OVERSEAS-SENTINEL",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "VISACCEPT-OVERSEAS-FULL-SUMMARY",
           "ok": true,
           "actual": "present"
         },
