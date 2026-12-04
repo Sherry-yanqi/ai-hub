@@ -208,7 +208,7 @@ class RepoDocTests(unittest.TestCase):
         self.assertIn("PR #46", detail)
         self.assertIn("PR #47", detail)
         self.assertIn("### 4. 机器硬锁持续下沉", detail)
-        self.assertIn("### 5. 订阅余量统一账本", detail)
+        self.assertIn("### 7. 订阅余量统一账本", detail)
 
     def test_workflow_does_not_touch_validate_and_has_minimal_permissions(self):
         workflow = (sync.ROOT / ".github/workflows/sync-branch-protection-doc.yml").read_text(encoding="utf-8")

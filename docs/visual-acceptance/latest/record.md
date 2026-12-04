@@ -1,6 +1,6 @@
 # 可视化验收记录
 
-- 生成时间：2026-12-04 19:15 (UTC+8)
+- 生成时间：2026-12-04 19:19 (UTC+8)
 - 页面范围：新版驾驶舱 dashboard.html 四个顶层页签切换，以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。
 - 机器检查：通过
 - 人工抽检：pending（没有人看过的截图，不单独当作已验收）
@@ -30,9 +30,19 @@
 | topbar | 顶部状态栏可见 | true | 通过 |
 | active_tab | 当前页签为 decision | {"activeTab": "decision", "aria": "true", "panelActive": true} | 通过 |
 | text | 业务决策 | "present" | 通过 |
+| text | 行动清单 | "present" | 通过 |
+| text | 方法回测：不能证明有效 | "present" | 通过 |
+| text | 产业现状 | "present" | 通过 |
+| text | 股价与产业关联 | "present" | 通过 |
+| text | 产业未来 | "present" | 通过 |
+| text | 板块结论 | "present" | 通过 |
+| text | VISACCEPT-THESIS-SENTINEL | "present" | 通过 |
+| text | VISACCEPT-FALSIFY-SENTINEL | "present" | 通过 |
+| text | 缺数据 | "present" | 通过 |
 | text | 量化信号总览 | "present" | 通过 |
 | text | VISACCEPT-QUANT-SENTINEL | "present" | 通过 |
 | text | VISACCEPT-OVERSEAS-SENTINEL | "present" | 通过 |
+| text | VISACCEPT-OVERSEAS-FULL-SUMMARY | "present" | 通过 |
 | text | VISACCEPT-RADAR-SENTINEL | "present" | 通过 |
 | sticky_after_scroll | 滚动后吸顶栏仍贴在顶部 | {"y": 0, "position": "sticky"} | 通过 |
 

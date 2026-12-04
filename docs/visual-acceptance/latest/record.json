@@ -1,12 +1,12 @@
 {
   "schema": "visual_acceptance_v1",
-  "generated_at": "2026-12-04T19:15:42.495458+08:00",
-  "generated_at_cn": "2026-12-04 19:15 (UTC+8)",
+  "generated_at": "2026-12-04T19:19:19.654266+08:00",
+  "generated_at_cn": "2026-12-04 19:19 (UTC+8)",
   "page_scope": "新版驾驶舱 dashboard.html 四个顶层页签切换，以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。",
   "html_files": {
     "dashboard.html": {
-      "sha256": "bfaf7f07396f691238ea0a6afe30e01d505b2c55ed923ad377ba52af39e01a1f",
-      "size": 87458
+      "sha256": "333341db7b355c55802881ec80447e16e30580e4e58e2e644d285a802c0098e7",
+      "size": 95945
     },
     "dashboard-legacy.html": {
       "sha256": "12ea29f6afc3f1a72cf04506995cf3782fcb9a090847a670850b85eb171b48b6",
@@ -17,8 +17,8 @@
       "size": 1424
     },
     "tests/fixtures/visual-acceptance/decision.json": {
-      "sha256": "5cb4b65b7075ab88528956f11a4f3bb9a348fa0d9bf95943ab757fa2e938304f",
-      "size": 3513
+      "sha256": "e00f51bf2a03378abf8350f7ba59f511f26a2628274d4920c0a4e25cbad7dd42",
+      "size": 7621
     },
     "tests/fixtures/visual-acceptance/ops.json": {
       "sha256": "132b412162271214fe189d60327293238e996cd5a8e3ed32c92c44b1798242b6",
@@ -60,8 +60,8 @@
       "selector": "button.tab-btn[data-tab=\"decision\"]",
       "clicked": true,
       "screenshot": "screenshots/01-decision.png",
-      "sha256": "b2583163c8af9eb683084b2201befd3174238938860c5c0803528aefedbc79dd",
-      "bytes": 215112,
+      "sha256": "b523f652edbbcea323dc4a73043a420fa74dde195f3185dfd4566404afe8ac85",
+      "bytes": 407670,
       "actual": {
         "activeTab": "decision",
         "hash": "#decision",
@@ -76,7 +76,7 @@
           "height": 129,
           "yAfterScroll": 0
         },
-        "panelExcerpt": "结论先行 数据时间：12-04 10:00 11 个板块：有最新研报 1 / 待审入库 0 / 已消化入库 0 / 缺失 1 海外前沿今日交卷 2 条 量化信号总览 数据时间：12-04 09:30 正常 框架 MA10趋势 + 动量 + 估值护栏 市场状态 VISACCEPT-QUANT-SENTINEL：样例市场中性 日期 12-04 09:30 资产 趋势 护栏 动量排名 估值分位 操作提示 样例指数 MA10多头 正常 50 50% VISACCEPT-QUANT-SENTINEL：样例观察，无需动作 11 板块状态 数据时间：12/04 09:50 全部 2 有最新研报 1 待审 0 已消化 0 缺失 1 样例宽基 core 有最新研报 MA10 上 动量 #40 研报 2026/12/03 样例主题 theme 缺失 MA10 下 动量 #20 暂无最新研报，建议安排交卷 海外"
+        "panelExcerpt": "行动清单 数据时间：12-04 10:00 方法回测：不能证明有效（估值+动量：不支持；仅动量：弱；景气：未回测）· 以下是规则信号，不是投资建议 · 数据截至 2026-10 月末 回避（规则信号）：样例主题 配置（规则信号）：样例宽基 补研报：空窗 1 个（样例主题） 补数据：估值分位缺 1 个、量化信号缺 1 个 海外前沿今日交卷 2 条 量化信号总览 数据时间：12-04 09:30 正常 框架 MA10趋势 + 动量 + 估值护栏 市场状态 VISACCEPT-QUANT-SENTINEL：样例市场中性 日期 12-04 09:30 资产 趋势 护栏 动量排名 估值分位 操作提示 样例指数 MA10多头 正常 50 50% VISACCEPT-QUANT-SENTINEL：样例观察，无需动作 11 板块状态 数据时间：12/04 09:50 全部 2 齐全 1 过期 0 空窗 1"
       },
       "checks": [
         {
@@ -129,6 +129,60 @@
         },
         {
           "kind": "text",
+          "expected": "行动清单",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "方法回测：不能证明有效",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "产业现状",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "股价与产业关联",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "产业未来",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "板块结论",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "VISACCEPT-THESIS-SENTINEL",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "VISACCEPT-FALSIFY-SENTINEL",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "缺数据",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
           "expected": "量化信号总览",
           "ok": true,
           "actual": "present"
@@ -142,6 +196,12 @@
         {
           "kind": "text",
           "expected": "VISACCEPT-OVERSEAS-SENTINEL",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "VISACCEPT-OVERSEAS-FULL-SUMMARY",
           "ok": true,
           "actual": "present"
         },
@@ -298,7 +358,7 @@
           "height": 129,
           "yAfterScroll": 0
         },
-        "panelExcerpt": "分层架构图 数据时间：12-04 10:00 系统操作地图 （只含路径、入口和禁止项，详细步骤仍在手册与脚本中） 第 1 层 · 用户入口 VISACCEPT-ARCH-SENTINEL 第 2 层 · 展示与接口 只读接口（样例） 已上线 运行中 规划中 异常/过期 历史档案"
+        "panelExcerpt": "分层架构图 数据时间：12-04 10:00 系统操作地图 （只含路径、入口和禁止项，详细步骤仍在手册与脚本中） 第 1 层 · 用户入口 VISACCEPT-ARCH-SENTINEL 第 2 层 · 展示与接口 只读接口（样例） VISACCEPT-ARCH-SENTINEL 运行中 它是干什么的 样例驾驶舱节点：四个页签汇总脱敏数据 数据从哪来 样例夹具 多久更新一次 验收时打开 当前真实状态 + 依据 可视化验收样例 已上线 运行中 规划中 异常/过期 历史档案"
       },
       "checks": [
         {

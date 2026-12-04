@@ -374,18 +374,35 @@ def _is_overseas_draft(draft: dict) -> bool:
     return "海外源" in draft.get("result_text", "")[:60]
 
 
+def _tokenize_title(title: str) -> List[str]:
+    if not title:
+        return []
+    tokens = []
+    for m in re.finditer(r'[A-Za-z0-9]+', title):
+        tokens.append(m.group().lower())
+    for m in re.finditer(r'[\u4e00-\u9fff]+', title):
+        tokens.append(m.group())
+    return tokens
+
 def _parse_overseas_groups(text: str) -> List[dict]:
     """解析海外雷达草稿的分组小标题与编号条目。"""
     groups: List[dict] = []
     current: Optional[dict] = None
+    stop_content = False
     for raw in text.splitlines():
         line = raw.strip()
         if not line:
             continue
-        heading = re.match(r"^([^\d:：]{1,30})：$", line)
-        if heading and len(line) <= 32:
-            current = {"name": heading.group(1).strip(), "items": []}
+        if not re.match(r"^\d+\.\s+", line) and (line.endswith("：") or line.endswith(":")):
+            heading_name = line[:-1].strip()
+            if heading_name == "来源":
+                stop_content = True
+                current = None
+                continue
+            current = {"name": heading_name, "items": []}
             groups.append(current)
+            continue
+        if stop_content:
             continue
         item = re.match(r"^\d+\.\s+(.*)$", line)
         if item:
@@ -393,16 +410,91 @@ def _parse_overseas_groups(text: str) -> List[dict]:
                 current = {"name": "未分组", "items": []}
                 groups.append(current)
             body = item.group(1).strip()
-            title = re.split(r"[。；;]", body, maxsplit=1)[0][:80]
+            colon_idx = -1
+            idx1 = body.find("：")
+            idx2 = body.find(":")
+            if idx1 != -1 and idx2 != -1:
+                colon_idx = min(idx1, idx2)
+            elif idx1 != -1:
+                colon_idx = idx1
+            elif idx2 != -1:
+                colon_idx = idx2
+            if colon_idx != -1 and colon_idx <= 80:
+                title = body[:colon_idx]
+            else:
+                title = body
             dm = re.search(r"\d{4}-\d{2}-\d{2}", body)
-            current["items"].append({"title": title, "date": dm.group(0) if dm else None})
+            current["items"].append({
+                "title": title,
+                "summary": body,
+                "date": dm.group(0) if dm else None,
+                "sources": [],
+                "link_status": "未匹配链接",
+            })
     return groups
 
 
-# ---------------------------------------------------------------------------
-# decision 子块
-# ---------------------------------------------------------------------------
+def _assign_overseas_sources(groups: List[dict], sources: List[dict]) -> List[dict]:
+    entries = []
+    for g in groups:
+        for item in g.get("items", []):
+            entries.append(item)
 
+    src_tokens_list = [_tokenize_title(s.get('title', '')) for s in sources]
+    src_token_sets = [set(toks) for toks in src_tokens_list]
+
+    entry_texts = []
+    entry_token_sets = []
+    for e in entries:
+        t = e.get('title', '')
+        s = e.get('summary', '')
+        combined = (t + ' ' + s).strip()
+        entry_texts.append(combined)
+        entry_token_sets.append(set(_tokenize_title(combined)))
+
+    unmatched = []
+
+    for si, src in enumerate(sources):
+        s_toks = src_tokens_list[si]
+        s_set = src_token_sets[si]
+        scores = {}
+        for ei in range(len(entries)):
+            score = 0
+            score += len(s_set & entry_token_sets[ei])
+            text = entry_texts[ei]
+            text_lower = text.lower()
+            for tok in s_toks:
+                if re.match(r'^[a-z0-9]+$', tok) and len(tok) >= 3:
+                    if tok in text_lower:
+                        score += 1
+            seen_chinese = set()
+            hit_windows = set()
+            for tok in s_toks:
+                if re.match(r'^[\u4e00-\u9fff]+$', tok) and tok not in seen_chinese:
+                    seen_chinese.add(tok)
+                    if tok in text:
+                        score += 1
+                    for w in (2, 3):
+                        if len(tok) > w:
+                            for k in range(len(tok) - w + 1):
+                                window = tok[k:k + w]
+                                if window in text:
+                                    hit_windows.add(window)
+            score += len(hit_windows)
+            if score >= 2:
+                scores[ei] = score
+        if not scores:
+            unmatched.append(src)
+            continue
+        max_score = max(scores.values())
+        best = [ei for ei, sc in scores.items() if sc == max_score]
+        if len(best) == 1:
+            winner = best[0]
+            entries[winner].setdefault("sources", []).append(src)
+            entries[winner]["link_status"] = "matched"
+        else:
+            unmatched.append(src)
+    return unmatched
 
 def _freshness_dict(updated_at: Optional[datetime], cadence: str, now: datetime) -> dict:
     status = assess_artifact(updated_at, cadence, now)
@@ -484,7 +576,6 @@ SECTOR_ALIASES: Dict[str, List[str]] = {
     "silver-economy": ["银发经济", "养老"],
 }
 
-_SECTOR_STATE_LABEL = {"latest": "有最新研报", "pending_review": "待审入库", "digested": "已消化入库", "missing": "缺失"}
 
 
 def _load_sector_cards(dash: Any) -> Optional[dict]:
@@ -504,6 +595,143 @@ def _match_draft_sector(head: str, sector_id: str) -> bool:
     return any(alias.lower() in low for alias in SECTOR_ALIASES.get(sector_id, []))
 
 
+
+_SECTOR_STATE_LABEL = {
+    "latest": "有最新研报",
+    "pending_review": "待审入库",
+    "digested": "交卷已处理",
+    "missing": "缺失",
+}
+
+QUANT_ASSET_KEYS: Dict[str, List[str]] = {
+    "cn-broad": ["000300", "510300"],
+    "chinext-50": ["399673", "159949"],
+    "hang-seng-tech": ["HSTECH", "513130"],
+    "nasdaq-100": ["NDX", "513100"],
+    "dividend-low-vol": ["H30269", "512890"],
+    "gold": ["518880"],
+    "robotics": ["H30590", "562500"],
+    "brokerages": ["399975", "512880"],
+    "semiconductors": ["H30184", "512480"],
+    "low-altitude": ["931855", "159378"],
+    "silver-economy": ["931893", "512170"],
+}
+
+
+def _empty_window_for_sector(text: str, sector_id: str) -> bool:
+    try:
+        if not text or not sector_id:
+            return False
+        aliases = SECTOR_ALIASES.get(sector_id, [])
+        all_aliases: List[str] = []
+        for lst in SECTOR_ALIASES.values():
+            all_aliases.extend(lst)
+        markers = ("空窗", "报空")
+        lines = str(text).split("\n")
+        for line in lines:
+            segments = re.split(r'[。；;，,！!？?]', line)
+            last_sid: Optional[str] = None
+            for seg in segments:
+                seg_lower = seg.lower()
+                matched_sid: Optional[str] = None
+                for sid_iter, alias_list in SECTOR_ALIASES.items():
+                    if any(a.lower() in seg_lower for a in alias_list):
+                        matched_sid = sid_iter
+                        break
+                if matched_sid is not None:
+                    last_sid = matched_sid
+                has_marker = any(m in seg for m in markers)
+                if not has_marker:
+                    continue
+                has_own = any(a.lower() in seg_lower for a in aliases)
+                if has_own:
+                    return True
+                if last_sid == sector_id and not any(
+                    a.lower() in seg_lower for a in all_aliases if a not in aliases
+                ):
+                    return True
+        return False
+    except Exception:
+        return False
+
+
+def _coverage(card: dict, now: datetime) -> dict:
+    try:
+        last_report = card.get("last_report_date")
+        evidence_chain = card.get("evidence_chain")
+        ev_list = evidence_chain if isinstance(evidence_chain, list) else []
+        evidence_count = len(ev_list)
+        cn_now = now.astimezone(CN_TZ).date()
+        age_days: Optional[int] = None
+        state = "empty"
+        label = "空窗"
+        if last_report and evidence_count > 0:
+            try:
+                rd = datetime.strptime(str(last_report)[:10], "%Y-%m-%d").date()
+                age_days = (cn_now - rd).days
+                if age_days <= 14:
+                    state = "complete"
+                    label = "齐全"
+                else:
+                    state = "stale"
+                    label = "过期"
+            except ValueError:
+                pass
+        return {
+            "state": state,
+            "label": label,
+            "last_report_date": last_report,
+            "age_days": age_days,
+            "evidence_count": evidence_count,
+        }
+    except Exception:
+        return {
+            "state": "empty",
+            "label": "空窗",
+            "last_report_date": None,
+            "age_days": None,
+            "evidence_count": 0,
+        }
+
+
+def _load_quant_signal_index(dash: Any) -> List[dict]:
+    try:
+        path = _find(dash, "outputs/quant_signals.json")
+        data = _read_json(path)
+        if isinstance(data, dict):
+            sigs = data.get("signals")
+            if isinstance(sigs, list):
+                return [s for s in sigs if isinstance(s, dict)]
+    except Exception:
+        pass
+    return []
+
+
+def _match_quant_signal(sid: str, signals: List[dict]) -> Optional[dict]:
+    try:
+        keys = QUANT_ASSET_KEYS.get(sid, [])
+        if not keys:
+            return None
+        for sig in signals:
+            asset = str(sig.get("asset") or "")
+            if any(k in asset for k in keys):
+                return sig
+    except Exception:
+        pass
+    return None
+
+
+def _load_framework_evidence(dash: Any) -> Optional[dict]:
+    try:
+        path = _find(dash, "config/sector_framework_evidence.json")
+        data = _read_json(path)
+        if isinstance(data, dict) and data.get("schema") == "sector_framework_evidence_v1":
+            return data
+    except Exception:
+        pass
+    return None
+
+
 def _sectors_block(dash: Any, now: datetime, drafts: List[dict]) -> dict:
     cards = _load_sector_cards(dash)
     if cards is not None:
@@ -512,30 +740,49 @@ def _sectors_block(dash: Any, now: datetime, drafts: List[dict]) -> dict:
     else:
         sector_cards = [{"id": sid, "name": name, "tier": None} for sid, name in DEFAULT_SECTORS]
         updated_at = None
+
     local_drafts = [d for d in drafts if not _is_overseas_draft(d)]
+    quant_signals = _load_quant_signal_index(dash)
+    framework_data = _load_framework_evidence(dash)
+    fw_sectors = {}
+    fw_meta = None
+    if framework_data is not None:
+        fs = framework_data.get("sectors")
+        if isinstance(fs, dict):
+            fw_sectors = fs
+        es = framework_data.get("evidence_strength")
+        fw_meta = {
+            "verdict": framework_data.get("verdict"),
+            "verdict_label": framework_data.get("verdict_label"),
+            "positioning": framework_data.get("positioning"),
+            "conclusion": framework_data.get("conclusion"),
+            "as_of_month": framework_data.get("as_of_month"),
+            "generated_at": framework_data.get("generated_at"),
+            "evidence_strength": es if isinstance(es, dict) else None,
+        }
+
     items: List[dict] = []
     counts = {"latest": 0, "pending_review": 0, "digested": 0, "missing": 0}
+    coverage_counts = {"complete": 0, "stale": 0, "empty": 0}
+
     for card in sector_cards:
         sid = str(card.get("id") or "")
         quant = card.get("quant") or {}
-        last_report = card.get("last_report_date")
+        cov = _coverage(card, now)
+        coverage_counts[cov["state"]] += 1
+
         state = "missing"
         pending_draft: Optional[dict] = None
-        # 规则一：14 天内有报告且证据链非空
-        if last_report and card.get("evidence_chain"):
-            try:
-                rd = datetime.strptime(str(last_report)[:10], "%Y-%m-%d").date()
-                if (now.astimezone(CN_TZ).date() - rd).days <= 14:
-                    state = "latest"
-            except ValueError:
-                pass
-        # 规则二：草稿提及该板块（前 400 字别名匹配）。
-        # pending 优先标「待审入库」；仅 processed 命中则标「已消化入库」。
+
+        if cov["state"] == "complete":
+            state = "latest"
+
         if state != "latest":
             chosen: Optional[dict] = None
             chosen_state = "pending_review"
             for draft in local_drafts:
-                head = draft["result_text"][:400]
+                rt = draft.get("result_text") or ""
+                head = rt[:400]
                 if not _match_draft_sector(head, sid):
                     continue
                 folder = draft.get("inbox_folder") or "pending"
@@ -548,37 +795,133 @@ def _sectors_block(dash: Any, now: datetime, drafts: List[dict]) -> dict:
                     chosen_state = "digested"
             if chosen is not None:
                 state = chosen_state
-                head = chosen["result_text"][:400]
-                empty_window = ("空窗" in head or "报空" in head)
+                full_text = chosen.get("result_text") or ""
+                empty_window = _empty_window_for_sector(full_text, sid)
                 pending_draft = {
-                    "task_id": chosen["task_id"],
-                    "submitted_at": _iso_utc(chosen["submitted_at"]),
-                    "submitted_at_cn": _cn(chosen["submitted_at"]),
-                    "headline": chosen["headline"],
+                    "task_id": chosen.get("task_id"),
+                    "submitted_at": _iso_utc(chosen.get("submitted_at")),
+                    "submitted_at_cn": _cn(chosen.get("submitted_at")),
+                    "headline": chosen.get("headline"),
                     "empty_window": empty_window,
                     "inbox_folder": chosen.get("inbox_folder") or "pending",
                 }
+
         counts[state] += 1
-        items.append(
-            {
-                "id": sid,
-                "name": card.get("name"),
-                "tier": card.get("tier"),
-                "quant": {
-                    "ma10_above": quant.get("ma10_above"),
-                    "momentum_rank": quant.get("momentum_rank"),
-                    "valuation_pct": quant.get("valuation_pct"),
-                },
-                "report_state": state,
-                "report_state_label": _SECTOR_STATE_LABEL[state],
-                "last_report_date": last_report,
-                "pending_draft": pending_draft,
+
+        data_gaps: List[str] = []
+        ma10_val = quant.get("ma10_above")
+        if not isinstance(ma10_val, bool):
+            data_gaps.append("MA10 缺数据")
+        mom_rank = quant.get("momentum_rank")
+        if mom_rank is None:
+            data_gaps.append("动量名次缺数据")
+
+        qs = _match_quant_signal(sid, quant_signals)
+        quant_signal_out = None
+        if qs is not None:
+            quant_signal_out = {
+                "asset": qs.get("asset"),
+                "ma10_trend": qs.get("ma10_trend"),
+                "valuation_percentile": qs.get("valuation_percentile"),
+                "action_hint": qs.get("action_hint"),
             }
-        )
+        else:
+            data_gaps.append("量化信号缺数据")
+
+        val_pct_card = quant.get("valuation_pct")
+        val_pct_qs = qs.get("valuation_percentile") if qs is not None else None
+        if val_pct_card is None and val_pct_qs is None:
+            data_gaps.append("估值分位缺数据")
+
+        industry_raw = card.get("industry") or {}
+        if not isinstance(industry_raw, dict):
+            industry_raw = {}
+        ct = card.get("current_thesis")
+        if ct is None:
+            ct = industry_raw.get("current_thesis")
+        cd = card.get("core_drivers")
+        if cd is None:
+            cd = industry_raw.get("core_drivers")
+        mc = card.get("marginal_change")
+        if mc is None:
+            mc = industry_raw.get("marginal_change")
+        ir = card.get("invalidation_redline")
+        if ir is None:
+            ir = industry_raw.get("invalidation_redline")
+        if isinstance(cd, list):
+            core_drivers = [x for x in cd if isinstance(x, str) and x]
+        else:
+            core_drivers = []
+        industry = {
+            "current_thesis": ct,
+            "core_drivers": core_drivers,
+            "marginal_change": mc,
+            "invalidation_redline": ir,
+        }
+
+        ev_chain = card.get("evidence_chain")
+        ev_list = ev_chain if isinstance(ev_chain, list) else []
+        ev_dicts = [e for e in ev_list if isinstance(e, dict)]
+        ev_sorted = sorted(ev_dicts, key=lambda e: str(e.get("date") or ""), reverse=True)
+        evidence_out: List[dict] = []
+        for e in ev_sorted[:5]:
+            url = e.get("url")
+            if not isinstance(url, str) or not url.startswith("https://"):
+                url = None
+            evidence_out.append({
+                "date": e.get("date"),
+                "source": e.get("source"),
+                "title": e.get("title"),
+                "url": url,
+                "delta_note": e.get("delta_note"),
+            })
+
+        framework = None
+        if framework_data is not None:
+            fs_data = fw_sectors.get(sid)
+            if isinstance(fs_data, dict):
+                rule = fs_data.get("rule")
+                es_all = framework_data.get("evidence_strength") or {}
+                es_entry = es_all.get(rule) if isinstance(es_all, dict) else None
+                es_out = None
+                if isinstance(es_entry, dict):
+                    es_out = {"label": es_entry.get("label"), "reason": es_entry.get("reason")}
+                framework = {
+                    "signal": fs_data.get("signal"),
+                    "rule": rule,
+                    "as_of_month": fs_data.get("as_of_month"),
+                    "inputs": fs_data.get("inputs"),
+                    "falsify": fs_data.get("falsify"),
+                    "evidence_strength": es_out,
+                }
+
+        items.append({
+            "id": sid,
+            "name": card.get("name"),
+            "tier": card.get("tier"),
+            "quant": {
+                "ma10_above": quant.get("ma10_above"),
+                "momentum_rank": quant.get("momentum_rank"),
+                "valuation_pct": quant.get("valuation_pct"),
+            },
+            "report_state": state,
+            "report_state_label": _SECTOR_STATE_LABEL.get(state, state),
+            "last_report_date": cov["last_report_date"],
+            "pending_draft": pending_draft,
+            "coverage": cov,
+            "data_gaps": data_gaps,
+            "quant_signal": quant_signal_out,
+            "industry": industry,
+            "evidence": evidence_out,
+            "framework": framework,
+        })
+
     return {
         "updated_at": _iso_utc(updated_at) if updated_at else None,
         "items": items,
         "counts": counts,
+        "coverage_counts": coverage_counts,
+        "framework_meta": fw_meta,
     }
 
 
@@ -604,6 +947,10 @@ def _overseas_block(drafts: List[dict]) -> dict:
         sources.append({"title": src.get("title"), "url": url, "domain": _url_domain(url)})
         if len(sources) >= 20:
             break
+
+    groups = _parse_overseas_groups(text)
+    unmatched_sources = _assign_overseas_sources(groups, sources)
+
     return {
         "available": True,
         "latest": {
@@ -612,12 +959,12 @@ def _overseas_block(drafts: List[dict]) -> dict:
             "submitted_at_cn": _cn(latest["submitted_at"]),
             "headline": latest["headline"],
             "item_count": item_count,
-            "groups": _parse_overseas_groups(text),
+            "groups": groups,
             "sources": sources,
+            "unmatched_sources": unmatched_sources,
         },
         "history_count": history,
     }
-
 
 def _trend_block(dash: Any, now: datetime) -> dict:
     note = "热榜雷达接口已预留，待 TrendRadar 模块（T-75）合入后自动呈现"

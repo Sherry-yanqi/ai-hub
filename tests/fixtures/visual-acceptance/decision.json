@@ -41,7 +41,54 @@
         "report_state": "latest",
         "report_state_label": "有最新研报",
         "last_report_date": "2026-12-03",
-        "pending_draft": null
+        "pending_draft": null,
+        "coverage": {
+          "state": "complete",
+          "label": "齐全",
+          "last_report_date": "2026-12-03",
+          "age_days": 1,
+          "evidence_count": 1
+        },
+        "data_gaps": [],
+        "quant_signal": {
+          "asset": "样例指数",
+          "ma10_trend": "MA10多头",
+          "valuation_percentile": 40.0,
+          "action_hint": "VISACCEPT-QUANT-SENTINEL：样例观察"
+        },
+        "industry": {
+          "current_thesis": "VISACCEPT-THESIS-SENTINEL：样例产业现状",
+          "core_drivers": [
+            "样例驱动一",
+            "样例驱动二"
+          ],
+          "marginal_change": "样例边际变化",
+          "invalidation_redline": "样例研报红线"
+        },
+        "evidence": [
+          {
+            "date": "2026-12-03",
+            "source": "样例券商",
+            "title": "样例研报标题",
+            "url": "https://example.org/report",
+            "delta_note": "样例关键数据：完整展示，不截断。"
+          }
+        ],
+        "framework": {
+          "signal": "配置",
+          "rule": "full",
+          "as_of_month": "2026-10",
+          "inputs": {
+            "ma10_above": true,
+            "mom12_pct": 5.0,
+            "valuation_pct": 40.0
+          },
+          "falsify": "VISACCEPT-FALSIFY-SENTINEL：跌破 MA10 且 12 月动量≤0，或估值分位≥80% 转回避",
+          "evidence_strength": {
+            "label": "不支持",
+            "reason": "样例理由"
+          }
+        }
       },
       {
         "id": "sample-theme",
@@ -55,13 +102,83 @@
         "report_state": "missing",
         "report_state_label": "缺失",
         "last_report_date": null,
-        "pending_draft": null
+        "pending_draft": {
+          "task_id": "sample-fill",
+          "submitted_at": "2026-12-04T00:30:00+00:00",
+          "submitted_at_cn": "12-04 08:30",
+          "headline": "样例补缺：样例主题如实报空窗",
+          "empty_window": true,
+          "inbox_folder": "processed"
+        },
+        "coverage": {
+          "state": "empty",
+          "label": "空窗",
+          "last_report_date": null,
+          "age_days": null,
+          "evidence_count": 0
+        },
+        "data_gaps": [
+          "估值分位缺数据",
+          "量化信号缺数据"
+        ],
+        "quant_signal": null,
+        "industry": {
+          "current_thesis": null,
+          "core_drivers": [],
+          "marginal_change": null,
+          "invalidation_redline": null
+        },
+        "evidence": [],
+        "framework": {
+          "signal": "回避",
+          "rule": "mom_only",
+          "as_of_month": "2026-10",
+          "inputs": {
+            "ma10_above": false,
+            "mom12_pct": -10.0,
+            "valuation_pct": null
+          },
+          "falsify": "样例证伪条件",
+          "evidence_strength": {
+            "label": "弱",
+            "reason": "样例理由"
+          }
+        }
       }
     ],
     "counts": {
       "latest": 1,
       "pending_review": 0,
       "missing": 1
+    },
+    "coverage_counts": {
+      "complete": 1,
+      "stale": 0,
+      "empty": 1
+    },
+    "framework_meta": {
+      "verdict": "not_proven",
+      "verdict_label": "不能证明有效",
+      "positioning": "规则信号，不是投资建议",
+      "conclusion": [
+        "样例"
+      ],
+      "as_of_month": "2026-10",
+      "generated_at": "2026-12-04T18:00:00+08:00",
+      "evidence_strength": {
+        "full": {
+          "label": "不支持",
+          "reason": ""
+        },
+        "mom_only": {
+          "label": "弱",
+          "reason": ""
+        },
+        "prosperity": {
+          "label": "未回测",
+          "reason": ""
+        }
+      }
     }
   },
   "overseas": {
@@ -78,11 +195,23 @@
           "items": [
             {
               "title": "VISACCEPT-OVERSEAS-SENTINEL：公开样例条目甲",
-              "date": "2026-12-03"
+              "summary": "VISACCEPT-OVERSEAS-FULL-SUMMARY 完整摘要内容，用于视觉验收测试，确保长文本不会被截断处理。内联来源 https://example.com/overseas/sample",
+              "date": "2026-12-03",
+              "sources": [
+                {
+                  "title": "Sample Overseas",
+                  "url": "https://example.com/overseas/sample",
+                  "domain": "example.com"
+                }
+              ],
+              "link_status": "matched"
             },
             {
               "title": "公开样例条目乙",
-              "date": "2026-12-04"
+              "summary": "这是第二条海外前沿动态的完整摘要内容，同样需要保留全文以确保显示正确。",
+              "date": "2026-12-04",
+              "sources": [],
+              "link_status": "未匹配链接"
             }
           ]
         }

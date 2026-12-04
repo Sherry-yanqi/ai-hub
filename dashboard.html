@@ -383,7 +383,6 @@ ul.timeline li{
   border:1px solid var(--border);
   border-radius:10px;
   padding:12px;
-  min-height:112px;
 }
 .sector-top{
   display:flex;
@@ -403,6 +402,36 @@ ul.timeline li{
   border-radius:8px;
   background:rgba(56,189,248,.06);
   border:1px solid rgba(56,189,248,.18);
+}
+.sector-cells{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+}
+@media(max-width:720px){
+  .sector-cells{
+    grid-template-columns:1fr;
+  }
+}
+.sector-cell{
+  border:1px solid var(--border);
+  border-radius:8px;
+  padding:8px;
+}
+.sector-cell h4{
+  margin:0 0 6px 0;
+  font-size:13px;
+}
+.gap{
+  color:#fde68a;
+  font-weight:600;
+}
+.evidence-list{
+  margin:0;
+  padding-left:18px;
+}
+.evidence-list li{
+  margin:6px 0;
 }
 .group-list{
   display:grid;
@@ -721,7 +750,7 @@ summary{cursor:pointer}
   <section id="tab-decision" class="tab-panel active" role="tabpanel" aria-label="业务决策">
     <section class="panel" id="decision-conclusions">
       <div class="panel-head">
-        <h2>结论先行</h2>
+        <h2>行动清单</h2>
         <div class="panel-meta" id="decision-conclusions-meta"></div>
       </div>
       <div class="panel-body" id="decision-conclusions-body"></div>
@@ -1350,56 +1379,137 @@ function renderDecision(data, error){
     else body.appendChild(buildReviewQueue(reviewQueue));
   });
 }
-function buildConclusions(data){
-  const conclusions = deriveConclusions(data);
-  if(!conclusions.length) return el('div',{class:'empty', text:'暂无可用结论，等待数据接入'});
-  const ul = el('ul',{class:'conclusion-list'});
-  conclusions.forEach(function(text){ ul.appendChild(el('li',{text:text})); });
-  return ul;
+function gapSpan(){
+  return el('span',{class:'gap',text:'缺数据'});
 }
-function deriveConclusions(data){
-  const out = [];
-  const quant = data ? data.quant : null;
+function coverageTone(s){
+  if(s==='complete') return 'ok';
+  if(s==='stale') return 'warn';
+  if(s==='empty') return 'error';
+  return 'muted';
+}
+function signalTone(s){
+  if(s==='配置') return 'ok';
+  if(s==='等待') return 'warn';
+  if(s==='回避') return 'error';
+  return 'muted';
+}
+function reportStateLabel(s){
+  if(s==='latest') return '有最新研报';
+  if(s==='pending_review') return '待审入库';
+  if(s==='digested') return '交卷已处理';
+  if(s==='missing') return '缺失';
+  return '未知';
+}
+function reportStateTone(s){
+  if(s==='latest') return 'ok';
+  if(s==='pending_review') return 'info';
+  if(s==='digested') return 'ok';
+  return 'error';
+}
+
+function deriveActionList(data){
+  var out=[];
+  var sectors=data?data.sectors:null;
+  var fm=sectors?sectors.framework_meta:null;
+  if(fm){
+    var es=fm.evidence_strength||{};
+    var full=es.full||{};
+    var mom=es.mom_only||{};
+    var pros=es.prosperity||{};
+    out.push('方法回测：'+(fm.verdict_label||'--')+'（估值+动量：'+(full.label||'--')+'；仅动量：'+(mom.label||'--')+'；景气：'+(pros.label||'--')+'）· 以下是规则信号，不是投资建议 · 数据截至 '+(fm.as_of_month||'--')+' 月末');
+  }else{
+    out.push('方法回测：缺数据');
+  }
+  if(sectors&&Array.isArray(sectors.items)){
+    var groups={'回避':[],'等待':[],'配置':[],'结论缺数据':[]};
+    sectors.items.forEach(function(item){
+      var fw=item.framework;
+      var name=item.name||item.id||'--';
+      if(fw&&fw.signal&&groups[fw.signal]){
+        groups[fw.signal].push(name);
+      }else{
+        groups['结论缺数据'].push(name);
+      }
+    });
+    ['回避','等待','配置'].forEach(function(sig){
+      if(groups[sig].length) out.push(sig+'（规则信号）：'+groups[sig].join('、'));
+    });
+    if(groups['结论缺数据'].length) out.push('结论缺数据：'+groups['结论缺数据'].join('、'));
+  }
+  if(sectors&&Array.isArray(sectors.items)){
+    var staleItems=[];
+    var emptyNames=[];
+    sectors.items.forEach(function(item){
+      var cov=item.coverage;
+      if(!cov) return;
+      if(cov.state==='stale') staleItems.push((item.name||item.id||'--')+' '+(cov.age_days!=null?cov.age_days:'?')+'天');
+      if(cov.state==='empty') emptyNames.push(item.name||item.id||'--');
+    });
+    if(staleItems.length||emptyNames.length){
+      var parts=[];
+      if(staleItems.length) parts.push('过期 '+staleItems.length+' 个（'+staleItems.join('、')+'）');
+      if(emptyNames.length) parts.push('空窗 '+emptyNames.length+' 个（'+emptyNames.join('、')+'）');
+      out.push('补研报：'+parts.join('；'));
+    }
+  }
+  if(sectors&&Array.isArray(sectors.items)){
+    var valMissing=0;
+    var qsMissing=0;
+    sectors.items.forEach(function(item){
+      var gaps=item.data_gaps||[];
+      if(gaps.indexOf('估值分位缺数据')!==-1) valMissing++;
+      if(gaps.indexOf('量化信号缺数据')!==-1) qsMissing++;
+    });
+    if(valMissing||qsMissing){
+      var dp=[];
+      if(valMissing) dp.push('估值分位缺 '+valMissing+' 个');
+      if(qsMissing) dp.push('量化信号缺 '+qsMissing+' 个');
+      out.push('补数据：'+dp.join('、'));
+    }
+  }
+  var quant=data?data.quant:null;
   if(quant){
-    if(quant.available === false){
+    if(quant.available===false){
       out.push('量化信号暂不可用');
-    } else if(quant.freshness && quant.freshness.status === 'stale'){
-      const hours = Number(quant.freshness.age_hours);
-      out.push(!isNaN(hours) ? ('量化信号已 ' + (hours/24).toFixed(1) + ' 天未更新（过期）') : '量化信号已过期');
-    } else if(quant.freshness && quant.freshness.status === 'missing'){
+    }else if(quant.freshness&&quant.freshness.status==='stale'){
+      var hours=Number(quant.freshness.age_hours);
+      out.push(!isNaN(hours)?('量化信号已 '+(hours/24).toFixed(1)+' 天未更新（过期）'):'量化信号已过期');
+    }else if(quant.freshness&&quant.freshness.status==='missing'){
       out.push('量化信号缺失');
     }
   }
-
-  const rq = data ? data.review_queue : null;
+  var rq=data?data.review_queue:null;
   if(rq){
-    const backlogCount = Array.isArray(rq.items) ? rq.items.length : Number(rq.count || 0);
-    let overdueCount = 0;
+    var backlogCount=Array.isArray(rq.items)?rq.items.length:Number(rq.count||0);
+    var overdueCount=0;
     if(Array.isArray(rq.by_source)){
-      overdueCount = rq.by_source.reduce(function(sum,b){ return sum + (Number(b.overdue)||0); }, 0);
+      overdueCount=rq.by_source.reduce(function(sum,b){return sum+(Number(b.overdue)||0);},0);
     }
-    if(!overdueCount && Array.isArray(rq.items)){
-      overdueCount = rq.items.filter(function(i){ return isOverdue(i, rq); }).length;
+    if(!overdueCount&&Array.isArray(rq.items)){
+      overdueCount=rq.items.filter(function(i){return isOverdue(i,rq);}).length;
     }
-    if(backlogCount > 0 || overdueCount > 0){
-      out.push('待审积压 ' + backlogCount + ' 条，超时 ' + overdueCount + ' 条');
+    if(backlogCount>0||overdueCount>0){
+      out.push('待审积压 '+backlogCount+' 条，超时 '+overdueCount+' 条');
     }
   }
-
-  const sectors = data ? data.sectors : null;
-  if(sectors && sectors.counts){
-    const c = sectors.counts;
-    out.push('11 个板块：有最新研报 ' + (c.latest || 0) + ' / 待审入库 ' + (c.pending_review || 0) + ' / 已消化入库 ' + (c.digested || 0) + ' / 缺失 ' + (c.missing || 0));
+  var overseas=data?data.overseas:null;
+  if(overseas&&overseas.latest){
+    var oCount=Number(overseas.latest.item_count||0);
+    if(isTodayCn(overseas.latest.submitted_at)) out.push('海外前沿今日交卷 '+oCount+' 条');
+    else if(oCount) out.push('海外前沿最近交卷 '+oCount+' 条');
   }
-
-  const overseas = data ? data.overseas : null;
-  if(overseas && overseas.latest){
-    const count = Number(overseas.latest.item_count || 0);
-    if(isTodayCn(overseas.latest.submitted_at)) out.push('海外前沿今日交卷 ' + count + ' 条');
-    else if(count) out.push('海外前沿最近交卷 ' + count + ' 条');
-  }
-  return out.slice(0,3);
+  return out.slice(0,8);
 }
+
+function buildConclusions(data){
+  var actions=deriveActionList(data);
+  if(!actions.length) return el('div',{class:'empty',text:'暂无可用结论，等待数据接入'});
+  var ul=el('ul',{class:'conclusion-list'});
+  actions.forEach(function(text){ul.appendChild(el('li',{text:text}));});
+  return ul;
+}
+
 function buildQuant(quant){
   const frag = document.createDocumentFragment();
   const head = el('div',{class:'kv-row'}, [
@@ -1440,28 +1550,44 @@ function guardrailTone(g){
   return 'muted';
 }
 function buildSectors(sectors){
-  const container = el('div');
-  const chipsWrap = el('div',{class:'chips'});
-  const counts = sectors.counts || {};
-  const defs = [
-    ['all','全部 ' + ((sectors.items || []).length)],
-    ['latest','有最新研报 ' + (counts.latest || 0)],
-    ['pending_review','待审 ' + (counts.pending_review || 0)],
-    ['digested','已消化 ' + (counts.digested || 0)],
-    ['missing','缺失 ' + (counts.missing || 0)]
+  var container=el('div');
+  var chipsWrap=el('div',{class:'chips'});
+  var cc=sectors.coverage_counts||{};
+  var total=(sectors.items||[]).length;
+  var defs=[
+    ['all','全部 '+total],
+    ['complete','齐全 '+(cc.complete||0)],
+    ['stale','过期 '+(cc.stale||0)],
+    ['empty','空窗 '+(cc.empty||0)]
   ];
-  if(['all','latest','pending_review','digested','missing'].indexOf(state.sectorFilter) === -1) state.sectorFilter = 'all';
+  if(['all','complete','stale','empty'].indexOf(state.sectorFilter)===-1) state.sectorFilter='all';
   defs.forEach(function(item){
-    chipsWrap.appendChild(chip(item[1], state.sectorFilter === item[0], function(){
-      state.sectorFilter = item[0];
+    chipsWrap.appendChild(chip(item[1],state.sectorFilter===item[0],function(){
+      state.sectorFilter=item[0];
       rerenderSectors();
     }));
   });
   container.appendChild(chipsWrap);
-  const grid = el('div',{id:'sector-grid', class:'grid-responsive'});
-  fillSectorGrid(grid, sectors);
+  var grid=el('div',{id:'sector-grid',class:'grid-responsive'});
+  fillSectorGrid(grid,sectors);
   container.appendChild(grid);
   return container;
+}
+
+function fillSectorGrid(grid,sectors){
+  clearNode(grid);
+  var items=Array.isArray(sectors.items)?sectors.items.slice():[];
+  if(state.sectorFilter!=='all'){
+    items=items.filter(function(i){
+      var cov=i.coverage;
+      return cov&&cov.state===state.sectorFilter;
+    });
+  }
+  if(!items.length){
+    grid.appendChild(el('div',{class:'empty',text:'当前筛选下暂无板块'}));
+    return;
+  }
+  items.forEach(function(item){grid.appendChild(buildSectorCard(item));});
 }
 function rerenderSectors(){
   const body = byId('sectors-card-body');
@@ -1474,45 +1600,158 @@ function rerenderSectors(){
     body.appendChild(buildSectors(sectors));
   }
 }
-function fillSectorGrid(grid, sectors){
-  clearNode(grid);
-  let items = Array.isArray(sectors.items) ? sectors.items.slice() : [];
-  if(state.sectorFilter !== 'all') items = items.filter(function(i){ return i.report_state === state.sectorFilter; });
-  if(!items.length){
-    grid.appendChild(el('div',{class:'empty', text:'当前筛选下暂无板块'}));
-    return;
-  }
-  items.forEach(function(item){ grid.appendChild(buildSectorCard(item)); });
-}
 function buildSectorCard(item){
-  const quant = item.quant || {};
-  const card = el('article',{class:'sector-card'});
-  const top = el('div',{class:'sector-top'});
-  top.appendChild(el('strong',{text:item.name || item.id || '--'}));
-  if(item.tier) top.appendChild(badge(item.tier, 'muted'));
-  let label = item.report_state_label || reportStateLabel(item.report_state);
-  let tone = reportStateTone(item.report_state);
-  if(item.pending_draft && item.pending_draft.empty_window){
-    label = '待审（报空）';
-    tone = 'info-muted';
+  var card=el('article',{class:'sector-card'});
+  var top=el('div',{class:'sector-top'});
+  top.appendChild(el('strong',{text:item.name||item.id||'--'}));
+  if(item.tier) top.appendChild(badge(item.tier,'muted'));
+  var cov=item.coverage||{};
+  var covState=cov.state||'empty';
+  var covLabel=cov.label||'空窗';
+  if(covState==='stale'&&cov.age_days!=null) covLabel+=' '+cov.age_days+'天';
+  top.appendChild(badge(covLabel,coverageTone(covState)));
+  if(item.pending_draft&&item.pending_draft.empty_window){
+    top.appendChild(badge('交卷报空窗','muted'));
   }
-  top.appendChild(badge(label, tone));
   card.appendChild(top);
 
-  const meta = el('div',{class:'sector-meta small muted'});
-  meta.appendChild(el('span',{text:getMa10Text(quant)}));
-  meta.appendChild(el('span',{text:'动量 #' + dash(quant.momentum_rank !== undefined ? quant.momentum_rank : quant.rank)}));
-  if(item.last_report_date) meta.appendChild(el('span',{text:'研报 ' + fmtDate(item.last_report_date)}));
-  card.appendChild(meta);
+  var cells=el('div',{class:'sector-cells'});
+
+  // Cell 1: 产业现状
+  var c1=el('div',{class:'sector-cell'});
+  c1.appendChild(el('h4',{text:'产业现状'}));
+  var ind=item.industry||{};
+  if(ind.current_thesis) c1.appendChild(el('div',{text:ind.current_thesis}));
+  else c1.appendChild(el('div',null,[gapSpan()]));
+  var drivers=ind.core_drivers;
+  if(Array.isArray(drivers)&&drivers.length) c1.appendChild(el('div',{text:'核心驱动：'+drivers.join('、')}));
+  else c1.appendChild(el('div',null,['核心驱动：',gapSpan()]));
+  var ev=item.evidence;
+  if(Array.isArray(ev)&&ev.length&&ev[0]){
+    var first=ev[0];
+    var lt=first.date||'';
+    if(first.source) lt+=(lt?' · ':'')+first.source;
+    c1.appendChild(el('div',{text:'最新研报：'+(lt||'--')}));
+  }else{
+    c1.appendChild(el('div',null,['最新研报：',gapSpan()]));
+  }
+  cells.appendChild(c1);
+
+  // Cell 2: 股价与产业关联
+  var c2=el('div',{class:'sector-cell'});
+  c2.appendChild(el('h4',{text:'股价与产业关联'}));
+  var q=item.quant||{};
+  if(typeof q.ma10_above==='boolean'){
+    c2.appendChild(el('div',{text:getMa10Text(q)}));
+  }else{
+    c2.appendChild(el('div',null,['MA10 ',gapSpan()]));
+  }
+  var mr=q.momentum_rank!==undefined?q.momentum_rank:q.rank;
+  if(mr!=null){
+    c2.appendChild(el('div',{text:'动量名次 #'+dash(mr)}));
+  }else{
+    c2.appendChild(el('div',null,['动量名次 ',gapSpan()]));
+  }
+  var vp=q.valuation_pct;
+  var vpSrc='';
+  if(vp==null&&item.quant_signal){
+    vp=item.quant_signal.valuation_percentile;
+    if(vp!=null) vpSrc='（量化信号）';
+  }
+  if(vp!=null) c2.appendChild(el('div',{text:'估值分位 '+fmtPercentile(vp)+vpSrc}));
+  else c2.appendChild(el('div',null,['估值分位 ',gapSpan()]));
+  var qs=item.quant_signal;
+  if(qs&&qs.action_hint) c2.appendChild(el('div',{text:'提示：'+qs.action_hint}));
+  else c2.appendChild(el('div',null,['量化提示：',gapSpan()]));
+  var fw=item.framework;
+  if(fw&&fw.inputs){
+    var riWrap=el('div');
+    riWrap.appendChild(document.createTextNode((fw.as_of_month||'')+'月末：'));
+    if(fw.inputs.mom12_pct!=null){
+      riWrap.appendChild(document.createTextNode('12月动量 '+fw.inputs.mom12_pct+'%'));
+    }else{
+      riWrap.appendChild(document.createTextNode('12月动量 '));
+      riWrap.appendChild(gapSpan());
+    }
+    riWrap.appendChild(document.createTextNode('、'));
+    if(fw.inputs.valuation_pct!=null){
+      riWrap.appendChild(document.createTextNode('估值分位 '+fw.inputs.valuation_pct+'%'));
+    }else{
+      riWrap.appendChild(document.createTextNode('估值分位 '));
+      riWrap.appendChild(gapSpan());
+      if(fw.rule==='mom_only'){
+        riWrap.appendChild(document.createTextNode('（无 36 个月 PE 历史，走仅动量规则）'));
+      }
+    }
+    c2.appendChild(riWrap);
+  }
+  var gaps=item.data_gaps||[];
+  if(gaps.length) c2.appendChild(el('div',{class:'small gap',text:gaps.join('；')}));
+  cells.appendChild(c2);
+
+  // Cell 3: 产业未来
+  var c3=el('div',{class:'sector-cell'});
+  c3.appendChild(el('h4',{text:'产业未来'}));
+  if(ind.marginal_change) c3.appendChild(el('div',{text:ind.marginal_change}));
+  else c3.appendChild(el('div',null,[gapSpan()]));
+  if(Array.isArray(ev)&&ev.length){
+    var ul=el('ul',{class:'evidence-list'});
+    ev.forEach(function(e){
+      var line=(e.date||'')+' · '+(e.source||'')+' · ';
+      var lineEl=el('div',{text:line});
+      if(e.url&&/^https:\/\//.test(e.url)){
+        lineEl.appendChild(el('a',{href:e.url,target:'_blank',rel:'noopener noreferrer',text:e.title||'链接'}));
+      }else{
+        lineEl.appendChild(el('span',{text:e.title||'--'}));
+      }
+      var li=el('li',null,[lineEl]);
+      if(e.delta_note) li.appendChild(el('div',{text:e.delta_note}));
+      ul.appendChild(li);
+    });
+    c3.appendChild(ul);
+  }else{
+    c3.appendChild(el('div',null,[gapSpan()]));
+  }
+  cells.appendChild(c3);
+
+  // Cell 4: 板块结论
+  var c4=el('div',{class:'sector-cell'});
+  c4.appendChild(el('h4',{text:'板块结论'}));
+  if(fw){
+    var sigWrap=el('div');
+    if(fw.signal){
+      var sigSuffix=fw.as_of_month?('（规则信号，'+fw.as_of_month+'）'):'';
+      sigWrap.appendChild(badge(fw.signal,signalTone(fw.signal)));
+      sigWrap.appendChild(el('span',{text:sigSuffix}));
+    }else{
+      sigWrap.appendChild(gapSpan());
+    }
+    c4.appendChild(sigWrap);
+    var fes=fw.evidence_strength;
+    if(fes){
+      var est='证据强度：'+(fes.label||'--');
+      if(fes.reason) est+='——'+fes.reason;
+      c4.appendChild(el('div',{text:est}));
+    }else{
+      c4.appendChild(el('div',null,['证据强度：',gapSpan()]));
+    }
+    if(fw.falsify) c4.appendChild(el('div',{text:'证伪条件：'+fw.falsify}));
+    else c4.appendChild(el('div',null,['证伪条件：',gapSpan()]));
+    if(ind.invalidation_redline) c4.appendChild(el('div',{text:'研报红线：'+ind.invalidation_redline}));
+    else c4.appendChild(el('div',null,['研报红线：',gapSpan()]));
+  }else{
+    c4.appendChild(el('div',{text:'结论缺数据（未接入回测证据文件）'}));
+  }
+  cells.appendChild(c4);
+
+  card.appendChild(cells);
 
   if(item.pending_draft){
-    const d = item.pending_draft;
-    card.appendChild(el('div',{class:'draft small'}, [
-      el('div',{text:d.headline || '（草稿为空）'}),
-      el('div',{class:'muted', text:'交卷时间：' + (d.submitted_at_cn || fmtTime(d.submitted_at))})
+    var d=item.pending_draft;
+    card.appendChild(el('div',{class:'draft small'},[
+      el('div',{text:d.headline||'（草稿为空）'}),
+      el('div',{class:'muted',text:'最近交卷：'+(d.submitted_at_cn||fmtTime(d.submitted_at))})
     ]));
-  } else if(item.report_state === 'missing'){
-    card.appendChild(el('div',{class:'small muted', text:'暂无最新研报，建议安排交卷'}));
   }
   return card;
 }
@@ -1523,19 +1762,6 @@ function getMa10Text(quant){
   if(quant.ma10 === 'below' || quant.ma10 === 'down') return 'MA10 下';
   if(quant.trend) return '趋势 ' + quant.trend;
   return 'MA10 --';
-}
-function reportStateLabel(s){
-  if(s === 'latest') return '有最新研报';
-  if(s === 'pending_review') return '待审入库';
-  if(s === 'digested') return '已消化入库';
-  if(s === 'missing') return '缺失';
-  return '未知';
-}
-function reportStateTone(s){
-  if(s === 'latest') return 'ok';
-  if(s === 'pending_review') return 'info';
-  if(s === 'digested') return 'ok';
-  return 'error';
 }
 function buildOverseasAndRadar(data){
   const grid = el('div',{class:'two-col'});
@@ -1564,8 +1790,34 @@ function buildOverseas(overseas){
       const items = Array.isArray(g.items) ? g.items : [];
       if(!items.length) ul.appendChild(el('li',{text:'暂无条目'}));
       items.forEach(function(it){
-        if(typeof it === 'string') ul.appendChild(el('li',{text:it}));
-        else if(it) ul.appendChild(el('li',{text:it.title || it.text || '--'}));
+        const li = el('li');
+        if(typeof it === 'string'){
+          li.textContent = it;
+        } else if(it){
+          li.appendChild(el('strong',{text:it.title || '--'}));
+          const summaryText = it.summary || '';
+          if(summaryText.length > 400){
+            const details = el('details',{open:true});
+            details.appendChild(el('summary',{text:'展开摘要'}));
+            details.appendChild(el('div',{text:summaryText}));
+            li.appendChild(details);
+          } else {
+            li.appendChild(el('div',{text:summaryText}));
+          }
+          if(it.link_status === '未匹配链接') li.appendChild(el('span',{class:'muted small', text:' [未匹配链接]'}));
+          const srcs = Array.isArray(it.sources) ? it.sources : [];
+          if(srcs.length){
+            const sul = el('ul',{class:'compact'});
+            srcs.forEach(function(s){
+              const sli = el('li');
+              sli.appendChild(linkOrText(s.url, s.title || s.domain || s.url));
+              if(s.domain) sli.appendChild(el('span',{class:'muted small', text:' · ' + s.domain}));
+              sul.appendChild(sli);
+            });
+            li.appendChild(sul);
+          }
+        }
+        ul.appendChild(li);
       });
       gbox.appendChild(ul);
       groupWrap.appendChild(gbox);
@@ -1575,19 +1827,19 @@ function buildOverseas(overseas){
     box.appendChild(el('div',{class:'empty', text:'暂无分组条目'}));
   }
 
-  const sources = Array.isArray(latest.sources) ? latest.sources : [];
-  if(sources.length){
-    const src = el('div',{class:'source-list'});
-    src.appendChild(el('div',{class:'small strong', text:'来源'}));
-    const ul = el('ul',{class:'compact'});
-    sources.forEach(function(s){
+  const unmatched = Array.isArray(latest.unmatched_sources) ? latest.unmatched_sources : [];
+  if(unmatched.length){
+    const umDiv = el('div',{class:'source-list unmatched_sources'});
+    umDiv.appendChild(el('div',{class:'small strong', text:'未匹配来源'}));
+    const umUl = el('ul',{class:'compact'});
+    unmatched.forEach(function(s){
       const li = el('li');
       li.appendChild(linkOrText(s.url, s.title || s.domain || s.url));
       if(s.domain) li.appendChild(el('span',{class:'muted small', text:' · ' + s.domain}));
-      ul.appendChild(li);
+      umUl.appendChild(li);
     });
-    src.appendChild(ul);
-    box.appendChild(src);
+    umDiv.appendChild(umUl);
+    box.appendChild(umDiv);
   }
   return box;
 }

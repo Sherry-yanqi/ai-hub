@@ -92,6 +92,13 @@ class DashboardV2HtmlTests(unittest.TestCase):
         self.assertIn("系统操作地图", HTML)
         self.assertTrue((ROOT / "docs" / "ops-map.md").is_file())
 
+    def test_overseas_full_summary_and_unmatched_rendering(self):
+            html_src = HTML
+            self.assertIn("it.summary", html_src)
+            self.assertIn("未匹配链接", html_src)
+            self.assertIn("unmatched_sources", html_src)
+            self.assertNotIn("ul.appendChild(el('li',{text:it.title || it.text || '--'}));", html_src)
+
     @unittest.skipUnless(NODE, "Node is needed to syntax-check the inline script")
     def test_inline_script_syntax(self):
         scripts = re.findall(r"<script[^>]*>(.*?)</script>", HTML, re.S)
