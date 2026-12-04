@@ -1,0 +1,63 @@
+{
+  "registry_version": "1.0.0",
+  "description": "账本与 observer 的提供方登记映射。本文件不含密钥、令牌、密码或公网 IP。仅作静态登记与文档对齐；默认不被任何路由代码读取（按余量自动选路未做、未获准）。",
+  "canonical_source": "ledger",
+  "observer_role": "cockpit_display",
+  "auto_routing": {
+    "enabled": false,
+    "status": "not_implemented_not_approved"
+  },
+  "usage_note": "本文件不被路由代码读取（路由代码不存在）。用于账本/observer 清单对齐的静态配置与文档参照。",
+  "ledger_providers": [
+    "muse",
+    "antigravity",
+    "gemini_web",
+    "gemini_subscription",
+    "deepseek",
+    "qwen_token_plan",
+    "chatgpt"
+  ],
+  "observer_providers": [
+    "deepseek",
+    "qwen_token_plan",
+    "codex",
+    "grok",
+    "gemini",
+    "antigravity"
+  ],
+  "mapping": {
+    "shared": [
+      "deepseek",
+      "qwen_token_plan",
+      "antigravity"
+    ],
+    "ledger_only": [
+      "muse",
+      "chatgpt",
+      "gemini_web",
+      "gemini_subscription"
+    ],
+    "observer_only": [
+      "codex",
+      "grok",
+      "gemini"
+    ],
+    "observer_to_ledger": {
+      "gemini": [
+        "gemini_web",
+        "gemini_subscription"
+      ]
+    },
+    "notes": "codex and grok are observer-side supplementary display items; not merged into ledger 7 entries unless separately approved. muse and chatgpt are manual-entry-only in ledger with null measurement allowed."
+  },
+  "disabled_by_steward_policy": [
+    "gemini_web",
+    "gemini_subscription",
+    "chatgpt"
+  ],
+  "candidate_unverified_exits": [
+    "litellm"
+  ],
+  "disabled_by_steward_policy_notes": "管家约束禁用 Gemini 与 ChatGPT 出口调用。observer 侧未拆分的 gemini 同样不得作为出口；账本保留缺测条目仅供登记，不等于允许调用。",
+  "candidate_unverified_exits_notes": "LiteLLM 为候选出口、默认禁用、未验证；不得写成已验证供应商。本轮不启用。"
+}
