@@ -98,6 +98,13 @@
 - 机器路径（约定，运行状态：未知，复核到期日 2026-12-11）：`/home/lixianrui/vault/outputs/trend_radar.json`
 - 本机 newsnow 容器名、监听地址与定时任务 crontab 行：未知，复核到期日 2026-12-11。
 
+### 个人记账（官方导出对账）
+
+- 仓库路径：`scripts/bookkeeping/`、`scripts/bookkeeping/official_import.py`、`scripts/bookkeeping/reconcile.py`、`scripts/bookkeeping/sanitize.py`、`scripts/bookkeeping/__main__.py`、`docs/bookkeeping-official-import.md`、`tests/test_bookkeeping_official_import.py`、`tests/fixtures/bookkeeping/wechat_official_sample.csv`、`tests/fixtures/bookkeeping/generic_sanitized.csv`
+- 入口：`python3 -m scripts.bookkeeping --source wechat --input <导出文件> --ledger <账本路径> --window-minutes <正整数>`
+- 机器路径（约定，运行状态：未知，复核到期日 2026-12-18）：`/home/lixianrui/vault/ledger/personal_official.jsonl`
+- 禁止项：不做截图、OCR 或存图；支付宝个人导出在官方帮助页核实前不得作为 official 来源；私人账单、卡号、证件号、余额、订单号不得进入本仓库或外发外部模型；不改 crontab、Caddy、LiteLLM、`.env`、密钥和付费配置。说明见 [`docs/bookkeeping-official-import.md`](bookkeeping-official-import.md)。
+
 ### 状态采集、账本与周账单
 
 - 仓库路径：`scripts/collect_status.py`、`scripts/work_ledger.py`、`scripts/weekly_billing_snapshot.py`、`scripts/quota_observer.py`

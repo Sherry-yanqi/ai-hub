@@ -11,3 +11,7 @@ archives
 logs
 context
 assets/mermaid.min.js
+# Local personal ledgers must never be committed
+personal_official.jsonl
+*_账单*.csv
+*_账单*.xlsx
