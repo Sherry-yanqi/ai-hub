@@ -6,10 +6,14 @@
 
 ## 入口
 
+在仓库根目录执行。ECS 上不要用系统默认的 `python3`（当前是 3.6，会因 `from __future__ import annotations` 失败），应使用仓库 `.venv` 或 `python3.11`：
+
 ```bash
-python3 -m scripts.bookkeeping --source wechat --input /path/to/export.csv --ledger /home/lixianrui/vault/ledger/personal_official.jsonl --window-minutes 30
+cd /home/lixianrui/ai-hub
+.venv/bin/python -m scripts.bookkeeping --source wechat --input /path/to/export.csv --ledger /home/lixianrui/vault/ledger/personal_official.jsonl --window-minutes 30
+# 或：python3.11 -m scripts.bookkeeping ...
 # 或：export BOOKKEEPING_LEDGER=/home/lixianrui/vault/ledger/personal_official.jsonl
-python3 -m scripts.bookkeeping --source wechat --input /path/to/export.csv --ledger /tmp/preview.jsonl --window-minutes 30 --dry-run
+.venv/bin/python -m scripts.bookkeeping --source wechat --input /path/to/export.csv --ledger /tmp/preview.jsonl --window-minutes 30 --dry-run
 ```
 
 - `--source wechat`：按已核实的微信支付个人对账导出解析（csv / xlsx / 含上述文件的 zip）。旧式 `.xls` 会被拒绝，请另存为 xlsx 或 csv。
@@ -44,7 +48,8 @@ python3 -m scripts.bookkeeping --source wechat --input /path/to/export.csv --led
 在仓库根目录：
 
 ```bash
-python3 -m unittest tests.test_bookkeeping_official_import -v
+# 同样使用 .venv 或 python3.11，不要用 ECS 默认的 python3 3.6
+.venv/bin/python -m unittest tests.test_bookkeeping_official_import -v
 ```
 
 测试夹具均为合成数据，不含真实账单。
