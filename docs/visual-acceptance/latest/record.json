@@ -1,7 +1,7 @@
 {
   "schema": "visual_acceptance_v1",
-  "generated_at": "2026-12-04T19:04:55.718264+08:00",
-  "generated_at_cn": "2026-12-04 19:04 (UTC+8)",
+  "generated_at": "2026-12-04T19:19:19.654266+08:00",
+  "generated_at_cn": "2026-12-04 19:19 (UTC+8)",
   "page_scope": "新版驾驶舱 dashboard.html 四个顶层页签切换，以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。",
   "html_files": {
     "dashboard.html": {
@@ -9,8 +9,8 @@
       "size": 95945
     },
     "dashboard-legacy.html": {
-      "sha256": "c62bb579d312e2d22cb984fcef70de434c1ca6b60618227c9d2b4fa746078a04",
-      "size": 133440
+      "sha256": "12ea29f6afc3f1a72cf04506995cf3782fcb9a090847a670850b85eb171b48b6",
+      "size": 140943
     },
     "tests/fixtures/visual-acceptance/architecture.json": {
       "sha256": "206902516532e34317f23f59a2cafee1b6884fd0b8c09198aad7fb1190554889",
@@ -358,7 +358,7 @@
           "height": 129,
           "yAfterScroll": 0
         },
-        "panelExcerpt": "分层架构图 数据时间：12-04 10:00 系统操作地图 （只含路径、入口和禁止项，详细步骤仍在手册与脚本中） 第 1 层 · 用户入口 VISACCEPT-ARCH-SENTINEL 第 2 层 · 展示与接口 只读接口（样例） 已上线 运行中 规划中 异常/过期 历史档案"
+        "panelExcerpt": "分层架构图 数据时间：12-04 10:00 系统操作地图 （只含路径、入口和禁止项，详细步骤仍在手册与脚本中） 第 1 层 · 用户入口 VISACCEPT-ARCH-SENTINEL 第 2 层 · 展示与接口 只读接口（样例） VISACCEPT-ARCH-SENTINEL 运行中 它是干什么的 样例驾驶舱节点：四个页签汇总脱敏数据 数据从哪来 样例夹具 多久更新一次 验收时打开 当前真实状态 + 依据 可视化验收样例 已上线 运行中 规划中 异常/过期 历史档案"
       },
       "checks": [
         {

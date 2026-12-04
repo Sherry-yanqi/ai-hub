@@ -160,6 +160,8 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
 .safe-jumps button{font-size:.78rem;padding:.2rem .6rem;min-height:1.8rem}
 .missing-flag{display:inline-flex;align-items:center;font-size:.72rem;font-weight:700;letter-spacing:.02em;padding:.12rem .45rem;border-radius:999px;background:var(--red-soft);color:var(--red-text);border:1px solid var(--red)}
 .fetch-flag{display:inline-flex;align-items:center;font-size:.72rem;font-weight:700;padding:.12rem .45rem;border-radius:999px;background:var(--amber-soft);color:var(--amber-text);border:1px solid var(--amber)}
+.sector-card.is-critical{border-left:3px solid var(--red)}
+.sector-card.is-stale{opacity:.78}
 .sector-card.is-missing{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
 .sector-card.is-fetching{border-color:var(--amber);box-shadow:0 0 0 1px var(--amber)}
 .review-row{display:flex;justify-content:space-between;gap:.75rem;flex-wrap:wrap;padding:.55rem 0;border-bottom:1px solid var(--line)}
@@ -299,6 +301,8 @@ pre,.log-box{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-family:ui
         <button type="button" id="quota-refresh" class="icon-btn">按需刷新</button>
       </div>
       <div id="quota-grid" class="grid-3" aria-live="polite"></div>
+      <div class="panel-head"><h3 class="panel-title">订阅余量统一账本</h3><span class="panel-sub">7 个订阅 · 低于 20% 标黄 · 用完标红 · 超 7 天未更新标过期 · 缺测不填 0</span></div>
+      <div id="quota-ledger-grid" class="grid-3" aria-live="polite"></div>
     </div>
 
     <div id="quant-panel" class="panel" hidden>
@@ -738,6 +742,7 @@ function projectQuotaBoard(payload) {
     if (!Object.prototype.hasOwnProperty.call(byId, item.provider)) byId[item.provider] = item;
   }
   return {
+    ledger: object(payload) && object(payload.ledger) ? payload.ledger : null,
     providers: QUOTA_ORDER.map(id => {
       const item = byId[id] || {};
       const status = QUOTA_STATUS.has(item.status) ? item.status : 'unconfigured';
@@ -755,6 +760,192 @@ function projectQuotaBoard(payload) {
   };
 }
 /* --- End quota observer --- */
+
+/* --- Quota ledger (tested) --- */
+const LEDGER_ORDER = [
+  'muse',
+  'antigravity',
+  'gemini_web',
+  'gemini_subscription',
+  'deepseek',
+  'qwen_token_plan',
+  'chatgpt',
+];
+
+const LEDGER_NAMES = {
+  muse: 'Muse',
+  antigravity: '反重力 Antigravity',
+  gemini_web: 'Gemini 网页（免费版）',
+  gemini_subscription: 'Gemini 订阅',
+  deepseek: 'DeepSeek',
+  qwen_token_plan: '千问 Token Plan',
+  chatgpt: 'ChatGPT 订阅',
+};
+
+const LEDGER_SOURCE_LABELS = {
+  official_api: '官方接口',
+  web_snapshot: '网页快照',
+  manual: '人工',
+};
+
+const LEDGER_SOURCE_LABEL_VALUES = ['官方接口', '网页快照', '人工'];
+const LEDGER_FRESHNESS_VALUES = ['missing', 'stale', 'fresh'];
+const LEDGER_LEVEL_VALUES = ['unknown', 'ok', 'warn', 'critical'];
+const LEDGER_STATUS_LABEL_VALUES = ['缺测', '已用完', '余量低于20%', '过期', '正常'];
+const LEDGER_LOW_REMAINING_PERCENT = 20;
+const LEDGER_STALE_MS = 7 * 24 * 60 * 60 * 1000;
+
+const LEDGER_TEXT_RE = /^[\w .,%¥$€£+\-（）()\u4e00-\u9fff]{1,64}$/u;
+const LEDGER_SECRET_RE = /(sk-|bearer|cookie|api[_\- ]?key|traceback)/i;
+const LEDGER_PATH_RE = /[\/\\]/;
+const LEDGER_TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$/;
+
+function _quotaLedgerText(value) {
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  if (!text || text.length > 64) return null;
+  if (!LEDGER_TEXT_RE.test(text)) return null;
+  if (LEDGER_PATH_RE.test(text)) return null;
+  if (LEDGER_SECRET_RE.test(text)) return null;
+  return text;
+}
+
+function _quotaLedgerNumber(value, min, max) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  let normalized = value;
+  if (Object.is(normalized, -0)) normalized = 0;
+  if (normalized < min) return null;
+  if (max !== null && normalized > max) return null;
+  return normalized;
+}
+
+function _quotaLedgerTime(value) {
+  if (typeof value !== 'string' || !LEDGER_TIME_RE.test(value)) return null;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? null : value;
+}
+
+function _quotaLedgerRound2(value) {
+  const rounded = Math.round(value * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+function _quotaLedgerFormatNumber(value) {
+  return String(_quotaLedgerRound2(value));
+}
+
+function projectQuotaLedger(payload) {
+  const list = object(payload) && Array.isArray(payload.entries) ? payload.entries : [];
+  const byProvider = {};
+
+  list.forEach((item) => {
+    if (object(item) && typeof item.provider === 'string' && LEDGER_ORDER.includes(item.provider)) {
+      byProvider[item.provider] = item;
+    }
+  });
+
+  return LEDGER_ORDER.map((provider) => {
+    const raw = object(byProvider[provider]) ? byProvider[provider] : {};
+
+    const name = LEDGER_NAMES[provider];
+    const plan = _quotaLedgerText(raw.plan);
+    const used_percent = _quotaLedgerNumber(raw.used_percent, 0, 100);
+    const balance = _quotaLedgerNumber(raw.balance, 0, null);
+    const unit = _quotaLedgerText(raw.unit);
+    const reset_at = _quotaLedgerTime(raw.reset_at);
+    const observed_at = _quotaLedgerTime(raw.observed_at);
+
+    let source_label = null;
+    if (LEDGER_SOURCE_LABELS[raw.source]) {
+      source_label = LEDGER_SOURCE_LABELS[raw.source];
+    } else if (LEDGER_SOURCE_LABEL_VALUES.includes(raw.source_label)) {
+      source_label = raw.source_label;
+    }
+
+    const now = Date.now();
+    const observedMs = observed_at ? Date.parse(observed_at) : NaN;
+    const resetMs = reset_at ? Date.parse(reset_at) : NaN;
+
+    let freshness;
+    if (!observed_at || Number.isNaN(observedMs)) {
+      freshness = 'missing';
+    } else {
+      const staleByObserved = now - observedMs > LEDGER_STALE_MS;
+      const staleByReset = !Number.isNaN(resetMs) && resetMs < now;
+      freshness = staleByObserved || staleByReset ? 'stale' : 'fresh';
+    }
+    if (!LEDGER_FRESHNESS_VALUES.includes(freshness)) freshness = 'missing';
+
+    let level;
+    if (used_percent === null && balance === null) {
+      level = 'unknown';
+    } else if (used_percent !== null) {
+      if (used_percent >= 100) level = 'critical';
+      else if (100 - used_percent < LEDGER_LOW_REMAINING_PERCENT) level = 'warn';
+      else level = 'ok';
+    } else {
+      level = balance === 0 ? 'critical' : 'ok';
+    }
+    if (!LEDGER_LEVEL_VALUES.includes(level)) level = 'unknown';
+
+    const remaining_percent = used_percent === null ? null : _quotaLedgerRound2(100 - used_percent);
+
+    let status_label;
+    if (level === 'critical') status_label = '已用完';
+    else if (level === 'warn') status_label = '余量低于20%';
+    else if (freshness === 'stale') status_label = '过期';
+    else if (freshness === 'missing') status_label = '缺测';
+    else status_label = '正常';
+    if (!LEDGER_STATUS_LABEL_VALUES.includes(status_label)) status_label = '缺测';
+
+    return {
+      provider,
+      name,
+      plan,
+      used_percent,
+      balance,
+      unit,
+      reset_at,
+      observed_at,
+      source_label,
+      freshness,
+      level,
+      status_label,
+      remaining_percent,
+    };
+  });
+}
+
+function renderQuotaLedger() {
+  const grid = byId('quota-ledger-grid');
+  if (!grid) return;
+  const ledger = state.live.quota && state.live.quota.ledger;
+  const entries = projectQuotaLedger(ledger);
+  grid.replaceChildren(...entries.map(entry => {
+    const cls = 'sector-card' + (entry.level === 'critical' ? ' is-critical' : '') +
+      (entry.level === 'warn' ? ' is-warn' : '') + (entry.freshness === 'stale' ? ' is-stale' : '');
+    let main;
+    if (entry.level === 'critical') main = badge('error', '已用完');
+    else if (entry.level === 'warn') main = badge('warn', '余量低于20%');
+    else if (entry.freshness === 'stale') main = badge('stale', '过期');
+    else if (entry.freshness === 'missing') main = badge('unknown', '缺测');
+    else main = badge('ok', '正常');
+    const alsoStale = entry.freshness === 'stale' && (entry.level === 'critical' || entry.level === 'warn')
+      ? badge('stale', '过期') : null;
+    const used = entry.used_percent;
+    const balance = entry.balance === null ? '缺测'
+      : _quotaLedgerFormatNumber(entry.balance) + (entry.unit ? ' ' + entry.unit : '');
+    return el('article', { class: cls },
+      el('div', { class: 'card-top' }, el('span', { class: 'sector-name' }, entry.name), main, alsoStale),
+      el('p', { class: 'card-note' }, '已用 ' + (used === null ? '缺测' : _quotaLedgerFormatNumber(used) + '%')),
+      used === null ? null : el('div', { class: 'mini-bar' }, el('div', { class: 'mini-bar-fill', style: 'width:' + used + '%' })),
+      el('p', { class: 'panel-sub' }, '套餐 ' + (entry.plan || '缺测') + ' · 余额 ' + balance),
+      el('p', { class: 'panel-sub' }, '重置 ' + (entry.reset_at ? fmtTime(entry.reset_at) : '缺测')),
+      el('p', { class: 'panel-sub' }, '观测 ' + (entry.observed_at ? fmtTime(entry.observed_at) : '缺测') + ' · ' + (entry.source_label || '缺测'))
+    );
+  }));
+}
+/* --- End quota ledger --- */
 
 /* --- Safe summary card (tested) --- */
 const SAFE_SUMMARY_CACHE_KEY = 'ai-hub-last-safe-summary-v1';
@@ -1769,6 +1960,7 @@ function renderQuota() {
       el('p', { class: 'panel-sub' }, QUOTA_MODE_LABEL[item.refresh_mode] || '快照')
     );
   }));
+  renderQuotaLedger();
 }
 
 /* --- Repo profile (tested) --- */

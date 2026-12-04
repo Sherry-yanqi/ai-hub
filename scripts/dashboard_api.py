@@ -341,17 +341,45 @@ class DashboardData:
             import quota_observer
         return quota_observer
 
+    def _quota_ledger_module(self):
+        if __package__:
+            from . import quota_ledger
+        else:
+            import quota_ledger
+        return quota_ledger
+
+    def _quota_ledger_dir(self):
+        observer = self._quota_module()
+        return observer._snapshot_dir(self.root, self.vault, os.environ, None)
+
+    def read_quota_ledger(self):
+        """Read-only projection of the subscription ledger. No network."""
+        ledger = self._quota_ledger_module()
+        directory = None
+        try:
+            directory = self._quota_ledger_dir()
+        except Exception:
+            directory = None
+        if directory is None:
+            return ledger.project_ledger(Path(self.vault) / "outputs" / "quota" / "_absent")
+        return ledger.project_ledger(directory)
+
     def read_quota(self):
         observer = self._quota_module()
         try:
-            return observer.read_quota_status(
+            board = observer.read_quota_status(
                 root=self.root,
                 vault=self.vault,
                 env=os.environ,
                 memory=self.quota_memory,
             )
         except Exception:
-            return observer.empty_board()
+            board = observer.empty_board()
+        try:
+            board["ledger"] = self.read_quota_ledger()
+        except Exception:
+            pass
+        return board
 
     def refresh_quota(self, trigger):
         observer = self._quota_module()
@@ -368,7 +396,35 @@ class DashboardData:
             qwen_query=self.qwen_query,
         )
         self.quota_memory = board
+        self._sync_deepseek_ledger(board)
+        try:
+            board["ledger"] = self.read_quota_ledger()
+        except Exception:
+            pass
         return board
+
+    def _sync_deepseek_ledger(self, board):
+        """After an operator-click refresh, copy a successful DeepSeek balance into the ledger."""
+        try:
+            row = next(item for item in board["providers"] if item.get("provider") == "deepseek")
+            display = row.get("remaining_display")
+            if row.get("status") != "ok" or not isinstance(display, str):
+                return
+            amount, unit = display.split(" ", 1)
+            directory = self._quota_ledger_dir()
+            if directory is None:
+                return
+            self._quota_ledger_module().record_observation(
+                directory,
+                "deepseek",
+                plan="API 余额",
+                balance=float(amount),
+                unit=unit,
+                source="official_api",
+                observed_at=row.get("collected_at"),
+            )
+        except Exception:
+            return
 
     def inbox_pending_summary(self):
         """Counts and timestamps only. Never returns message text or absolute paths."""

@@ -470,7 +470,7 @@ class QuotaApiTests(unittest.TestCase):
         query.assert_not_called()
         self.opener.assert_not_called()
         self.assertEqual(status, 200)
-        self.assertEqual(set(body["data"]), {"providers"})
+        self.assertEqual(set(body["data"]), {"providers", "ledger"})
         rows = body["data"]["providers"]
         self.assertEqual([item["provider"] for item in rows], list(PROVIDERS))
         codex = rows[2]
