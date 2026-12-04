@@ -409,7 +409,7 @@ class TestRoadmap(unittest.TestCase):
         counts = {"done": 0, "in_progress": 0, "planned": 0, "unknown": 0}
         for it in items:
             counts[it["status"]] += 1
-        self.assertEqual(counts, {"done": 2, "in_progress": 0, "planned": 4, "unknown": 0})
+        self.assertEqual(counts, {"done": 2, "in_progress": 1, "planned": 3, "unknown": 0})
         identities = [cockpit_v2._normalize_plan_identity(it["title"]) for it in items]
         self.assertEqual(len(identities), len(set(identities)))
         self.assertTrue(all(it["level"] for it in items))
@@ -418,15 +418,15 @@ class TestRoadmap(unittest.TestCase):
         root = Path(__file__).resolve().parent.parent
         plan = (root / "docs" / "system-upgrade-plan.md").read_text(encoding="utf-8")
         polluted = plan.replace(
-            "路线索引（非独立任务，不写状态行，不计入驾驶舱条目）：对应下方权威清单第 2 项。",
+            "路线索引（非独立任务，不写状态行，不计入驾驶舱条目）：对应下方权威清单第 3 项。",
             "状态：已纳入更新计划（待实施）\n\n对应下方权威清单第 2 项。",
             1,
         )
         items = cockpit_v2._parse_upgrade_plan(polluted)
-        self.assertEqual(sum(1 for it in items if it["status"] == "planned"), 4)
-        self.assertFalse(any(it["key"] == "P2 系统操作地图" for it in items))
+        self.assertEqual(sum(1 for it in items if it["status"] == "planned"), 3)
+        self.assertFalse(any(it["key"] == "P3 技能三题考卷与规则分层" for it in items))
         issues = cockpit_v2.upgrade_plan_inventory_issues(polluted)
-        self.assertTrue(any("P2 系统操作地图" in msg and "重复登记" in msg for msg in issues))
+        self.assertTrue(any("P3 技能三题考卷与规则分层" in msg and "重复登记" in msg for msg in issues))
 
     def test_inventory_cli_passes_real_doc_and_blocks_duplicates(self):
         root = Path(__file__).resolve().parent.parent
@@ -437,7 +437,7 @@ class TestRoadmap(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             polluted = (root / "docs" / "system-upgrade-plan.md").read_text(encoding="utf-8")
             polluted = polluted.replace(
-                "路线索引（非独立任务，不写状态行，不计入驾驶舱条目）：对应下方权威清单第 2 项。",
+                "路线索引（非独立任务，不写状态行，不计入驾驶舱条目）：对应下方权威清单第 3 项。",
                 "状态：已纳入更新计划（待实施）\n\n对应下方权威清单第 2 项。",
                 1,
             )
@@ -446,7 +446,7 @@ class TestRoadmap(unittest.TestCase):
             bad = subprocess.run(["python3", str(script), "--doc", str(path)], capture_output=True, text=True)
             self.assertEqual(bad.returncode, 1)
             self.assertIn("阻断", bad.stderr)
-            self.assertIn("P2 系统操作地图", bad.stderr)
+            self.assertIn("P3 技能三题考卷与规则分层", bad.stderr)
 
 
 class TestDeploys(unittest.TestCase):
@@ -1008,6 +1008,10 @@ class TestArchitecture(unittest.TestCase):
         self.assertEqual(nodes["caddy"]["status"], "running")
         self.assertIn("证书剩余", nodes["caddy"]["evidence"])
         self.assertIn("历史档案", arch["archive_note"])
+        self.assertEqual(arch["ops_map"]["repo_path"], "docs/ops-map.md")
+        self.assertEqual(arch["ops_map"]["href"], "./docs/ops-map.md")
+        self.assertIn("系统操作地图", arch["ops_map"]["title"])
+        self.assertNotIn("://", arch["ops_map"]["href"])
 
 
 class TestPlaceholders(unittest.TestCase):

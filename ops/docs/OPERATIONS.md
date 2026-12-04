@@ -1,5 +1,7 @@
 # Operations guide
 
+跨模块定位请先查仓库内的 [系统操作地图](../../docs/ops-map.md)。本手册保留发布与监控步骤，地图只做索引，不复制操作细节，也不新增生产权限。
+
 ## Recommended server layout
 
 ```text

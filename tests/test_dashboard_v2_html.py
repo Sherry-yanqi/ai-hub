@@ -86,6 +86,12 @@ class DashboardV2HtmlTests(unittest.TestCase):
         self.assertIn("./dashboard-legacy.html", HTML)
         self.assertTrue((ROOT / "dashboard-legacy.html").is_file())
 
+    def test_architecture_tab_links_to_ops_map(self):
+        self.assertIn('id="ops-map-link"', HTML)
+        self.assertIn('href="./docs/ops-map.md"', HTML)
+        self.assertIn("系统操作地图", HTML)
+        self.assertTrue((ROOT / "docs" / "ops-map.md").is_file())
+
     @unittest.skipUnless(NODE, "Node is needed to syntax-check the inline script")
     def test_inline_script_syntax(self):
         scripts = re.findall(r"<script[^>]*>(.*?)</script>", HTML, re.S)

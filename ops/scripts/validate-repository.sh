@@ -11,6 +11,9 @@ bash ./ops/scripts/check_completion_gate.sh
 # 升级计划唯一真值：禁止「实施路线」待实施概览与「已纳入更新计划」明细重复计数。
 python3 ./scripts/guards/upgrade_plan_inventory.py
 
+# 系统操作地图：文档中标注的仓库路径必须真实存在。
+python3 ./scripts/guards/ops_map_paths.py
+
 for forbidden in '.env' '*.pem' '*.key' '*.p12' '*.pfx' '*.sqlite' '*.sqlite3' '*.db' '*.parquet' '*.log' '*.backup' '*.dump'; do
   if git ls-files --cached --others --exclude-standard -- "$forbidden" "**/$forbidden" | grep -q .; then
     echo "forbidden tracked or candidate file: $forbidden" >&2

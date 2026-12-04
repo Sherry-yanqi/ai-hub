@@ -217,6 +217,11 @@ main{
 .panel-body{
   padding:14px;
 }
+.ops-map-entry{
+  margin:0;
+  padding:8px 14px;
+  border-bottom:1px solid var(--border);
+}
 .grid-responsive{
   display:grid;
   gap:14px;
@@ -795,6 +800,10 @@ summary{cursor:pointer}
         <h2>分层架构图</h2>
         <div class="panel-meta" id="arch-card-meta"></div>
       </div>
+      <p class="ops-map-entry small muted" id="ops-map-entry">
+        <a href="./docs/ops-map.md" id="ops-map-link">系统操作地图</a>
+        （只含路径、入口和禁止项，详细步骤仍在手册与脚本中）
+      </p>
       <div class="panel-body" id="arch-card-body"></div>
     </section>
   </section>
@@ -2032,6 +2041,11 @@ function renderArchitecture(data, error){
     time: data ? data.generated_at : null,
     error:error
   });
+  const mapLink = byId('ops-map-link');
+  if(mapLink && data && data.ops_map && data.ops_map.href && data.ops_map.href.indexOf('://') === -1){
+    mapLink.setAttribute('href', data.ops_map.href);
+    if(data.ops_map.title) mapLink.textContent = data.ops_map.title;
+  }
   renderInto('arch-card-body', function(body){
     if(error){
       body.appendChild(errorCard(error));
