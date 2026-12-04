@@ -1,0 +1,386 @@
+{
+  "schema": "sector_framework_evidence_v1",
+  "generated_at": "2026-12-04T18:49:56+08:00",
+  "as_of_month": "2026-10",
+  "verdict": "not_proven",
+  "verdict_label": "不能证明有效",
+  "positioning": "配置/等待/回避是规则信号，不是投资建议。",
+  "conclusion": [
+    "不能证明有效。",
+    "估值+动量主规则（有 36 个月以上 PE 分位的板块）：配置减回避超额为负（1M -0.22%，3M -0.34%），配置 1M 胜率 41.3%，不支持。",
+    "仅动量子规则：配置 3M 超额 +0.85%、胜率 53.1%，但全样本 1M 配置减回避 t 值仅 0.63，统计不显著，证据弱。",
+    "在同一批有 PE 的板块月份上，加估值护栏比纯动量好（配置减回避差值 1M +0.34 个百分点、3M +1.85 个百分点），但两者本身都为负。",
+    "全样本 3M bootstrap 95% 区间下限仅 +0.06%；11 个板块同月高度相关、3M 窗口重叠，有效独立样本远少于观测数，显著性可能被高估。",
+    "景气腿没有可回测的历史时点数据，未回测。1M/3M 为 20/60 个交易日的月度近似；纳指为美元计价，未计汇率与费用。"
+  ],
+  "evidence_strength": {
+    "full": {
+      "label": "不支持",
+      "reason": "估值+动量主规则配置减回避为负（1M -0.22%，3M -0.34%），配置 1M 胜率 41.3%。"
+    },
+    "mom_only": {
+      "label": "弱",
+      "reason": "配置 3M 超额 +0.85%、胜率 53.1%，但 1M 配置减回避 t=0.63，不显著；板块间相关使有效样本偏少。"
+    },
+    "prosperity": {
+      "label": "未回测",
+      "reason": "景气腿无历史数据未回测。"
+    }
+  },
+  "method": {
+    "allocate": "站上 MA10 且 12 月动量>0 且估值分位<70%（无估值分位时去掉估值条件）",
+    "avoid": "估值分位≥80%，或跌破 MA10 且 12 月动量≤0（无估值分位时只看后者）",
+    "wait": "其余",
+    "ma10": "月末收盘 > 近 10 个月收盘均值（含当月）",
+    "valuation_pct": "PE 扩展窗口历史分位（含当月，≥36 个月才计算，无前视）",
+    "horizons": "1M≈20 交易日、3M≈60 交易日（月度近似）",
+    "benchmark": "同月有数据板块等权平均；另算相对沪深300",
+    "sample": "11 个板块，2000-01 至 2026-10 月末，共 2123 个板块月",
+    "designed_by": "千问 qwen3.8-max（交互式，5 轮）；验收：贾维斯"
+  },
+  "stats_excess_vs_equal_weight": {
+    "all": {
+      "配置": {
+        "1M": {
+          "n": 852,
+          "mean_excess_pct": 0.16,
+          "win_rate_pct": 49.2
+        },
+        "3M": {
+          "n": 850,
+          "mean_excess_pct": 0.63,
+          "win_rate_pct": 50.5
+        }
+      },
+      "等待": {
+        "1M": {
+          "n": 405,
+          "mean_excess_pct": -0.28,
+          "win_rate_pct": 44.7
+        },
+        "3M": {
+          "n": 400,
+          "mean_excess_pct": -0.87,
+          "win_rate_pct": 39.8
+        }
+      },
+      "回避": {
+        "1M": {
+          "n": 723,
+          "mean_excess_pct": -0.04,
+          "win_rate_pct": 45.4
+        },
+        "3M": {
+          "n": 708,
+          "mean_excess_pct": -0.3,
+          "win_rate_pct": 41.9
+        }
+      }
+    },
+    "full": {
+      "配置": {
+        "1M": {
+          "n": 167,
+          "mean_excess_pct": -0.09,
+          "win_rate_pct": 41.3
+        },
+        "3M": {
+          "n": 167,
+          "mean_excess_pct": -0.25,
+          "win_rate_pct": 39.5
+        }
+      },
+      "等待": {
+        "1M": {
+          "n": 142,
+          "mean_excess_pct": -0.56,
+          "win_rate_pct": 38.7
+        },
+        "3M": {
+          "n": 140,
+          "mean_excess_pct": -1.22,
+          "win_rate_pct": 35.0
+        }
+      },
+      "回避": {
+        "1M": {
+          "n": 302,
+          "mean_excess_pct": 0.13,
+          "win_rate_pct": 47.7
+        },
+        "3M": {
+          "n": 292,
+          "mean_excess_pct": 0.09,
+          "win_rate_pct": 45.9
+        }
+      }
+    },
+    "mom_only": {
+      "配置": {
+        "1M": {
+          "n": 685,
+          "mean_excess_pct": 0.22,
+          "win_rate_pct": 51.1
+        },
+        "3M": {
+          "n": 683,
+          "mean_excess_pct": 0.85,
+          "win_rate_pct": 53.1
+        }
+      },
+      "等待": {
+        "1M": {
+          "n": 263,
+          "mean_excess_pct": -0.13,
+          "win_rate_pct": 47.9
+        },
+        "3M": {
+          "n": 260,
+          "mean_excess_pct": -0.68,
+          "win_rate_pct": 42.3
+        }
+      },
+      "回避": {
+        "1M": {
+          "n": 421,
+          "mean_excess_pct": -0.16,
+          "win_rate_pct": 43.7
+        },
+        "3M": {
+          "n": 416,
+          "mean_excess_pct": -0.57,
+          "win_rate_pct": 39.2
+        }
+      }
+    }
+  },
+  "significance": {
+    "welch_t_1M_allocate_minus_avoid": 0.63,
+    "bootstrap95_3M_allocate_minus_avoid_pct": [
+      0.06,
+      1.83
+    ]
+  },
+  "sources": [
+    {
+      "name": "中证指数官网指数行情（收盘、PE）",
+      "url": "https://www.csindex.com.cn/",
+      "used_for": "000300、H30269、H30590、399975、H30184、931855、931893"
+    },
+    {
+      "name": "腾讯证券月 K 线",
+      "url": "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get",
+      "used_for": "399673、HSTECH、NDX"
+    },
+    {
+      "name": "518880 黄金ETF 日线（公开行情 CSV，原始抓取地址未留存）",
+      "url": null,
+      "used_for": "黄金"
+    }
+  ],
+  "artifacts": {
+    "panel_sha256": "c398125cf8bb3da94fed0fe6c41f2f0d681fe03c25ac498670eab921ad037b1a",
+    "script_sha256": "30aa2a43afe561f0649cfbfbacbf3beae5348ef887eee3ba83578b1d26198d3f",
+    "results_sha256": "effd6cb37d535fdd90c3663c28dbaa19a8819842144985eaff115f34834ca9b1"
+  },
+  "sectors": {
+    "brokerages": {
+      "name": "券商",
+      "instrument": "399975 中证全指证券公司指数",
+      "signal": "回避",
+      "rule": "full",
+      "as_of_month": "2026-10",
+      "inputs": {
+        "ma10_above": false,
+        "mom12_pct": -24.4,
+        "valuation_pct": 2.9
+      },
+      "falsify": "估值分位回落到 80% 以下，且不再「跌破 MA10 且 12 月动量≤0」时，回避失效（转等待；再满足站上 MA10、动量>0、估值<70% 转配置）。",
+      "valid_signal_months": {
+        "valid_months_total": 220,
+        "valid_months_full": 103,
+        "valid_months_mom_only": 117
+      }
+    },
+    "chinext-50": {
+      "name": "创业50",
+      "instrument": "399673 创业板50指数",
+      "signal": "回避",
+      "rule": "mom_only",
+      "as_of_month": "2026-10",
+      "inputs": {
+        "ma10_above": false,
+        "mom12_pct": -27.6,
+        "valuation_pct": null
+      },
+      "falsify": "月末收盘重新站上 MA10 或 12 月动量转正，回避失效；两者同时成立转配置。",
+      "valid_signal_months": {
+        "valid_months_total": 137,
+        "valid_months_full": 0,
+        "valid_months_mom_only": 137
+      }
+    },
+    "cn-broad": {
+      "name": "A股宽基",
+      "instrument": "000300 沪深300指数",
+      "signal": "回避",
+      "rule": "full",
+      "as_of_month": "2026-10",
+      "inputs": {
+        "ma10_above": false,
+        "mom12_pct": -14.1,
+        "valuation_pct": 47.0
+      },
+      "falsify": "估值分位回落到 80% 以下，且不再「跌破 MA10 且 12 月动量≤0」时，回避失效（转等待；再满足站上 MA10、动量>0、估值<70% 转配置）。",
+      "valid_signal_months": {
+        "valid_months_total": 250,
+        "valid_months_full": 148,
+        "valid_months_mom_only": 102
+      }
+    },
+    "dividend-low-vol": {
+      "name": "红利低波",
+      "instrument": "H30269 中证红利低波动指数",
+      "signal": "回避",
+      "rule": "full",
+      "as_of_month": "2026-10",
+      "inputs": {
+        "ma10_above": true,
+        "mom12_pct": -0.3,
+        "valuation_pct": 80.0
+      },
+      "falsify": "估值分位回落到 80% 以下，且不再「跌破 MA10 且 12 月动量≤0」时，回避失效（转等待；再满足站上 MA10、动量>0、估值<70% 转配置）。",
+      "valid_signal_months": {
+        "valid_months_total": 238,
+        "valid_months_full": 120,
+        "valid_months_mom_only": 118
+      }
+    },
+    "gold": {
+      "name": "黄金",
+      "instrument": "518880 黄金ETF",
+      "signal": "回避",
+      "rule": "mom_only",
+      "as_of_month": "2026-10",
+      "inputs": {
+        "ma10_above": false,
+        "mom12_pct": -7.7,
+        "valuation_pct": null
+      },
+      "falsify": "月末收盘重新站上 MA10 或 12 月动量转正，回避失效；两者同时成立转配置。",
+      "valid_signal_months": {
+        "valid_months_total": 148,
+        "valid_months_full": 0,
+        "valid_months_mom_only": 148
+      }
+    },
+    "hang-seng-tech": {
+      "name": "恒生科技",
+      "instrument": "HSTECH 恒生科技指数",
+      "signal": "回避",
+      "rule": "mom_only",
+      "as_of_month": "2026-10",
+      "inputs": {
+        "ma10_above": false,
+        "mom12_pct": -36.4,
+        "valuation_pct": null
+      },
+      "falsify": "月末收盘重新站上 MA10 或 12 月动量转正，回避失效；两者同时成立转配置。",
+      "valid_signal_months": {
+        "valid_months_total": 64,
+        "valid_months_full": 0,
+        "valid_months_mom_only": 64
+      }
+    },
+    "low-altitude": {
+      "name": "低空经济",
+      "instrument": "931855 中证通用航空主题指数",
+      "signal": "回避",
+      "rule": "mom_only",
+      "as_of_month": "2026-10",
+      "inputs": {
+        "ma10_above": false,
+        "mom12_pct": -22.1,
+        "valuation_pct": null
+      },
+      "falsify": "月末收盘重新站上 MA10 或 12 月动量转正，回避失效；两者同时成立转配置。",
+      "valid_signal_months": {
+        "valid_months_total": 59,
+        "valid_months_full": 0,
+        "valid_months_mom_only": 59
+      }
+    },
+    "nasdaq-100": {
+      "name": "纳指100",
+      "instrument": "NDX 纳斯达克100指数（美元）",
+      "signal": "配置",
+      "rule": "mom_only",
+      "as_of_month": "2026-10",
+      "inputs": {
+        "ma10_above": true,
+        "mom12_pct": 9.8,
+        "valuation_pct": null
+      },
+      "falsify": "月末收盘跌破 MA10 或 12 月动量≤0 即退出配置；两者同时成立转回避。",
+      "valid_signal_months": {
+        "valid_months_total": 310,
+        "valid_months_full": 0,
+        "valid_months_mom_only": 310
+      }
+    },
+    "robotics": {
+      "name": "机器人",
+      "instrument": "H30590 中证机器人指数",
+      "signal": "回避",
+      "rule": "full",
+      "as_of_month": "2026-10",
+      "inputs": {
+        "ma10_above": false,
+        "mom12_pct": -19.8,
+        "valuation_pct": 54.9
+      },
+      "falsify": "估值分位回落到 80% 以下，且不再「跌破 MA10 且 12 月动量≤0」时，回避失效（转等待；再满足站上 MA10、动量>0、估值<70% 转配置）。",
+      "valid_signal_months": {
+        "valid_months_total": 178,
+        "valid_months_full": 107,
+        "valid_months_mom_only": 71
+      }
+    },
+    "semiconductors": {
+      "name": "半导体",
+      "instrument": "H30184 中证全指半导体产品与设备指数",
+      "signal": "回避",
+      "rule": "full",
+      "as_of_month": "2026-10",
+      "inputs": {
+        "ma10_above": false,
+        "mom12_pct": -1.6,
+        "valuation_pct": 21.2
+      },
+      "falsify": "估值分位回落到 80% 以下，且不再「跌破 MA10 且 12 月动量≤0」时，回避失效（转等待；再满足站上 MA10、动量>0、估值<70% 转配置）。",
+      "valid_signal_months": {
+        "valid_months_total": 250,
+        "valid_months_full": 125,
+        "valid_months_mom_only": 125
+      }
+    },
+    "silver-economy": {
+      "name": "银发经济",
+      "instrument": "931893 中证银发经济主题指数",
+      "signal": "回避",
+      "rule": "full",
+      "as_of_month": "2026-10",
+      "inputs": {
+        "ma10_above": false,
+        "mom12_pct": -14.6,
+        "valuation_pct": 2.0
+      },
+      "falsify": "估值分位回落到 80% 以下，且不再「跌破 MA10 且 12 月动量≤0」时，回避失效（转等待；再满足站上 MA10、动量>0、估值<70% 转配置）。",
+      "valid_signal_months": {
+        "valid_months_total": 137,
+        "valid_months_full": 14,
+        "valid_months_mom_only": 123
+      }
+    }
+  }
+}

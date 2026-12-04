@@ -722,7 +722,7 @@ class TestProcessedMuseDrafts(unittest.TestCase):
         self.assertEqual(by_id["cn-broad"]["report_state"], "latest")
         nas = by_id["nasdaq-100"]
         self.assertEqual(nas["report_state"], "digested")
-        self.assertEqual(nas["report_state_label"], "已消化入库")
+        self.assertEqual(nas["report_state_label"], "交卷已处理")
         self.assertEqual(nas["pending_draft"]["inbox_folder"], "processed")
         self.assertTrue(nas["pending_draft"]["headline"].startswith("纳斯达克100与黄金补缺"))
         self.assertEqual(by_id["gold"]["report_state"], "digested")
