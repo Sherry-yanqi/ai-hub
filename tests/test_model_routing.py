@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 
 from scripts import model_routing
@@ -207,6 +208,213 @@ class LoadPolicyImportSafetyTests(unittest.TestCase):
         # 此测试的存在本身就是文档：导入不等于加载
         self.assertTrue(hasattr(model_routing, "load_policy"))
         self.assertTrue(hasattr(model_routing, "resolve_exit"))
+
+
+class TaskTypeMappingTests(unittest.TestCase):
+    """路由策略任务类型登记（任务 B 新增）。"""
+
+    def setUp(self):
+        self.raw = json.loads(POLICY_PATH.read_text(encoding="utf-8"))
+
+    def test_snapshot_max_age_hours_configured(self):
+        self.assertEqual(self.raw.get("snapshot_max_age_hours"), 24)
+
+    def test_new_task_types_registered(self):
+        mapping = self.raw["task_type_mapping"]
+        expected = {
+            "research": "qwen_token_plan",
+            "ops_readonly": "local_script",
+            "deploy": "local_script",
+            "doc_update": "codex_muse",
+            "review": "deepseek",
+        }
+        for task_type, exit_name in expected.items():
+            self.assertEqual(mapping.get(task_type), exit_name, task_type)
+
+
+class SnapshotFreshnessTests(unittest.TestCase):
+    """快照新鲜度：过期/无法解析 → unknown（缺测），reason 含「快照过期」。"""
+
+    def setUp(self):
+        self.policy = model_routing.load_policy(POLICY_PATH)
+        self.now = datetime(2026, 12, 5, 2, 0, tzinfo=timezone.utc)
+
+    def test_stale_snapshot_becomes_unknown(self):
+        ledger = {
+            "qwen_token_plan": {
+                "used_percent": 10,
+                "balance": None,
+                "observed_at": "2026-12-01T00:00:00+00:00",
+            }
+        }
+        result = model_routing.resolve_exit(
+            "research", ledger, policy=self.policy, now=self.now
+        )
+        self.assertFalse(result["allowed"])
+        self.assertEqual(result["fuse_level"], "unknown")
+        self.assertIn("快照过期", result["reason"])
+
+    def test_fresh_snapshot_still_allowed(self):
+        ledger = {
+            "qwen_token_plan": {
+                "used_percent": 10,
+                "balance": None,
+                "observed_at": "2026-12-05T01:30:00+00:00",
+            }
+        }
+        result = model_routing.resolve_exit(
+            "research", ledger, policy=self.policy, now=self.now
+        )
+        self.assertTrue(result["allowed"])
+        self.assertEqual(result["fuse_level"], "ok")
+
+    def test_unparseable_observed_at_becomes_unknown(self):
+        ledger = {
+            "qwen_token_plan": {
+                "used_percent": 10,
+                "balance": None,
+                "observed_at": "不是日期",
+            }
+        }
+        result = model_routing.resolve_exit(
+            "research", ledger, policy=self.policy, now=self.now
+        )
+        self.assertEqual(result["fuse_level"], "unknown")
+        self.assertIn("快照过期", result["reason"])
+
+    def test_null_observed_at_becomes_unknown(self):
+        ledger = {
+            "qwen_token_plan": {
+                "used_percent": 10,
+                "balance": None,
+                "observed_at": None,
+            }
+        }
+        result = model_routing.resolve_exit(
+            "research", ledger, policy=self.policy, now=self.now
+        )
+        self.assertEqual(result["fuse_level"], "unknown")
+        self.assertIn("快照过期", result["reason"])
+
+    def test_legacy_entry_without_observed_at_keeps_old_behavior(self):
+        """无 observed_at 的旧格式条目保持原有行为（向后兼容）。"""
+        ledger = {"qwen_token_plan": {"used_percent": 10, "balance": None}}
+        result = model_routing.resolve_exit(
+            "public_heavy", ledger, policy=self.policy, now=self.now
+        )
+        self.assertTrue(result["allowed"])
+        self.assertEqual(result["fuse_level"], "ok")
+
+    def test_stale_deepseek_blocked_even_with_confirm(self):
+        """已获人工确认但 DeepSeek 快照过期仍按缺测，不自动付费。"""
+        ledger = {
+            "deepseek": {
+                "used_percent": 10,
+                "balance": None,
+                "observed_at": "2026-11-01T00:00:00+00:00",
+            }
+        }
+        result = model_routing.resolve_exit(
+            "deepseek_direct",
+            ledger,
+            human_confirm_deepseek=True,
+            policy=self.policy,
+            now=self.now,
+        )
+        self.assertFalse(result["allowed"])
+        self.assertEqual(result["fuse_level"], "unknown")
+        self.assertIn("快照过期", result["reason"])
+
+
+class UnregisteredTaskTypeTests(unittest.TestCase):
+    """未登记任务类型：不得静默落到 priority_order[0]。"""
+
+    def test_unregistered_task_returns_blocked_and_requires_confirm(self):
+        policy = model_routing.load_policy(POLICY_PATH)
+        result = model_routing.resolve_exit("totally_new_task", {}, policy=policy)
+        self.assertEqual(result["exit"], "unregistered_task_type")
+        self.assertFalse(result["allowed"])
+        self.assertTrue(result["requires_human_confirm"])
+        self.assertEqual(result["fuse_level"], "blocked")
+        self.assertIn("兜底", result["reason"])
+
+
+class GateDecisionTests(unittest.TestCase):
+    """gate 预算门禁：decision 与 exit_code。"""
+
+    def setUp(self):
+        self.policy = model_routing.load_policy(POLICY_PATH)
+        self.now = datetime(2026, 12, 5, 2, 0, tzinfo=timezone.utc)
+
+    def test_gate_proceed_exit_code_0(self):
+        result = model_routing.gate("local_deterministic", {}, policy=self.policy)
+        self.assertEqual(result["decision"], "proceed")
+        self.assertEqual(result["exit_code"], 0)
+
+    def test_gate_stop_exit_code_3_on_missing_data(self):
+        result = model_routing.gate("research", None, policy=self.policy)
+        self.assertEqual(result["decision"], "stop")
+        self.assertEqual(result["exit_code"], 3)
+
+    def test_gate_qwen_critical_asks_human_not_silent_switch(self):
+        # 千问用完：不静默切 DeepSeek，交人工确认（exit 4）
+        ledger = {"qwen_token_plan": {"used_percent": 100, "balance": None}}
+        result = model_routing.gate("public_heavy", ledger, policy=self.policy)
+        self.assertEqual(result["decision"], "ask_human")
+        self.assertEqual(result["exit_code"], 4)
+        self.assertNotEqual(result["exit"], "deepseek")
+
+    def test_gate_stop_exit_code_3_on_critical_deepseek(self):
+        ledger = {"deepseek": {"used_percent": None, "balance": 0}}
+        result = model_routing.gate("deepseek_direct", ledger, human_confirm_deepseek=True, policy=self.policy)
+        self.assertEqual(result["decision"], "stop")
+        self.assertEqual(result["exit_code"], 3)
+
+    def test_gate_ask_human_exit_code_4_on_unregistered(self):
+        result = model_routing.gate("never_seen_task", {}, policy=self.policy)
+        self.assertEqual(result["decision"], "ask_human")
+        self.assertEqual(result["exit_code"], 4)
+
+    def test_gate_review_without_confirm_ask_human(self):
+        """review 映射 deepseek：未获人工确认 → ask_human/4。"""
+        ledger = {"deepseek": {"used_percent": 10, "balance": None}}
+        result = model_routing.gate("review", ledger, policy=self.policy)
+        self.assertEqual(result["decision"], "ask_human")
+        self.assertEqual(result["exit_code"], 4)
+        self.assertTrue(result["requires_human_confirm"])
+
+    def test_gate_review_with_confirm_proceed(self):
+        ledger = {"deepseek": {"used_percent": 10, "balance": None}}
+        result = model_routing.gate(
+            "review", ledger, human_confirm_deepseek=True, policy=self.policy
+        )
+        self.assertEqual(result["decision"], "proceed")
+        self.assertEqual(result["exit_code"], 0)
+
+    def test_gate_stale_snapshot_stop(self):
+        ledger = {
+            "qwen_token_plan": {
+                "used_percent": 10,
+                "balance": None,
+                "observed_at": "2026-11-01T00:00:00+00:00",
+            }
+        }
+        result = model_routing.gate(
+            "research", ledger, policy=self.policy, now=self.now
+        )
+        self.assertEqual(result["decision"], "stop")
+        self.assertEqual(result["exit_code"], 3)
+        self.assertIn("快照过期", result["reason"])
+
+    def test_gate_local_script_proceed_without_ledger(self):
+        # 本地脚本出口（local_script）不消耗模型额度：在熔断判定前短路放行，
+        # 不传账本（缺测）也 proceed；缺测只影响模型出口（见
+        # docs/command-playbooks.md 的 gate 决策说明）
+        result = model_routing.gate("local_deterministic", None, policy=self.policy)
+        self.assertEqual(result["decision"], "proceed")
+        self.assertEqual(result["exit_code"], 0)
+        self.assertEqual(result["exit"], "local_script")
+        self.assertTrue(result["allowed"])
 
 
 if __name__ == "__main__":

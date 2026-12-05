@@ -1,0 +1,340 @@
+
+#!/usr/bin/env python3
+"""本机 Vault 备份与校验工具。
+
+只做本机文件级备份：ledger/*.sqlite 使用 SQLite 在线备份 API，
+outputs/quota/*.json 使用普通复制。不备份 .env，也不备份名称含
+key/token/secret 的文件。默认不配置定时任务；加入 crontab 需另行批准。
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import stat
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+DEFAULT_VAULT = Path("/home/lixianrui/vault")
+DEFAULT_DEST = Path("/home/lixianrui/ops-backups/vault")
+DEFAULT_KEEP = 14
+SENSITIVE_MARKS = ("key", "token", "secret")
+MANIFEST_NAME = "manifest.json"
+TOOL_NAME = "vault_backup"
+
+
+def _timestamp() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def _sensitive(rel: Path) -> bool:
+    for part in rel.parts:
+        lowered = part.lower()
+        if any(mark in lowered for mark in SENSITIVE_MARKS):
+            return True
+        if lowered == ".env" or lowered.startswith(".env.") or lowered.endswith(".env"):
+            return True
+    return False
+
+
+def _chmod_dir(path: Path) -> None:
+    os.chmod(path, stat.S_IRWXU)
+
+
+def _chmod_file(path: Path) -> None:
+    os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)
+
+
+def _ensure_dir(path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+    _chmod_dir(path)
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while True:
+            chunk = handle.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _sqlite_integrity(path: Path) -> str:
+    conn = None
+    try:
+        try:
+            conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+        except sqlite3.Error:
+            conn = sqlite3.connect(path)
+        rows = conn.execute("PRAGMA integrity_check").fetchall()
+        if not rows:
+            return "unknown"
+        return ";".join(str(row[0]) for row in rows)
+    except (OSError, sqlite3.Error):
+        return "unreadable"
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except sqlite3.Error:
+                pass
+
+
+def _backup_sqlite(src: Path, dst: Path) -> str:
+    """SQLite 在线备份并做完整性检查。
+
+    备份失败或 integrity 非 ok 时，在 finally 中删除半成品 dst，
+    防止残留文件在 prune/verify 等复用场景中造成污染。
+    """
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    source = None
+    target = None
+    integrity = "unknown"
+    try:
+        try:
+            source = sqlite3.connect(f"file:{src.as_posix()}?mode=ro", uri=True)
+        except sqlite3.Error:
+            source = sqlite3.connect(src)
+        target = sqlite3.connect(dst)
+        source.backup(target)
+        rows = target.execute("PRAGMA integrity_check").fetchall()
+        if rows:
+            integrity = ";".join(str(row[0]) for row in rows)
+    finally:
+        for conn in (target, source):
+            if conn is not None:
+                try:
+                    conn.close()
+                except sqlite3.Error:
+                    pass
+        if integrity != "ok":
+            # 备份失败或完整性异常时不留半成品文件
+            dst.unlink(missing_ok=True)
+    return integrity
+
+
+def _copy_regular(src: Path, dst: Path) -> None:
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, dst)
+
+
+def _collect_files(vault: Path) -> list[Path]:
+    files: list[Path] = []
+    ledger = vault / "ledger"
+    if ledger.is_dir():
+        files.extend(
+            path
+            for path in sorted(ledger.glob("*.sqlite"))
+            if path.is_file() and not path.is_symlink()
+        )
+    quota = vault / "outputs" / "quota"
+    if quota.is_dir():
+        files.extend(
+            path
+            for path in sorted(quota.glob("*.json"))
+            if path.is_file() and not path.is_symlink()
+        )
+    allowed: list[Path] = []
+    for path in files:
+        rel = path.relative_to(vault)
+        if _sensitive(rel):
+            continue
+        allowed.append(path)
+    allowed.sort(key=lambda path: path.relative_to(vault).as_posix())
+    return allowed
+
+
+def _read_manifest(directory: Path) -> dict | None:
+    manifest_path = directory / MANIFEST_NAME
+    if not manifest_path.is_file():
+        return None
+    try:
+        payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if isinstance(payload, dict) and payload.get("tool") == TOOL_NAME:
+        return payload
+    return None
+
+
+def _prune_candidates(dest: Path, keep: int) -> list[Path]:
+    if not dest.is_dir():
+        return []
+    dirs: list[Path] = []
+    for entry in dest.iterdir():
+        if entry.is_dir() and not entry.is_symlink() and _read_manifest(entry) is not None:
+            dirs.append(entry)
+    dirs.sort(key=lambda path: path.name)
+    if keep <= 0:
+        return dirs
+    if len(dirs) <= keep:
+        return []
+    return dirs[: len(dirs) - keep]
+
+
+def _prune(dest: Path, keep: int, *, dry_run: bool = False) -> list[str]:
+    removed: list[str] = []
+    for old in _prune_candidates(dest, keep):
+        if not dry_run:
+            shutil.rmtree(old)
+        removed.append(old.name)
+    return removed
+
+
+def run_backup(args: argparse.Namespace) -> int:
+    vault = Path(args.vault).expanduser()
+    dest = Path(args.dest).expanduser()
+    keep = max(0, int(args.keep))
+
+    if not vault.is_dir():
+        print(f"vault_backup failed: vault_missing {vault}", file=sys.stderr)
+        return 1
+
+    files = _collect_files(vault)
+    if args.dry_run:
+        plan = {
+            "dry_run": True,
+            "vault": str(vault),
+            "dest": str(dest),
+            "would_backup": [path.relative_to(vault).as_posix() for path in files],
+            "would_prune": [path.name for path in _prune_candidates(dest, keep)],
+        }
+        print(json.dumps(plan, ensure_ascii=False, indent=2))
+        return 0
+
+    _ensure_dir(dest)
+    stamp = _timestamp()
+    target_root = dest / stamp
+    if target_root.exists():
+        print(f"vault_backup failed: target_exists {target_root}", file=sys.stderr)
+        return 1
+    _ensure_dir(target_root)
+
+    entries: list[dict] = []
+    try:
+        for src in files:
+            rel = src.relative_to(vault)
+            dst = target_root / rel
+            if src.suffix.lower() == ".sqlite":
+                integrity = _backup_sqlite(src, dst)
+                if integrity != "ok":
+                    raise RuntimeError(f"sqlite integrity_check_failed {rel.as_posix()}: {integrity}")
+            else:
+                _copy_regular(src, dst)
+                integrity = None
+            _chmod_file(dst)
+            size = dst.stat().st_size
+            sha = _sha256(dst)
+            entries.append(
+                {
+                    "path": rel.as_posix(),
+                    "size": size,
+                    "sha256": sha,
+                    "integrity": integrity,
+                }
+            )
+    except Exception as exc:
+        shutil.rmtree(target_root, ignore_errors=True)
+        print(f"vault_backup failed: {exc}", file=sys.stderr)
+        return 1
+
+    manifest = {
+        "schema": 1,
+        "tool": TOOL_NAME,
+        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "vault": str(vault),
+        "files": entries,
+    }
+    manifest_path = target_root / MANIFEST_NAME
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _chmod_file(manifest_path)
+
+    try:
+        _prune(dest, keep, dry_run=False)
+    except OSError as exc:
+        print(f"vault_backup prune failed: {exc}", file=sys.stderr)
+        return 1
+
+    print(json.dumps({"ok": True, "backup_dir": str(target_root), "files": len(entries)}, ensure_ascii=False))
+    return 0
+
+
+def run_verify(backup_dir: str) -> int:
+    root = Path(backup_dir).expanduser()
+    manifest = _read_manifest(root)
+    if manifest is None:
+        print("vault_backup verify failed: manifest_missing", file=sys.stderr)
+        return 1
+    files = manifest.get("files")
+    if not isinstance(files, list):
+        print("vault_backup verify failed: manifest_files_missing", file=sys.stderr)
+        return 1
+
+    base = root.resolve()
+    problems: list[str] = []
+    for entry in files:
+        if not isinstance(entry, dict):
+            problems.append("bad_entry")
+            continue
+        rel = entry.get("path")
+        if not isinstance(rel, str) or not rel:
+            problems.append("missing_path")
+            continue
+        candidate = (base / rel).resolve()
+        if not candidate.is_relative_to(base):
+            problems.append(f"{rel}:path_traversal")
+            continue
+        if not candidate.is_file():
+            problems.append(f"{rel}:missing")
+            continue
+        try:
+            size = candidate.stat().st_size
+        except OSError:
+            problems.append(f"{rel}:stat_failed")
+            continue
+        if entry.get("size") != size:
+            problems.append(f"{rel}:size")
+        try:
+            sha = _sha256(candidate)
+        except OSError:
+            problems.append(f"{rel}:unreadable")
+            continue
+        if entry.get("sha256") != sha:
+            problems.append(f"{rel}:sha256")
+        if entry.get("integrity") is not None:
+            text = _sqlite_integrity(candidate)
+            if text != "ok":
+                problems.append(f"{rel}:integrity:{text}")
+
+    if problems:
+        print(json.dumps({"ok": False, "problems": problems}, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+    print(json.dumps({"ok": True, "verified": len(files)}, ensure_ascii=False))
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Vault 备份与校验工具")
+    parser.add_argument("--vault", default=str(DEFAULT_VAULT))
+    parser.add_argument("--dest", default=str(DEFAULT_DEST))
+    parser.add_argument("--keep", type=int, default=DEFAULT_KEEP)
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--verify", metavar="BACKUP_DIR")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.verify:
+        return run_verify(args.verify)
+    return run_backup(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

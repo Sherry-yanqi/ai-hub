@@ -1,7 +1,8 @@
 {
-  "policy_version": "1.0.0",
+  "policy_version": "1.1.0",
   "description": "出口路由策略配置。本文件不含密钥、令牌、密码或公网 IP。默认不被定时任务自动加载，须显式调用 scripts/model_routing.py 读取。",
   "canonical_source": "ledger",
+  "snapshot_max_age_hours": 24,
   "priority_order": [
     "local_script",
     "qwen_token_plan",
@@ -14,7 +15,15 @@
     "public_heavy": "qwen_token_plan",
     "code_generation": "codex_muse",
     "lightweight_dispatch": "entry_grok",
-    "deepseek_direct": "deepseek"
+    "deepseek_direct": "deepseek",
+    "research": "qwen_token_plan",
+    "code_change": "qwen_token_plan",
+    "ops_readonly": "local_script",
+    "deploy": "local_script",
+    "doc_update": "codex_muse",
+    "review": "deepseek",
+    "quota": "local_script",
+    "journal": "local_script"
   },
   "disabled_exits": [
     "gemini_web",

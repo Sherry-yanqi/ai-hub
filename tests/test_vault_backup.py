@@ -1,0 +1,134 @@
+
+"""vault_backup 本机 Vault 备份工具单测。"""
+import json
+import os
+import sqlite3
+import stat
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+OPS_SCRIPTS = ROOT / "ops" / "scripts"
+if str(OPS_SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(OPS_SCRIPTS))
+
+import vault_backup
+
+
+def make_sqlite(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path)
+    try:
+        conn.execute("CREATE TABLE t(x)")
+        conn.execute("INSERT INTO t VALUES (1)")
+        conn.commit()
+    finally:
+        conn.close()
+
+
+class VaultBackupTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.vault = self.root / "vault"
+        self.dest = self.root / "dest"
+
+        make_sqlite(self.vault / "ledger" / "work.sqlite")
+        make_sqlite(self.vault / "ledger" / "secret.sqlite")
+        (self.vault / ".env").write_text("EXAMPLE=1", encoding="utf-8")
+
+        quota = self.vault / "outputs" / "quota"
+        quota.mkdir(parents=True)
+        (quota / "data.json").write_text(json.dumps({"ok": True}), encoding="utf-8")
+        (quota / "token.json").write_text(json.dumps({"ok": False}), encoding="utf-8")
+
+    def backup_dirs(self) -> list[Path]:
+        if not self.dest.exists():
+            return []
+        return sorted(
+            path
+            for path in self.dest.iterdir()
+            if path.is_dir() and not path.is_symlink()
+        )
+
+    def test_backup_creates_manifest_permissions_and_skips_sensitive(self):
+        code = vault_backup.main(
+            ["--vault", str(self.vault), "--dest", str(self.dest), "--keep", "2"]
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(stat.S_IMODE(self.dest.stat().st_mode), stat.S_IRWXU)
+
+        backups = self.backup_dirs()
+        self.assertEqual(len(backups), 1)
+        backup = backups[0]
+        self.assertEqual(stat.S_IMODE(backup.stat().st_mode), stat.S_IRWXU)
+
+        manifest_path = backup / "manifest.json"
+        self.assertTrue(manifest_path.is_file())
+        self.assertEqual(stat.S_IMODE(manifest_path.stat().st_mode), stat.S_IRUSR | stat.S_IWUSR)
+
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        paths = {entry["path"] for entry in manifest["files"]}
+        self.assertEqual(paths, {"ledger/work.sqlite", "outputs/quota/data.json"})
+
+        for entry in manifest["files"]:
+            file_path = backup / entry["path"]
+            self.assertEqual(stat.S_IMODE(file_path.stat().st_mode), stat.S_IRUSR | stat.S_IWUSR)
+            self.assertEqual(entry["size"], file_path.stat().st_size)
+            if entry["path"].endswith(".sqlite"):
+                self.assertEqual(entry["integrity"], "ok")
+            else:
+                self.assertIsNone(entry["integrity"])
+
+        self.assertFalse(any(path.name == ".env" for path in backup.rglob("*")))
+
+    def test_dry_run_does_not_write(self):
+        code = vault_backup.main(
+            [
+                "--vault",
+                str(self.vault),
+                "--dest",
+                str(self.dest),
+                "--keep",
+                "2",
+                "--dry-run",
+            ]
+        )
+        self.assertEqual(code, 0)
+        self.assertFalse(self.dest.exists())
+
+    def test_keep_removes_old_tool_dirs(self):
+        old_timestamp = vault_backup._timestamp
+        vault_backup._timestamp = lambda: "20200103T000000Z"
+        try:
+            for name in ["20200101T000000Z", "20200102T000000Z"]:
+                old_dir = self.dest / name
+                old_dir.mkdir(parents=True)
+                (old_dir / "manifest.json").write_text(
+                    json.dumps({"tool": "vault_backup", "files": []}),
+                    encoding="utf-8",
+                )
+                os.chmod(old_dir, stat.S_IRWXU)
+            code = vault_backup.main(
+                ["--vault", str(self.vault), "--dest", str(self.dest), "--keep", "2"]
+            )
+        finally:
+            vault_backup._timestamp = old_timestamp
+        self.assertEqual(code, 0)
+        names = [path.name for path in self.backup_dirs()]
+        self.assertEqual(names, ["20200102T000000Z", "20200103T000000Z"])
+
+    def test_verify_detects_corruption(self):
+        code = vault_backup.main(
+            ["--vault", str(self.vault), "--dest", str(self.dest), "--keep", "2"]
+        )
+        self.assertEqual(code, 0)
+        backup = self.backup_dirs()[0]
+        self.assertEqual(vault_backup.main(["--verify", str(backup)]), 0)
+
+        (backup / "outputs" / "quota" / "data.json").write_text("corrupt", encoding="utf-8")
+        self.assertEqual(vault_backup.main(["--verify", str(backup)]), 1)
+        self.assertEqual(vault_backup.main(["--verify", str(self.root)]), 1)

@@ -1,0 +1,433 @@
+
+{
+  "version": "1.0.0",
+  "description": "固定执行流程（playbook）配置。本文件不含密钥、令牌、密码、公网 IP 或私有地址。分类为顺序优先匹配（match 支持 exact/prefix/contains，缺省 contains），未命中走 new_problem 兜底。搜索默认 none。auto_routing.enabled 保持 false。",
+  "default_playbook": "new_problem",
+  "classify_rules": [
+    {
+      "id": "stop",
+      "match": "exact",
+      "patterns": ["停", "停止", "先停", "停下", "暂停"],
+      "playbook": "stop",
+      "note": "停止类置顶：去掉空白/标点后整句等于常用停止命令；「停」是宪睿最常用的单字停止命令，必须保留"
+    },
+    {
+      "id": "stop_prefix",
+      "match": "prefix",
+      "patterns": ["停止", "先停"],
+      "playbook": "stop",
+      "note": "停止类置顶：以 停止/先停 开头的句子也判停；停机检查/停车场 等不得命中"
+    },
+    {
+      "id": "research",
+      "patterns": ["调研", "research"],
+      "playbook": "research",
+      "note": "明确的调研意图；「查一下」移到 ops_readonly 之后，避免『检查一下状态』被 research 抢走"
+    },
+    {
+      "id": "code_change",
+      "patterns": ["改代码", "PR", "修复"],
+      "playbook": "code_change"
+    },
+    {
+      "id": "deploy",
+      "patterns": ["部署", "上线", "重启"],
+      "playbook": "deploy"
+    },
+    {
+      "id": "review",
+      "patterns": ["审阅", "评审", "review"],
+      "playbook": "review"
+    },
+    {
+      "id": "quota",
+      "patterns": ["余量", "额度", "quota"],
+      "playbook": "quota"
+    },
+    {
+      "id": "ops_readonly",
+      "patterns": ["核查", "检查", "状态"],
+      "playbook": "ops_readonly",
+      "note": "检查/核查/状态 类只读意图优先于 research 的「查一下」：『停机检查一下状态』归 ops_readonly"
+    },
+    {
+      "id": "research_lookup",
+      "patterns": ["查一下"],
+      "playbook": "research",
+      "note": "「查一下」兜底仍归调研；若同时含 检查/核查/状态，会先被上面的 ops_readonly 命中"
+    },
+    {
+      "id": "journal",
+      "patterns": ["记录", "周报", "journal"],
+      "playbook": "journal"
+    }
+  ],
+  "global_rules": {
+    "completion_statement": "完成声明须三处对账：对话记录、ops journal、文件/CI 实际状态；缺一不得宣称完成",
+    "search_default": "none",
+    "deepseek_human_confirm": "禁止静默切换 DeepSeek；必须 human_confirm 后才可用；千问 Token Plan 用完改走 DeepSeek 同样须人工确认",
+    "gemini_chatgpt_exception": "Gemini/ChatGPT 默认禁用，仅限宪睿点名的审阅例外",
+    "usage_minimization": "用量最少优先：本地脚本优先；未知用量记 null/缺测，不用 0 冒充；不自动付费",
+    "auto_routing": "auto_routing.enabled 保持 false（见 config/quota_provider_registry.json）；本配置仅供脚本显式引用，不被定时任务自动加载"
+  },
+  "playbooks": {
+    "research": {
+      "task_type": "research",
+      "search": "resolve_by_search_policy",
+      "description": "调研类任务：源抓取失败、额度耗尽、返回为空、超时都要降级并标注未核到/未知，不虚构",
+      "unknown_labels": ["未核到", "未知", "缺测"],
+      "degrade_ladder": [
+        "primary_source",
+        "backup_source",
+        "mark_unconfirmed",
+        "mark_unknown",
+        "stop_and_report"
+      ],
+      "steps": [
+        {
+          "id": "write_current_state",
+          "action": "写现状快照（只读、本地脚本）：目标、已知事实、未知点",
+          "on_failure": "stop_and_report",
+          "evidence": ["现状快照路径或 journal 条目"]
+        },
+        {
+          "id": "list_sources",
+          "action": "确定源清单：至少一个主源与一个备用源，标注可达性",
+          "on_failure": "ask_human",
+          "evidence": ["源清单与选择理由"]
+        },
+        {
+          "id": "fetch",
+          "action": "抓取主源（默认不搜索；确需搜索时经 search_policy 解析）",
+          "on_failure": "degrade",
+          "fallback": "换备用源一次；仍失败则标「未核到」，继续以已有证据推进，不得虚构源内容",
+          "evidence": ["抓取日志", "原文保存路径或失败原因"]
+        },
+        {
+          "id": "qwen_summarize",
+          "action": "千问 Token Plan 归纳（先经 scripts/model_routing.gate 预算门禁）",
+          "on_failure": "ask_human",
+          "fallback": "gate=stop（缺测/快照过期/额度 critical）→ 先按 degrade_ladder 降级：本地脚本能完成的部分先完成，模型归纳部分标「未知」，再 ask_human 问宪睿是否手动刷新额度快照或改走其他出口（改走 DeepSeek 须人工确认，禁止静默切换）；超时 → 重试一次后仍失败则 stop_and_report；返回为空 → 标「未知」，不补写不虚构",
+          "evidence": ["模型调用记录", "用量记录（未知记 null）"]
+        },
+        {
+          "id": "cross_verify",
+          "action": "交叉验收：Muse/第二模型（codex_muse）或本地确定性脚本复核关键点",
+          "on_failure": "degrade",
+          "fallback": "第二模型不可用或缺测 → 标注「未复核」，保留主结论但不得升级为已核到",
+          "evidence": ["复核记录或未复核标注"]
+        },
+        {
+          "id": "deliver",
+          "action": "交付时三态分开：已核到 / 未核到 / 未知，并按全局规则做完成声明三处对账",
+          "on_failure": "stop_and_report",
+          "evidence": ["交付稿三态分区", "完成对账记录"]
+        }
+      ]
+    },
+    "code_change": {
+      "task_type": "code_change",
+      "search": "none",
+      "description": "代码改动固定流程：千问改码、单测、DeepSeek 审阅（须先人工确认）、PR/CI/合入/部署/验活/文档一致",
+      "steps": [
+        {
+          "id": "write_current_state",
+          "action": "写现状与改动范围（仓库、文件、约束）",
+          "on_failure": "stop_and_report",
+          "evidence": ["现状记录"]
+        },
+        {
+          "id": "create_branch",
+          "action": "创建改动分支",
+          "on_failure": "retry_once",
+          "fallback": "重试仍失败 → stop_and_report",
+          "evidence": ["分支名"]
+        },
+        {
+          "id": "qwen_edit",
+          "action": "千问 Token Plan 改码（先经 model_routing.gate 预算门禁）",
+          "on_failure": "ask_human",
+          "fallback": "额度 critical/缺测 → ask_human 是否切 DeepSeek（须人工确认）；超时 → 重试一次后 stop_and_report",
+          "evidence": ["diff"]
+        },
+        {
+          "id": "unit_test",
+          "action": "运行单测 python3.11 -m unittest discover -s tests",
+          "on_failure": "retry_once",
+          "fallback": "仍失败 → 回到 qwen_edit 修复；连续两轮失败 → stop_and_report",
+          "evidence": ["测试输出"]
+        },
+        {
+          "id": "deepseek_review",
+          "action": "DeepSeek 审阅（必须已获得 human_confirm）",
+          "on_failure": "ask_human",
+          "fallback": "未获人工确认 → ask_human；缺测/熔断 → stop_and_report 并标注未审阅",
+          "evidence": ["审阅意见", "人工确认记录"]
+        },
+        {
+          "id": "open_pr",
+          "action": "提 PR 并附改动说明",
+          "on_failure": "retry_once",
+          "evidence": ["PR 编号或链接"]
+        },
+        {
+          "id": "ci",
+          "action": "等待 CI 结果",
+          "on_failure": "stop_and_report",
+          "fallback": "CI 红 → 回到 qwen_edit",
+          "evidence": ["CI 状态"]
+        },
+        {
+          "id": "merge",
+          "action": "合入（需宪睿批准）",
+          "on_failure": "ask_human",
+          "evidence": ["合入记录"]
+        },
+        {
+          "id": "deploy",
+          "action": "按 deploy playbook 部署",
+          "on_failure": "ask_human",
+          "fallback": "部署失败 → 按 deploy playbook 回滚",
+          "evidence": ["部署记录"]
+        },
+        {
+          "id": "verify",
+          "action": "部署后验活（进程/端口/冒烟）",
+          "on_failure": "degrade",
+          "fallback": "验活失败 → 回滚并标注 landed_unverified",
+          "evidence": ["验活输出"]
+        },
+        {
+          "id": "doc_sync",
+          "action": "文档一致性检查（AGENTS.md 与 docs）",
+          "on_failure": "degrade",
+          "fallback": "暂未补齐 → 记入 journal 待办，不静默宣称完成",
+          "evidence": ["文档 diff 或 journal 条目"]
+        }
+      ]
+    },
+    "deploy": {
+      "task_type": "deploy",
+      "search": "none",
+      "description": "部署固定流程：不在仓库内改 Caddy/LiteLLM/.env/crontab；如需要只能写成待宪睿批准的文档步骤",
+      "steps": [
+        {
+          "id": "precheck",
+          "action": "部署前只读检查：服务状态、磁盘/内存、CI 通过",
+          "on_failure": "stop_and_report",
+          "evidence": ["检查输出"]
+        },
+        {
+          "id": "confirm",
+          "action": "人工确认部署内容与窗口",
+          "on_failure": "ask_human",
+          "evidence": ["确认记录"]
+        },
+        {
+          "id": "apply",
+          "action": "本地脚本执行部署",
+          "on_failure": "retry_once",
+          "fallback": "重试失败 → stop_and_report 并保持现状",
+          "evidence": ["部署日志"]
+        },
+        {
+          "id": "verify",
+          "action": "部署后验活（进程/端口/冒烟）",
+          "on_failure": "degrade",
+          "fallback": "验活失败 → 回滚并标注 landed_unverified",
+          "evidence": ["验活输出"]
+        },
+        {
+          "id": "record",
+          "action": "写 ops journal 并对账文档",
+          "on_failure": "stop_and_report",
+          "evidence": ["journal 条目"]
+        }
+      ]
+    },
+    "review": {
+      "task_type": "review",
+      "search": "none",
+      "description": "审阅流程：默认走 DeepSeek 且必须先获人工确认；Gemini/ChatGPT 仅限宪睿点名例外",
+      "steps": [
+        {
+          "id": "scope",
+          "action": "确定审阅范围与材料（diff/文件/约束）",
+          "on_failure": "stop_and_report",
+          "evidence": ["范围清单"]
+        },
+        {
+          "id": "confirm",
+          "action": "取得人工确认（DeepSeek 必须项）",
+          "on_failure": "ask_human",
+          "evidence": ["确认记录"]
+        },
+        {
+          "id": "deepseek_review",
+          "action": "DeepSeek 执行审阅",
+          "on_failure": "ask_human",
+          "fallback": "超时 → 重试一次后仍失败则 stop_and_report；缺测/熔断 → 停并标注未审阅",
+          "evidence": ["审阅记录"]
+        },
+        {
+          "id": "fallback_review",
+          "action": "DeepSeek 不可用时的替代：本地只读清单 + 人工复核",
+          "on_failure": "degrade",
+          "fallback": "不自动改用 Gemini/ChatGPT（仅宪睿点名例外）",
+          "evidence": ["替代审阅记录"]
+        },
+        {
+          "id": "deliver",
+          "action": "输出审阅意见并三处对账",
+          "on_failure": "stop_and_report",
+          "evidence": ["审阅意见稿"]
+        }
+      ]
+    },
+    "quota": {
+      "task_type": "quota",
+      "search": "none",
+      "description": "额度/余量查询：quota_ledger 为登记与对账真源，observer 仅驾驶舱展示",
+      "steps": [
+        {
+          "id": "read_ledger",
+          "action": "读取 quota_ledger 真源与 quota_provider_registry 映射",
+          "on_failure": "stop_and_report",
+          "evidence": ["账本快照"]
+        },
+        {
+          "id": "freshness",
+          "action": "检查 observed_at 新鲜度（超过阈值视为快照过期）",
+          "on_failure": "degrade",
+          "fallback": "过期或无法解析 → 标 unknown 并提示重新采集，不当新鲜数据使用",
+          "evidence": ["新鲜度检查记录"]
+        },
+        {
+          "id": "report",
+          "action": "输出 ok / warn / critical / unknown（缺测）；不自动付费、不自动充值",
+          "on_failure": "stop_and_report",
+          "evidence": ["结论输出"]
+        }
+      ]
+    },
+    "ops_readonly": {
+      "task_type": "ops_readonly",
+      "search": "none",
+      "description": "只读核查：不做任何写操作；未知记未知",
+      "steps": [
+        {
+          "id": "collect",
+          "action": "只读采集：systemd/Docker/磁盘/内存/日志新鲜度",
+          "on_failure": "stop_and_report",
+          "evidence": ["采集输出"]
+        },
+        {
+          "id": "compare",
+          "action": "对照文档基线（AGENTS.md、docs/ops-map.md）",
+          "on_failure": "degrade",
+          "fallback": "无法对照 → 标注「未核到」并保留原始采集结果",
+          "evidence": ["差异清单"]
+        },
+        {
+          "id": "report",
+          "action": "输出现状报告：未知记 null/未知，不用 0 冒充",
+          "on_failure": "stop_and_report",
+          "evidence": ["现状报告"]
+        }
+      ]
+    },
+    "journal": {
+      "task_type": "journal",
+      "search": "none",
+      "description": "记录/周报：写 ops journal，未知记 null，不编造",
+      "steps": [
+        {
+          "id": "collect",
+          "action": "汇集本期事件、证据路径与未决事项",
+          "on_failure": "stop_and_report",
+          "evidence": ["事件清单"]
+        },
+        {
+          "id": "draft",
+          "action": "起草 journal/周报（未知记 null，不编造）",
+          "on_failure": "degrade",
+          "fallback": "材料缺失 → 标注「未知」并列未决清单",
+          "evidence": ["草稿"]
+        },
+        {
+          "id": "reconcile",
+          "action": "三处对账：对话记录、journal、文件实际状态",
+          "on_failure": "ask_human",
+          "evidence": ["对账记录"]
+        },
+        {
+          "id": "append",
+          "action": "追加写入 ops journal（原子写）",
+          "on_failure": "stop_and_report",
+          "evidence": ["journal 条目 id"]
+        }
+      ]
+    },
+    "stop": {
+      "task_type": null,
+      "routing_decision": "stop",
+      "search": "none",
+      "description": "停止类命令：立即停止写操作并记录进度",
+      "steps": [
+        {
+          "id": "halt",
+          "action": "立即停止当前动作；不执行任何写/部署/删除",
+          "on_failure": "stop_and_report",
+          "evidence": ["停止时间与当前步骤"]
+        },
+        {
+          "id": "record",
+          "action": "写 ops journal 记录停止点与待恢复事项",
+          "on_failure": "stop_and_report",
+          "evidence": ["journal 条目"]
+        }
+      ]
+    },
+    "new_problem": {
+      "task_type": null,
+      "routing_decision": "ask_human",
+      "search": "none",
+      "description": "新问题兜底：登记 → 只读取证 → 人工确认 → 处理 → 复盘（按 AGENTS.md 纠错四级漏斗）",
+      "steps": [
+        {
+          "id": "register",
+          "action": "登记 ops journal（status=new_problem）",
+          "on_failure": "stop_and_report",
+          "evidence": ["journal 条目 id"]
+        },
+        {
+          "id": "collect_evidence",
+          "action": "只读收集证据（日志/配置/状态）",
+          "on_failure": "degrade",
+          "fallback": "只记录已收集到的部分，缺失标「未知」",
+          "evidence": ["证据清单"]
+        },
+        {
+          "id": "ask_human",
+          "action": "ask_human 确认处理方式与范围",
+          "on_failure": "stop_and_report",
+          "fallback": "未获确认保持只读，不做写操作",
+          "evidence": ["确认记录"]
+        },
+        {
+          "id": "handle",
+          "action": "按确认后的方式处理",
+          "on_failure": "stop_and_report",
+          "evidence": ["处理记录"]
+        },
+        {
+          "id": "retrospective",
+          "action": "按四级漏斗复盘：沉淀为脚本/单测；丢弃；写仓库 AGENTS.md；跨项目复现≥2 次提炼进 skills/",
+          "on_failure": "degrade",
+          "fallback": "暂无法沉淀 → journal 留待办",
+          "evidence": ["复盘结论与沉淀去向"]
+        }
+      ]
+    }
+  }
+}
