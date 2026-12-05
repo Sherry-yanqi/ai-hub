@@ -309,6 +309,15 @@ def normalize_record(raw: Any) -> Dict[str, Any]:
     return rec
 
 
+def append_alert_event(alert: dict) -> Path:
+    """Thin wrapper: write an alert into var/alerts/inbox.json via alerts_inbox."""
+    try:
+        import alerts_inbox
+    except ImportError as exc:  # pragma: no cover
+        raise RuntimeError("alerts_inbox unavailable") from exc
+    return alerts_inbox.append_alert(alert)
+
+
 def append_record(raw: Any) -> Path:
     """追加一条记录：O_APPEND 单行写 + flock 互斥，写后确保 600。"""
     rec = normalize_record(raw)

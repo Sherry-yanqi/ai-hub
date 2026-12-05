@@ -600,6 +600,18 @@ class WebhookLedgerTests(unittest.TestCase):
         self.assertTrue(accepted["release_accepted"])
         self.git.remote = SHA_B
         self.deploy(SHA_B, "delivery-bbb")
+        auth = self.tmp / "rollback-auth.json"
+        auth.write_text(json.dumps({
+            "target_sha": SHA_A,
+            "source_sha": SHA_B,
+            "reason": "ledger-test",
+            "task_id": "ledger-task",
+            "expires_at": 9999999999,
+            "operator": "tester",
+            "status": "pending",
+        }), encoding="utf-8")
+        os.environ["AI_HUB_ROLLBACK_AUTH_PATH"] = str(auth)
+        self.addCleanup(lambda: os.environ.pop("AI_HUB_ROLLBACK_AUTH_PATH", None))
         rolled = self.service.rollback("ai-hub")
         self.assertTrue(rolled["commit_landed"])
         self.assertEqual(self.git.head, SHA_A)

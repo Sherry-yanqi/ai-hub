@@ -1,0 +1,4 @@
+# Bootstrap required: 运维负责人/owner must initialize trusted human reviewer accounts.
+# Do not treat this empty file as an approved trust root.
+# Format (one account login per line), after bootstrap:
+# github-login

@@ -57,6 +57,36 @@ SENSITIVE_TEXT = (
 )
 
 
+def require_ledger_or_exit():
+    """Phase-1: no valid ledger snapshot => refuse with zero external requests."""
+    if os.environ.get("AI_HUB_SKIP_MODEL_GATE", "").strip() == "1":
+        return {"ok": True, "decision": "proceed", "reason": "skip_gate", "exit_code": 0}
+    scripts = Path(__file__).resolve().parents[2] / "scripts"
+    if str(scripts) not in sys.path:
+        sys.path.insert(0, str(scripts))
+    try:
+        import model_gate_adapter as mga
+    except ImportError as exc:
+        print(f"model gate unavailable: {exc}", file=sys.stderr)
+        raise SystemExit(3)
+    ledger_path = os.environ.get("AI_HUB_QUOTA_LEDGER_JSON", "").strip()
+    ledger = None
+    if ledger_path:
+        try:
+            ledger = json.loads(Path(ledger_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            print("invalid ledger snapshot; refusing external model request", file=sys.stderr)
+            raise SystemExit(3)
+    else:
+        print("missing ledger snapshot; refusing external model request", file=sys.stderr)
+        raise SystemExit(3)
+    result = mga.check_model_request("review", ledger)
+    if not result.get("ok"):
+        print(f"model gate denied: {result.get('decision')} {result.get('reason')}", file=sys.stderr)
+        raise SystemExit(int(result.get("exit_code") or 3))
+    return result
+
+
 class ReviewBudgetExceeded(Exception):
     pass
 
@@ -342,6 +372,7 @@ def update_comment(repo_url, pr_number, token, provider, sections, head_sha):
 
 
 def main(argv=None):
+    require_ledger_or_exit()
     parser = argparse.ArgumentParser(description="Review a GitHub pull request")
     parser.add_argument("--pr", type=int)
     parser.add_argument("--provider", choices=("auto", *PROVIDERS), default="auto")

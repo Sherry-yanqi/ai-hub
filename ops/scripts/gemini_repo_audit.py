@@ -139,6 +139,29 @@ def request_audit(context, key, model):
 
 
 def main(argv=None):
+    if os.environ.get("AI_HUB_SKIP_MODEL_GATE", "").strip() != "1":
+        scripts = Path(__file__).resolve().parents[2] / "scripts"
+        if str(scripts) not in sys.path:
+            sys.path.insert(0, str(scripts))
+        try:
+            import model_gate_adapter as mga
+            mga.load_quota_registry()
+            ledger = None
+            ledger_path = os.environ.get("AI_HUB_QUOTA_LEDGER_JSON", "").strip()
+            if ledger_path:
+                import json as _json
+                ledger = _json.loads(Path(ledger_path).read_text(encoding="utf-8"))
+            decision = mga.check_model_request("audit", ledger)
+            if not decision.get("ok"):
+                print(
+                    f"model gate blocked gemini_repo_audit: {decision.get('decision')} {decision.get('reason')}",
+                    file=sys.stderr,
+                )
+                return 3
+        except Exception as exc:
+            print(f"model gate blocked gemini_repo_audit: {exc}", file=sys.stderr)
+            return 3
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="离线列出将发送的文件和上下文字符数")
     args = parser.parse_args(argv)
