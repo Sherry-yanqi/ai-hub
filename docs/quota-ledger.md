@@ -45,6 +45,8 @@
 
 以账本为登记与对账源；observer 为驾驶舱展示快照。本轮不对齐改代码 PROVIDERS，只做文档/配置映射。
 
+**口径统一结论**：任何路由/门禁只读账本；observer 数值仅展示，不参与 gate 判定；observer 的 gemini 映射到账本 `gemini_web` + `gemini_subscription`，均为禁用出口（Gemini/ChatGPT 管家约束禁用，仅宪睿点名审阅例外）。
+
 - **账本 7 条**（`quota_ledger.py` PROVIDERS）：muse, antigravity, gemini_web, gemini_subscription, deepseek, qwen_token_plan, chatgpt
 - **observer 6 条**（`quota_observer.py` PROVIDERS）：deepseek, qwen_token_plan, codex, grok, gemini, antigravity
 

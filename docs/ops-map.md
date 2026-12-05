@@ -166,6 +166,35 @@
 - 入口：该文件无 argparse、无 `main()`，不是可独立执行的抓取 CLI；由 `scripts/dashboard_api.py` 在请求体 `trigger` 为 `operator_click` 时调用 `interactive_deep_dive()`；其他触发会被拒绝。
 - 调度状态：仓内文件存在，本次只读 crontab 未见对应行。
 
+### 固定执行流程（command_playbook）
+
+- 仓库路径：`scripts/command_playbook.py`、`config/command_playbooks.json`、`docs/command-playbooks.md`
+- 入口：`python3.11 scripts/command_playbook.py classify "<命令原文>"`（参数以脚本 `--help` 为准）
+- 调度状态：按需调用；无 cron 绑定。
+- 禁止项：不按余量静默切流；未登记命令类型走 new_problem 兜底并 ask_human，不得猜测执行；搜索默认 `none`。
+
+### 全程记录（ops_journal，本机）
+
+- 仓库路径：`scripts/ops_journal.py`、`docs/ops-journal.md`
+- 入口：`python3.11 scripts/ops_journal.py append|weekly-summary|redact-file`
+- 运行位置与机器路径（约定，未经单独复核，复核到期日 2026-12-18）：本工具在贾维斯（Grok Bot）所在的工作机（box）运行，不在 ECS 上运行；记录目录缺省 `/workspace/ops-journal`（box 口径），可用环境变量 `AI_HUB_OPS_JOURNAL_DIR` 覆盖；如将来在 ECS 运行，必须用该环境变量指向 `/home/lixianrui/vault/` 下目录（如 `/home/lixianrui/vault/ops-journal`），不进公开仓库。
+- 调度状态：追加为按需执行；周汇总定时任务由贾维斯在本仓库之外建立，本仓库不加 crontab。
+- 禁止项：记录与周报文件不进 Git；未脱敏内容不外发外部模型或聊天。
+
+### Vault 备份（vault_backup，未定时）
+
+- 仓库路径：`ops/scripts/vault_backup.py`
+- 入口：`python3.11 ops/scripts/vault_backup.py`（参数以脚本 `--help` 为准）
+- 调度状态：当前未配定时 cron，仅手工/按需执行；恢复步骤仍见 `ops/docs/BACKUP_RESTORE.md`。
+- 禁止项：备份产物不进公开仓库；不打印或复制凭据内容；接入定时任务需宪睿单独批准。
+
+### webhook systemd 模板（未安装）
+
+- 仓库路径：`ops/templates/systemd/ai-hub-webhook-deploy.service.example`、`ops/docs/WEBHOOK_SYSTEMD.md`
+- 现状：`scripts/webhook_deploy.py` 目前不是 systemd 托管，由 crontab `@reboot setsid` 拉起；崩溃后无自动拉起。
+- 已知排队放大风险（非自动去重）：重投同一 delivery 会再次进入等锁流程，重投 N 次可能依次等锁 120s×N；补偿用 `scripts/webhook_deploy.py compensate`（步骤见 `ops/docs/WEBHOOK_SYSTEMD.md`）。
+- 禁止项：安装 systemd 单元、修改 crontab 需宪睿单独批准；模板保持 `.example` 脱敏，不写入真实服务名与令牌。
+
 ## 3. ECS 常用只读检查与服务管理位置
 
 下列部分路径已由 2026-12-04 23:42–23:45（北京时间）只读复核更新，未登录 ECS 主机做现场核实的仍标「未知」。

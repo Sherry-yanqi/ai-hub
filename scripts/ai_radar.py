@@ -84,9 +84,23 @@ def render_report(candidates: list[dict], sources: list[str], warnings: list[str
 
 
 def write_archive(path: Path, queries: list[str], source_names: list[str], candidates: list[dict]) -> None:
+    import os
+    import tempfile
+
     payload = {"fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "queries": queries, "sources": source_names, "count": len(candidates), "candidates": candidates}
     guard_outbound(payload, channel="archive_export")
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    text = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    staging = None
+    try:
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as handle:
+            staging = Path(handle.name)
+            handle.write(text)
+        os.replace(staging, path)
+    finally:
+        if staging is not None:
+            staging.unlink(missing_ok=True)
 
 
 def run_radar(source_names: list[str], top: int, summarize_cmd: str | None = None, dry_run: bool = False, queries: list[str] | None = None, days: int = 14, archive_out: Path | None = None) -> tuple[str, int, list[str]]:

@@ -28,8 +28,9 @@
   - 采集、去重、统计、格式转换与校验：本地确定性 Python 脚本优先。
   - 公开或彻底脱敏的重型调研与归纳：百炼千问（Token Plan）优先。
   - 代码编写与架构重构：Codex / Muse 优先，**严禁直推 `main` 分支**，必须通过特性分支提交 PR；禁止自己写代码自己评审后直接上线。
-  - Grok Bot（微信端）：仅做轻量路由、脚本触发与短结论验收，不做长文重度推理。
+  - Grok Bot（贾维斯入口；微信入口已于 2026-12-02 取消）：仅做轻量路由、脚本触发与短结论验收，不做长文重度推理。
 - **预算与异常处理**：遇额度未知、预算耗尽或限流时保守暂停，不自动付费、不自动升级、不擅自切换未授权模型；未知用量必须记为 `null`/缺测，严禁用 `0` 冒充。
+- **出口与搜索配置真源**：`config/model_routing_policy.json`（经 `scripts/model_routing.py` gate 读取，决策 proceed/stop/ask_human）、`config/search_policy.json`（默认 `none`，不搜索）、`config/quota_provider_registry.json`（`auto_routing.enabled=false`，无静默自动切流）、`config/command_playbooks.json`（固定执行流程与失败处理）。Token Plan 用完改走 DeepSeek 必须人工确认；账本（Ledger）是登记与对账真源，观测面板（Observer）只做驾驶舱展示、不参与门禁判定。
 
 ## 4. 标准化技能库索引（`skills/`）
 执行对应任务前必须先读取技能说明并严格遵循其边界：
@@ -73,3 +74,5 @@
 - 已排期、尚未实施的事项写在 [`docs/system-upgrade-plan.md`](docs/system-upgrade-plan.md)。
 - 该文件里的条目，在单独落地并通过各自验收标准之前，不构成现行规则。
 - 跨模块定位先查 [`docs/ops-map.md`](docs/ops-map.md)。地图只索引路径、入口和禁止项，不复制操作步骤，也不新增生产、部署或外发权限；详细步骤仍以本文件、`ops/docs/` 和脚本入口为准。
+- 固定执行流程、失败降级与新问题兜底见 [`docs/command-playbooks.md`](docs/command-playbooks.md)。
+- 全程运维记录（只存本机、不进公开仓）与周汇总见 [`docs/ops-journal.md`](docs/ops-journal.md)。

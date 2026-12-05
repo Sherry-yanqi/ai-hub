@@ -8,6 +8,7 @@ An older target cannot move a newer checkout backwards.
 """
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import hmac
 import json
@@ -16,6 +17,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -76,8 +78,11 @@ DEPLOY_REASONS = frozenset({
     "repo_not_ready",
     "deploy_failed",
     "already_landed",
+    "deploy_locked",
 })
 ACTIONS = frozenset({"deploy", "rollback", "compensate"})
+DEFAULT_DEPLOY_LOCK_PATH = Path("/home/lixianrui/vault/logs/webhook_deploy.lock")
+DEFAULT_DEPLOY_LOCK_TIMEOUT = 120.0
 
 
 def load_secret() -> str:
@@ -267,6 +272,72 @@ class RepoLocks:
                 lock = threading.Lock()
                 self._locks[repo] = lock
             return lock
+
+
+class NullDeployLock:
+    """进程内空锁，便于测试或未注入跨进程锁的库调用。"""
+
+    def acquire(self) -> bool:
+        return True
+
+    def release(self) -> None:
+        return None
+
+
+class DeployFileLock:
+    """基于 fcntl.flock 的跨进程部署互斥锁。"""
+
+    def __init__(self, path=None, timeout=None, *, sleep_interval: float = 0.05, clock=None, sleep=None):
+        raw_path = path if path is not None else os.environ.get("AI_HUB_DEPLOY_LOCK", "").strip()
+        self.path = Path(raw_path) if raw_path else DEFAULT_DEPLOY_LOCK_PATH
+        raw_timeout = timeout if timeout is not None else os.environ.get("AI_HUB_DEPLOY_LOCK_TIMEOUT", "").strip()
+        try:
+            self.timeout = float(raw_timeout) if raw_timeout not in (None, "") else DEFAULT_DEPLOY_LOCK_TIMEOUT
+        except ValueError:
+            self.timeout = DEFAULT_DEPLOY_LOCK_TIMEOUT
+        if self.timeout < 0:
+            self.timeout = 0.0
+        self._handle = None
+        self._clock = clock or time.monotonic
+        self._sleep = sleep or time.sleep
+        self._sleep_interval = sleep_interval if sleep_interval > 0 else 0.05
+
+    def acquire(self) -> bool:
+        if self._handle is not None:
+            return True
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            handle = self.path.open("a", encoding="utf-8")
+        except OSError:
+            return False
+        deadline = self._clock() + self.timeout
+        while True:
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                self._handle = handle
+                return True
+            except OSError:
+                remaining = deadline - self._clock()
+                if remaining <= 0:
+                    try:
+                        handle.close()
+                    except OSError:
+                        pass
+                    return False
+                self._sleep(min(self._sleep_interval, remaining))
+
+    def release(self) -> None:
+        if self._handle is None:
+            return
+        try:
+            fcntl.flock(self._handle.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            pass
+        try:
+            self._handle.close()
+        except OSError:
+            pass
+        self._handle = None
 
 
 def default_run_git(repo_dir: Path, args: list[str]):
@@ -481,6 +552,7 @@ class DeployService:
         clock=None,
         max_body: int = MAX_BODY_BYTES,
         work_ledger=None,
+        deploy_lock_factory=None,
     ) -> None:
         self.store = store
         self.repos = dict(repos or REPO_PATHS)
@@ -494,6 +566,7 @@ class DeployService:
         self.clock = clock or (lambda: datetime.now(timezone.utc))
         self.max_body = max_body
         self.work_ledger = work_ledger
+        self.deploy_lock_factory = deploy_lock_factory or NullDeployLock
         self._ledger_seq = 0
 
     def _now(self) -> datetime:
@@ -576,12 +649,27 @@ class DeployService:
             target = _is_sha(current.get("last_accepted_sha"))
             if target is None:
                 return {"ok": False, "reason": "no_accepted_version", "release_accepted": False}
-            result = self._deploy_and_record(repo, target, mode="rollback", delivery_id=None, action="rollback")
+            lock = self.deploy_lock_factory()
+            if not lock.acquire():
+                self.log(f"WARN repo {repo} deploy_locked")
+                result = _failure("deploy_locked", result="held")
+                return {**result, "ok": False, "release_accepted": False}
+            try:
+                result = self._deploy_and_record(repo, target, mode="rollback", delivery_id=None, action="rollback")
+            finally:
+                lock.release()
             return {**result, "ok": result.get("commit_landed") is True, "release_accepted": False}
 
     def _run_locked(self, repo: str, target_sha: str, *, mode: str, delivery_id: str | None, action: str) -> dict:
         with self.locks.lock_for(repo):
-            return self._deploy_and_record(repo, target_sha, mode=mode, delivery_id=delivery_id, action=action)
+            lock = self.deploy_lock_factory()
+            if not lock.acquire():
+                self.log(f"WARN repo {repo} deploy_locked")
+                return _failure("deploy_locked", result="held")
+            try:
+                return self._deploy_and_record(repo, target_sha, mode=mode, delivery_id=delivery_id, action=action)
+            finally:
+                lock.release()
 
     def _deploy_and_record(self, repo: str, target_sha: str, *, mode: str, delivery_id: str | None, action: str) -> dict:
         started = self._now()
@@ -785,6 +873,7 @@ def build_service() -> DeployService:
     return DeployService(
         DeliveryStore(Path(configured) if configured else DEFAULT_DEPLOY_STATE),
         work_ledger=ledger,
+        deploy_lock_factory=DeployFileLock,
     )
 
 
@@ -822,7 +911,11 @@ def main(argv: list[str] | None = None) -> int:
     code = run_maintenance(args, service)
     if code is not None:
         return code
-    server = HTTPServer((BIND_ADDRESS, BIND_PORT), Handler)
+    try:
+        server = HTTPServer((BIND_ADDRESS, BIND_PORT), Handler)
+    except OSError as exc:
+        log_msg(f"ERROR webhook_deploy bind_failed address=127.0.0.1:8765 error={exc.strerror or exc}")
+        return 3
     server.service = service
     server.max_body = MAX_BODY_BYTES
     log_msg("INFO webhook_deploy listening on 127.0.0.1:8765")

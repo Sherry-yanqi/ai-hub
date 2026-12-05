@@ -1,0 +1,26 @@
+
+# ai-hub webhook deploy 监听服务示例。
+# 本文件不包含密钥；GitHub webhook 密钥仍由脚本自行读取 vault/.env。
+
+[Unit]
+Description=AI Hub webhook deploy listener
+Before=crond.service
+After=network.target local-fs.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=lixianrui
+WorkingDirectory=/home/lixianrui/ai-hub
+Environment=AI_HUB_WORK_LEDGER_PATH=/home/lixianrui/vault/ledger/work_ledger.sqlite
+Environment=AI_HUB_WORK_LEDGER_PLATFORM=ecs
+ExecStart=/home/lixianrui/ai-hub/.venv/bin/python /home/lixianrui/ai-hub/scripts/webhook_deploy.py
+Restart=on-failure
+RestartSec=5
+MemoryMax=128M
+CPUQuota=50%
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
