@@ -253,9 +253,60 @@ P0 级硬锁，与上一条并列。任何助手或人在口头或书面声明�
 - 驾驶舱截图验收通过，门禁 `check_completion_gate.sh` 与 `check_visual_acceptance.sh` 通过。
 - 线上验活：部署后 `quota_status` 接口返回 7 条账本记录，千问首条与官方页面快照一致。
 
+## 架构整改 round2（2026-12-05）
+
+本节登记 2026-12-05 落地的集中整改。依据：上一轮 ChatGPT/Gemini 架构审阅意见、《偏好总结》、以及 2026-12-05 10:39–10:45（北京时间）现状只读核查。10:39 现状为改码前快照；下列证据以 PR #63 / main=ee39bdaf 为准。改动统一走 PR #63（CI `validate` 运行 47475352618 通过，squash 合入 `ee39bdafc58e979d28202e857a4bbf2ee5d767b0`），并于当日 11:51–11:52 在 ECS 部署验活；仓库 main、ECS 工作区 HEAD、驾驶舱 `startup_version_id` 三方一致，均为 `ee39bdaf`。
+
+本节为「计划 + 整改登记」双用文档：已上线项只登记本轮证据，未做/待批条目继续作为计划项。本节条目状态统一为：「已上线（待终审）/部分/计划中/需批准/未做/未核到」；凡标「已上线（待终审）」者，均指已上线，待 ChatGPT/Gemini 终审。完成声明须三处对账齐备，机制见 `AGENTS.md` §8 与 `check_completion_gate.sh`（已在仓库）；在两家复审均无异议之前，本节任何条目都不声明完成。
+
+本轮整改边界：未改 Caddy、LiteLLM 配置、`.env`、crontab；凡需要改这些的，只写入下方「未做 / 待批条目」。
+
+#### 已上线项
+
+- webhook 纳入 systemd 托管并观测到单实例：按 `ops/templates/systemd/` 模板安装 `/etc/systemd/system/ai-hub-webhook-deploy.service` 并 enable；停旧 `@reboot setsid` 进程后由 systemd 拉起（is-active=active，NRestarts=0），监听 127.0.0.1:8765，未签名 POST 返回 401。按 crontab `@reboot` 同一命令手工再起第二个实例 → 退出码 3（`bind_failed … Address already in use`），systemd 实例不受影响（MainPID 不变、NRestarts=0）。当前单实例由 systemd + 端口占用 fail-fast 共同观测到；crontab `@reboot` 冗余行未删，属于待批清理项，未删除前不构成机制级单实例保证。可核锚点：验活记录中的 `systemctl is-active ai-hub-webhook-deploy.service`、`systemctl show ai-hub-webhook-deploy.service -p NRestarts`；另以 `crontab -l | grep webhook_deploy` 仍可 grep 到原 `webhook_deploy` 启动行，证明该行未删。
+- 路由 gate：`scripts/model_routing.py` 接入门禁——未映射/未登记的任务类型不再静默落到 `priority_order[0]`，一律转人工；额度快照过期/未登记任务已改为按缺测（null）处理，缺测保守停。可核锚点：`config/quota_provider_registry.json` 中 `auto_routing.enabled=false`；`config/model_routing_policy.json` 中 `deepseek_human_confirm_required=true`；`config/search_policy.json` 中 `default_strategy=none`；ECS 烟测：`model_routing gate research`（未传账本）→ 退出码 3。`auto_routing.enabled` 保持 false，DeepSeek 保持人工确认，搜索保持默认 none。
+- command_playbooks 固定执行流程：`config/command_playbooks.json` + `scripts/command_playbook.py` 提供命令分类与固定流程。可核锚点：`config/command_playbooks.json` 包含 `version`、`default_playbook`、`classify_rules` 字段；`tests/test_command_playbook.py` 覆盖分类与停止入口；可重放命令：`python3.11 -m unittest discover -s tests`；ECS 烟测 `command_playbook classify「停」` → `stop`，「停止」命令即时生效有固定入口。
+- ops_journal：运维日志已上线（待终审），证据锚点：`scripts/ops_journal.py`、`docs/ops-journal.md`、`tests/test_ops_journal.py`；可重放命令：`python3.11 -m unittest discover -s tests`；记录命令、处理路径与结果，供追溯。
+- vault_backup 工具：Vault 备份工具已上线（待终审），证据锚点：`ops/scripts/vault_backup.py`、`tests/test_vault_backup.py`、`ops/docs/BACKUP_RESTORE.md`；可重放命令：`python3.11 -m unittest discover -s tests`；定时备份尚未配置（见下方待批条目）。
+- ai_radar 原子写入：`scripts/ai_radar.py` 已用 `NamedTemporaryFile` + `os.replace` 原子写入（可用 `git show main:scripts/ai_radar.py | grep -n "os.replace"` 验证），与 quota_ledger、collect_status、review_queue、trendradar_to_dashboard 口径一致。
+- 口径统一：`AGENTS.md` §3「出口与搜索配置真源」与「贾维斯入口」、§9 索引 `docs/command-playbooks.md` / `docs/ops-journal.md`；账本为真源、Observer 只展示。可重放核对（须先 `git rev-parse HEAD`/`git rev-parse main` 均为 ee39bdaf，或改用 `git show main:`）：`git show main:AGENTS.md | sed -n "26,40p"`；`git show main:config/model_routing_policy.json | python3.11 -c "import sys,json; r=json.load(sys.stdin); assert r['deepseek_human_confirm_required'] is True"`；`git show main:config/search_policy.json | python3.11 -c "import sys,json; s=json.load(sys.stdin); assert s.get('default_strategy')=='none'"`；`git show main:config/quota_provider_registry.json | python3.11 -c "import sys,json; q=json.load(sys.stdin); assert q['auto_routing']['enabled'] is False; print('ok')"`；`git show main:docs/quota-ledger.md | rg -n "真源|Observer|缺测|null"`。（状态：已上线（待终审））
+- ECS 验活要点：驾驶舱平滑重启，`/api/dashboard/health` 返回 200，`startup_version_id=ee39bdaf…`、`started_at` 11:51:43（UTC+8）；主机内存 available 909 MiB；PR #63 `validate` 通过，全量单测 796 passed，来源为本地 `python3.11 -m unittest discover -s tests` 与 PR #63 CI `validate`（Actions run 47475352618）；如材料中出现 705 passed，对应改码前现状快照，不与本轮 796 passed 混算；DeepSeek 三轮审阅最终结论 AGREE。（说明：DeepSeek AGREE 仅指代码/规划审阅一致，不等于 ChatGPT/Gemini 终审已通过。）
+
+#### 未做 / 待批条目
+
+- 删除 crontab `@reboot` webhook 启动行（须宪睿批准）：systemd 托管与重复实例退出码 3 已观测到；旧行属冗余旁路；未删除前不构成机制级单实例保证。crontab 属生产配置，未经批准不得修改。
+- Vault 备份定时（须宪睿批准）：vault_backup 工具已上线（待终审），挂载定时需要修改 crontab。
+- LiteLLM 未停（须宪睿先确认 Coze 网关是否弃用）：`ai-api-gateway-gateway-1`（LiteLLM v1.106.7，543/768 MiB）仍在运行；Caddy 配置层鉴权反代仍指向 127.0.0.1:4000；近 14 天日志仅 1 次 GET /v1/models 返回 400，无成功业务调用证据；停容器涉及 Caddy/LiteLLM 配置变更，均须批准。
+- cron 失败告警汇总：cron 输出只写日志文件，`system_status` 只采集日志新鲜度；锁/超时已有，失败告警与汇总机制未上线；两类事项分开表述，不混算完成。
+- 模型调用入口未全量接门禁：`qwen_curate`、`qwen_deep_dive`、`ops/scripts/gemini_repo_audit`、`buildlog_to_content`、`update_sector_card`、`.github/scripts/pr_review.py` 尚未接入 `model_routing` gate；当前靠规范与人工确认约束。
+- webhook 重投排队放大风险：GitHub 重投投递在单实例串行处理下可能排队放大；限流与排队策略未做。
+- 历史回溯覆盖不全：仅覆盖本段命令 t751u–t763u 与持久记忆；t1u–t750u 无法读取，不作补写（未核到不冒充）。
+
+#### 流程与计划中条目
+
+- 审阅流程：流程执行中。本轮外发审阅材料、逐条回应表与本文档共同提交复审；机制文件可写 `BRIEFING/template.md`、`docs/review-process.md`，当前状态不标已上线。
+- 登录复用省用量：计划中。目标是在复审/外发流程中复用登录态与材料，减少重复模型用量；机制文件可写 `docs/review-login-reuse.md`，当前状态不标已上线。
+- 每周记录汇总与优化：计划中。目标是按周汇总用量、失败与优化项；机制文件可写 `docs/usage-weekly-review.md`，当前状态不标已上线。
+
+## 依据宪睿偏好的规划调整
+
+依据《偏好总结》（覆盖 t751u–t763u 与持久记忆，2026-12-05）将偏好落成以下规划条目。状态词与上方一致：已上线（待终审）/部分/计划中/需批准/未做/未核到/流程执行中；本节条目同样不在两家复审无异议前声明完成。
+
+- 入口轻调度：入口只做轻量派单、短验收与状态汇报，不做长推理。对应机制/文件：`AGENTS.md` §3 职责分工、`config/command_playbooks.json`。可核锚点：`config/command_playbooks.json` 的 `version`/`default_playbook`/`classify_rules` 字段、`tests/test_command_playbook.py`、ECS 烟测 `command_playbook classify「停」` → `stop`。（状态：已上线（待终审））
+- 重活外包：重活、分析复核交千问、Muse 等执行端，入口只派单、验收、看最终结论。对应机制/文件：`AGENTS.md` §3（本地脚本 → 千问 Token Plan → Codex/Muse → Grok Bot 轻量）。可核锚点：`AGENTS.md` §3 派单顺序段落；`scripts/model_routing.py` gate 对未登记任务转人工，防止入口静默直发重活。（状态：已上线（待终审））
+- 能脚本不走模型：确定性工作优先独立本地脚本。对应机制/文件：`scripts/model_routing.py` gate（本地优先、未登记任务类型转人工）、`config/model_routing_policy.json`。可核锚点：`config/model_routing_policy.json` 的人工确认与保守停字段；ECS 烟测 `model_routing gate research`（未传账本）→ 退出码 3。（状态：已上线（待终审））
+- 停止即时生效：「停 / 停止」立即中止，停止后不再派单、不动仓库与 ECS。对应机制/文件：`config/command_playbooks.json` stop 流程。可核锚点：`classify_rules` 将「停/停止」归类为 `stop`；`tests/test_command_playbook.py`；ECS 烟测 classify「停」→stop。（状态：已上线（待终审））
+- 三态区分：区分「完成 / 待审 / 未核到」；缺测记 null/缺失，不用 0 冒充、不编造。对应机制/文件：`AGENTS.md` §8、`ops/scripts/check_completion_gate.sh`、`docs/quota-ledger.md`。可核锚点：`git show main:AGENTS.md | sed -n "62,70p"`；`git show main:ops/scripts/check_completion_gate.sh | head -20`；`git show main:docs/quota-ledger.md | rg -n "null|缺测|真源"`（main=ee39bdaf）。（状态：已上线（待终审））
+- 完成门禁：声明完成必须同时具备 CI 绿、部署验活、文档同步三处对账证据，禁止凭文档快照报完成。对应机制/文件：`AGENTS.md` §8、`ops/scripts/check_completion_gate.sh`（见上方 P0 完成声明门禁条目）。可核锚点：`AGENTS.md` §8 三处对账段落与 `ops/scripts/check_completion_gate.sh` 同在仓库内。（状态：已上线（待终审））
+- 派单透明：派单可见、交卷完整摘要不截断、执行留痕。对应机制/文件：review_queue 原子写入、`scripts/ops_journal.py`；Muse 交卷卡片「完整摘要与链接内联」在本轮材料中未核到具体清单编号，标为需补充。可核锚点：`scripts/ops_journal.py`、`tests/test_ops_journal.py`。（状态：部分）
+- 审阅流程：千问修改 → DeepSeek 多轮审阅至一致 → 网页提交 ChatGPT 与 Gemini 审阅 → 两家均无异议才算过关；每轮按上一轮意见补齐材料。对应机制/文件：`BRIEFING/responses.md` 逐条回应表与本轮外发审阅材料。（状态：流程执行中）
+- 搜索默认不搜：搜索可配置且默认 none，按命令内容决定是否搜索，交互式搜索不作为稳定抓取通路。对应机制/文件：`config/search_policy.json`。可核锚点：`default_strategy=none`；`AGENTS.md` §3 出口与搜索配置真源段落同口径。（状态：已上线（待终审））
+- 登录复用省用量：优先已保存登录的 Gemini / ChatGPT 网页，不重复尝试受地区限制的官方 API，不重复摸索登录路径，路径对宪睿透明。对应机制/文件：技能化记录尚未入库，当前为对话侧约定。（状态：计划中）
+- 每周记录汇总与优化：命令、处理路径、结果每周汇总，并定期产出架构优化建议。对应机制/文件：ops_journal 记录底座已具备；每周汇总与外部模型优化建议尚未形成固定机制。可核锚点：`scripts/ops_journal.py`、`tests/test_ops_journal.py` 仅证明记录底座；每周汇总不标已上线。（状态：计划中）
+
 ## 本次文档的范围
 
-计划只登记尚未实施的事项。2026-12-02 写入上述四项时，已在 `README.md`、`AGENTS.md` 放上入口。同日修订补上实施顺序，并收紧各项验收，仍然只改这份计划。页面、业务脚本、工作流、分支保护和线上配置保持原样。
+本文档兼作计划与整改登记：尚未实施事项继续登记为计划/需批准/未做；已有材料支撑的已上线整改可在对应 round 章节登记，并必须附可重放证据锚点。2026-12-02 写入上述四项时，已在 `README.md`、`AGENTS.md` 放上入口。同日修订补上实施顺序，并收紧各项验收，仍然只改这份计划。页面、业务脚本、工作流、分支保护和线上配置保持原样。
 
 2026-12-02 结合 DeepSeek 评审意见修订优先级与验收细则。
 
