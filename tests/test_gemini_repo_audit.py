@@ -23,7 +23,8 @@ class GeminiRepoAuditTests(unittest.TestCase):
         self.write("scripts/example.py", "print('public fixture')")
         self.git("add", "--", "AGENTS.md", "scripts/example.py")
         self.enterContext(patch.object(audit, "ROOT", self.workspace))
-        self.enterContext(patch.dict(os.environ, {}, clear=True))
+        # clear=True 会抹掉全部环境变量；门禁跳过标记必须一并放进 patch.dict
+        self.enterContext(patch.dict(os.environ, {"AI_HUB_SKIP_MODEL_GATE": "1"}, clear=True))
         self.opener = self.enterContext(patch.object(audit, "build_opener"))
 
     def git(self, *args):

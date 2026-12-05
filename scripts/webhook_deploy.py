@@ -56,7 +56,11 @@ ZERO_SHA = "0" * 40
 DELIVERY_ID_RE = re.compile(r"[A-Za-z0-9._-]{8,128}")
 EVENT_RE = re.compile(r"[A-Za-z_]{1,32}")
 
-DISPOSITIONS = frozenset({"queued", "ignored", "closed"})
+
+class DeliveryStateError(Exception):
+    """State file exists but is unreadable, corrupt, or schema-invalid."""
+
+DISPOSITIONS = frozenset({"queued", "ignored", "closed", "already_landed"})
 IGNORE_REASONS = frozenset({"repository_identity", "target_branch", "target_sha"})
 DEPLOY_RESULTS = frozenset({
     "landed", "mismatch", "failed", "rejected_rollback", "held", "already_landed",
@@ -79,6 +83,15 @@ DEPLOY_REASONS = frozenset({
     "deploy_failed",
     "already_landed",
     "deploy_locked",
+    "state_corrupt",
+    "rollback_unauthorized",
+    "no_auth_configured",
+    "auth_unreadable",
+    "auth_invalid",
+    "auth_not_pending",
+    "auth_target_mismatch",
+    "auth_expired",
+    "auth_consume_failed",
 })
 ACTIONS = frozenset({"deploy", "rollback", "compensate"})
 DEFAULT_DEPLOY_LOCK_PATH = Path("/home/lixianrui/vault/logs/webhook_deploy.lock")
@@ -181,12 +194,22 @@ class DeliveryStore:
             return self._read()
 
     def _read(self) -> dict:
+        if not self.path.exists():
+            return empty_state()
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return empty_state()
+            raw_text = self.path.read_text(encoding="utf-8")
+            raw = json.loads(raw_text)
+        except (OSError, ValueError, TypeError) as exc:
+            raise DeliveryStateError(f"state unreadable or corrupt: {exc}") from exc
         if not isinstance(raw, dict):
-            return empty_state()
+            raise DeliveryStateError("state root is not an object")
+        schema = raw.get("schema")
+        if schema is not None and schema != 1:
+            raise DeliveryStateError(f"unsupported schema: {schema}")
+        if "deliveries" in raw and not isinstance(raw.get("deliveries"), dict):
+            raise DeliveryStateError("deliveries is not an object")
+        if "repos" in raw and not isinstance(raw.get("repos"), dict):
+            raise DeliveryStateError("repos is not an object")
         deliveries = raw.get("deliveries") if isinstance(raw.get("deliveries"), dict) else {}
         repos = raw.get("repos") if isinstance(raw.get("repos"), dict) else {}
         clean_deliveries = {}
@@ -223,6 +246,18 @@ class DeliveryStore:
             existing = state["deliveries"].get(delivery_id)
             if isinstance(existing, dict):
                 return "existing", existing
+            target_sha = _is_sha(record.get("target_sha"))
+            repo_name = record.get("repo")
+            if target_sha and isinstance(repo_name, str):
+                repo_state = state.get("repos", {}).get(repo_name) or {}
+                landed = _is_sha(repo_state.get("landed_sha"))
+                if landed == target_sha:
+                    projected = public_delivery({**record, "disposition": "already_landed"})
+                    projected["delivery_id"] = delivery_id
+                    state["deliveries"][delivery_id] = projected
+                    if not self._write(state):
+                        return "persist_failed", {}
+                    return "created", state["deliveries"][delivery_id]
             state["deliveries"][delivery_id] = public_delivery(record)
             if not self._write(state):
                 return "persist_failed", {}
@@ -536,6 +571,49 @@ def assess_pending(repo_state: object, remote_sha: object) -> dict:
     return {"pending_deploy": True, "reason": "target_not_landed", "landed_sha": landed, "target_sha": remote}
 
 
+def _load_rollback_auth(target_sha: str) -> tuple[bool, str, dict | None, Path | None]:
+    """Validate a one-shot off-repo rollback authorization without consuming it."""
+    path_str = os.environ.get("AI_HUB_ROLLBACK_AUTH_PATH", "").strip()
+    if not path_str:
+        return False, "no_auth_configured", None, None
+    auth_path = Path(path_str)
+    try:
+        raw = json.loads(auth_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return False, "auth_unreadable", None, None
+    if not isinstance(raw, dict):
+        return False, "auth_invalid", None, None
+    if raw.get("status") != "pending":
+        return False, "auth_not_pending", None, None
+    if _is_sha(raw.get("target_sha")) != target_sha:
+        return False, "auth_target_mismatch", None, None
+    expires_at = raw.get("expires_at")
+    now_ts = time.time()
+    if isinstance(expires_at, str):
+        try:
+            expires_at = datetime.fromisoformat(expires_at.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            return False, "auth_invalid", None, None
+    if isinstance(expires_at, (int, float)) and now_ts > float(expires_at):
+        return False, "auth_expired", None, None
+    for required in ("source_sha", "reason", "task_id", "operator"):
+        if not raw.get(required):
+            return False, "auth_invalid", None, None
+    return True, "", raw, auth_path
+
+
+def _mark_rollback_auth_consumed(auth_path: Path, raw: dict) -> tuple[bool, str]:
+    payload = dict(raw)
+    payload["status"] = "consumed"
+    payload["consumed_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    try:
+        auth_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    except OSError:
+        return False, "auth_consume_failed"
+    return True, ""
+
+
+
 class DeployService:
     def __init__(
         self,
@@ -606,7 +684,12 @@ class DeployService:
             "ignore_reason": parsed.get("ignore_reason"),
             "release_accepted": False,
         }
-        outcome, stored = self.store.get_or_put(delivery_id, record)
+        try:
+            outcome, stored = self.store.get_or_put(delivery_id, record)
+        except DeliveryStateError as exc:
+            self.log(f"ERROR delivery {delivery_id} state_corrupt: {exc}")
+            self._quarantine(record.get("repo") if isinstance(record.get("repo"), str) else None)
+            return 500, {"ok": False, "error": "state_corrupt", "deploy_result": "held"}, None
         if outcome == "persist_failed":
             self.log(f"ERROR delivery {delivery_id} persist_failed")
             return 500, {"ok": False, "error": "persist_failed"}, None
@@ -615,10 +698,28 @@ class DeployService:
             self._ledger_duplicate(delivery_id)
             return 200, stored, None
         self.log(f"INFO delivery {delivery_id} {stored.get('disposition') or 'queued'}")
+        if stored.get("disposition") == "already_landed":
+            return 200, stored, None
         if stored.get("disposition") != "queued" or stored.get("repo") not in self.repos:
             return 200, stored, None
         job = {"repo": stored["repo"], "delivery_id": delivery_id, "target_sha": stored.get("target_sha"), "mode": "forward", "action": "deploy"}
         return 202, stored, job
+
+    def _quarantine(self, repo: str | None) -> None:
+        qpath = os.environ.get("AI_HUB_WEBHOOK_QUARANTINE", "").strip()
+        if not qpath:
+            return
+        try:
+            marker_path = Path(qpath)
+            marker_path.parent.mkdir(parents=True, exist_ok=True)
+            marker = {
+                "repo": repo,
+                "reason": "state_corrupt",
+                "at": self._now().isoformat(timespec="seconds"),
+            }
+            marker_path.write_text(json.dumps(marker, ensure_ascii=False) + "\n", encoding="utf-8")
+        except OSError:
+            pass
 
     def run_job(self, job: dict) -> dict:
         repo = job.get("repo")
@@ -644,11 +745,20 @@ class DeployService:
         if repo not in self.repos:
             return {"ok": False, "reason": "invalid_target", "release_accepted": False}
         with self.locks.lock_for(repo):
-            state = self.store.load()
+            try:
+                state = self.store.load()
+            except DeliveryStateError as exc:
+                self.log(f"ERROR rollback state_corrupt: {exc}")
+                self._quarantine(repo)
+                return {**_failure("state_corrupt", result="held"), "ok": False, "release_accepted": False}
             current = state["repos"].get(repo) or {}
             target = _is_sha(current.get("last_accepted_sha"))
             if target is None:
                 return {"ok": False, "reason": "no_accepted_version", "release_accepted": False}
+            ok_auth, auth_reason, auth_raw, auth_path = _load_rollback_auth(target)
+            if not ok_auth:
+                self.log(f"WARN repo {repo} rollback_unauthorized {auth_reason}")
+                return {"ok": False, "reason": auth_reason or "rollback_unauthorized", "release_accepted": False}
             lock = self.deploy_lock_factory()
             if not lock.acquire():
                 self.log(f"WARN repo {repo} deploy_locked")
@@ -656,8 +766,17 @@ class DeployService:
                 return {**result, "ok": False, "release_accepted": False}
             try:
                 result = self._deploy_and_record(repo, target, mode="rollback", delivery_id=None, action="rollback")
+            except DeliveryStateError as exc:
+                self.log(f"ERROR rollback state_corrupt: {exc}")
+                self._quarantine(repo)
+                return {**_failure("state_corrupt", result="held"), "ok": False, "release_accepted": False}
             finally:
                 lock.release()
+            if result.get("commit_landed") is True:
+                marked, mark_reason = _mark_rollback_auth_consumed(auth_path, auth_raw or {})
+                if not marked:
+                    self.log(f"WARN repo {repo} rollback_auth_consume_failed {mark_reason}")
+                    return {**result, "ok": False, "reason": mark_reason, "release_accepted": False}
             return {**result, "ok": result.get("commit_landed") is True, "release_accepted": False}
 
     def _run_locked(self, repo: str, target_sha: str, *, mode: str, delivery_id: str | None, action: str) -> dict:
@@ -668,6 +787,10 @@ class DeployService:
                 return _failure("deploy_locked", result="held")
             try:
                 return self._deploy_and_record(repo, target_sha, mode=mode, delivery_id=delivery_id, action=action)
+            except DeliveryStateError as exc:
+                self.log(f"ERROR deploy state_corrupt: {exc}")
+                self._quarantine(repo)
+                return _failure("state_corrupt", result="held")
             finally:
                 lock.release()
 

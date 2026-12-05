@@ -19,8 +19,26 @@ PR_METADATA = {**PR, "head": {"sha": HEAD_SHA}}
 REPO_URL = "https://api.github.com/repos/example/ai-hub"
 
 
-class ReviewRoutingTests(unittest.TestCase):
+
+class _GateSkipMixin:
+    """Unit tests that are not about ledger refusal skip the production gate hook."""
+
     def setUp(self):
+        os.environ["AI_HUB_SKIP_MODEL_GATE"] = "1"
+        self.addCleanup(lambda: os.environ.pop("AI_HUB_SKIP_MODEL_GATE", None))
+        patcher = patch.object(
+            pr_review,
+            "require_ledger_or_exit",
+            return_value={"ok": True, "decision": "proceed", "reason": "test-skip", "exit_code": 0},
+        )
+        self.addCleanup(patcher.stop)
+        patcher.start()
+        super().setUp()
+
+
+class ReviewRoutingTests(_GateSkipMixin, unittest.TestCase):
+    def setUp(self):
+        super().setUp()
         model = patch.object(pr_review, "call_provider", return_value="审核结果")
         self.model = model.start()
         self.addCleanup(model.stop)
@@ -87,7 +105,7 @@ class ReviewRoutingTests(unittest.TestCase):
         self.model.assert_not_called()
 
 
-class ReviewEntryPointTests(unittest.TestCase):
+class ReviewEntryPointTests(_GateSkipMixin, unittest.TestCase):
     def test_small_diff_is_kept_without_truncation(self):
         diff = "diff --git a/main.py b/main.py\n@@ -1 +1 @@\n-old()\n+new()\n"
         self.assertEqual(pr_review.prepare_diff(diff), {"diff": diff, "diff_truncated": False})

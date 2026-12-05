@@ -1,6 +1,8 @@
 
 # webhook_deploy systemd 迁移说明
 
+> 状态更正（阶段一）：`scripts/webhook_deploy.py` 已具备 DeliveryStore 去重与 DeployFileLock；不得再写「无可复用去重」。systemd 单元已在生产安装（见阶段零点五核实）；删除 crontab `@reboot` 仍须运维负责人/owner 另批，本阶段未执行。
+
 本文档只描述迁移与回滚步骤。实际启用、停用、删除 crontab 行都属于生产变更，须宪睿单独批准。
 
 **以下所有命令在宪睿批准前一律不执行，仅作步骤记录**（与 `docs/ops-map.md` 的禁止项口径一致）。

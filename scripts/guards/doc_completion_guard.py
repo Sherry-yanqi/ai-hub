@@ -35,6 +35,11 @@ DEFAULT_DOC = ROOT / "docs" / "system-upgrade-plan.md"
 HEADING_RE = re.compile(r"^(#{2,4})\s+(.+?)\s*$")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 DONE_RE = re.compile(r"^\s*(?:[-*]\s*)?(?:\*\*)?状态[：:]\s*(?:\*\*)?\s*已完成")
+ONLINE_PENDING_RE = re.compile(r"^\s*(?:[-*]\s*)?(?:\*\*)?状态[：:]\s*(?:\*\*)?\s*已上线（待终审）")
+STATUS_WHITELIST = (
+    "计划中", "进行中", "已测试", "已上线（待终审）", "已完成", "必验项未核到", "未核到", "待实施",
+)
+
 STATUS_RE = re.compile(r"^\s*(?:[-*]\s*)?(?:\*\*)?状态[：:]")
 
 # 明确的 PR 引用：`PR #37`、`PR#37`、`pull/37`、或 1–6 位数字的 `#37`（Ruleset 的 8 位 ID 不算）。
@@ -143,6 +148,9 @@ def check_text(text: str) -> tuple[list[Violation], list[str]]:
     violations: list[Violation] = []
     passed: list[str] = []
     for section in parse_sections(text):
+        if ONLINE_PENDING_RE.match(section.status_line or ""):
+            # 已上线（待终审）不是最终已完成，不进入完成放行集合。
+            continue
         if not section.completed:
             continue
         missing = missing_evidence(section)
@@ -150,7 +158,39 @@ def check_text(text: str) -> tuple[list[Violation], list[str]]:
             violations.append(Violation(section.title, section.start_line, missing))
         else:
             passed.append(section.title)
+    if passed or any(s.completed for s in parse_sections(text)):
+        ok, msg = check_alerts_inbox()
+        if not ok:
+            violations.append(Violation(f"alerts-inbox ({msg})", 0, ["ALERTS"]))
     return violations, passed
+
+
+
+def check_alerts_inbox() -> tuple[bool, str]:
+    """完成门禁读取告警收件箱；缺失/异常/未解决告警均阻断，不得视为无告警。"""
+    try:
+        import alerts_inbox
+    except ImportError:
+        scripts = Path(__file__).resolve().parents[1]
+        if str(scripts) not in sys.path:
+            sys.path.insert(0, str(scripts))
+        import alerts_inbox
+    path = alerts_inbox.inbox_path()
+    if not path.exists():
+        return False, "告警收件箱缺失，不可放行"
+    try:
+        inbox = alerts_inbox.load_inbox(path)
+        alerts_inbox.validate_inbox(inbox)
+    except alerts_inbox.AlertsInboxError as exc:
+        return False, f"告警数据异常，不可放行：{exc}"
+    except Exception as exc:  # noqa: BLE001
+        return False, f"告警数据异常，不可放行：{type(exc).__name__}"
+    unresolved = alerts_inbox.unresolved_alerts(inbox)
+    if unresolved:
+        return False, f"存在 {len(unresolved)} 条未解决告警，不可声明完成"
+    return True, "告警收件箱无可阻断项"
+
+
 
 
 # ------------------------------------------------------------------ 单任务模式

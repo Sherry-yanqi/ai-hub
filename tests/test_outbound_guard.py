@@ -45,6 +45,11 @@ def _audit_text(result) -> str:
 
 
 class OutboundGuardTests(unittest.TestCase):
+    def setUp(self):
+        import os
+        os.environ["AI_HUB_SKIP_MODEL_GATE"] = "1"
+        self.addCleanup(lambda: os.environ.pop("AI_HUB_SKIP_MODEL_GATE", None))
+
     def assert_blocked(self, payload, category, rule_id=None, *, channel="model_egress"):
         secrets = (SK, GITHUB, GOOGLE, AWS, BEARER, DOTENV, PEM, CARD, PHONE, CN_ID, PRIVATE_IP, PUBLIC_IP, IPV6)
         result = scan_outbound_payload(payload, channel=channel)

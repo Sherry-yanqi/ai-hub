@@ -188,12 +188,13 @@
 - 调度状态：当前未配定时 cron，仅手工/按需执行；恢复步骤仍见 `ops/docs/BACKUP_RESTORE.md`。
 - 禁止项：备份产物不进公开仓库；不打印或复制凭据内容；接入定时任务需宪睿单独批准。
 
-### webhook systemd 模板（未安装）
+### webhook systemd 托管（已安装；crontab @reboot 仍在）
 
-- 仓库路径：`ops/templates/systemd/ai-hub-webhook-deploy.service.example`、`ops/docs/WEBHOOK_SYSTEMD.md`
-- 现状：`scripts/webhook_deploy.py` 目前不是 systemd 托管，由 crontab `@reboot setsid` 拉起；崩溃后无自动拉起。
-- 已知排队放大风险（非自动去重）：重投同一 delivery 会再次进入等锁流程，重投 N 次可能依次等锁 120s×N；补偿用 `scripts/webhook_deploy.py compensate`（步骤见 `ops/docs/WEBHOOK_SYSTEMD.md`）。
-- 禁止项：安装 systemd 单元、修改 crontab 需宪睿单独批准；模板保持 `.example` 脱敏，不写入真实服务名与令牌。
+- 仓库路径：`ops/templates/systemd/ai-hub-webhook-deploy.service.example`、`ops/docs/WEBHOOK_SYSTEMD.md`、`scripts/webhook_deploy.py`
+- 现状（阶段零点五只读核实，2026-12-05）：`ai-hub-webhook-deploy.service` 已 enabled/active，监听 `127.0.0.1:8765`；未签名 POST `/webhook` 返回 401。DeliveryStore 去重与 DeployFileLock 已在源码接线。
+- crontab：`@reboot setsid ... webhook_deploy.py` 行**仍在**；删除该行属阶段二生产专项，须运维负责人/owner 另批，本阶段未改。
+- 合入 `main` 在连通正常时会触发自动部署；阶段一未处理触发链前不得合入 main。
+- 禁止项：未获单独批准不得改生产 unit/crontab、Caddy、LiteLLM、`.env` 或密钥；模板保持 `.example` 脱敏。
 
 ## 3. ECS 常用只读检查与服务管理位置
 

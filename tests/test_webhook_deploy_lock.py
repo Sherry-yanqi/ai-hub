@@ -1,3 +1,5 @@
+import json
+import os
 
 """webhook_deploy 部署互斥与端口绑定失败的单测。"""
 import shutil
@@ -11,6 +13,7 @@ import webhook_deploy
 
 NOW = datetime(2026, 12, 5, 2, 0, tzinfo=timezone.utc)
 SHA_A = "a" * 40
+SHA_B = "b" * 40
 
 
 class FakeLock:
@@ -107,6 +110,18 @@ class DeployLockTests(unittest.TestCase):
             state["repos"]["ai-hub"] = webhook_deploy._public_repo({"last_accepted_sha": SHA_A})
 
         self.store.update(mutate)
+        auth = self.tmp / "rollback-auth.json"
+        auth.write_text(json.dumps({
+            "target_sha": SHA_A,
+            "source_sha": SHA_B,
+            "reason": "lock-test",
+            "task_id": "lock-task",
+            "expires_at": 9999999999,
+            "operator": "tester",
+            "status": "pending",
+        }), encoding="utf-8")
+        os.environ["AI_HUB_ROLLBACK_AUTH_PATH"] = str(auth)
+        self.addCleanup(lambda: os.environ.pop("AI_HUB_ROLLBACK_AUTH_PATH", None))
         fake = FakeLock(False)
         service = self.make_service(lambda: fake)
         result = service.rollback("ai-hub")

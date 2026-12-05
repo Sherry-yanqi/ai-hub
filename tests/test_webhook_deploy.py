@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import io
 import json
+import os
 from contextlib import redirect_stdout
 from datetime import datetime, timezone
 from pathlib import Path
@@ -121,6 +122,25 @@ class WebhookDeployTests(unittest.TestCase):
             log=self.logs.append,
             clock=lambda: NOW,
         )
+        self.auth_path = self.tmp / "rollback-auth.json"
+        self._write_rollback_auth(SHA_A)
+        os.environ["AI_HUB_ROLLBACK_AUTH_PATH"] = str(self.auth_path)
+        self.addCleanup(lambda: os.environ.pop("AI_HUB_ROLLBACK_AUTH_PATH", None))
+
+    def _write_rollback_auth(self, target_sha, *, status="pending", source_sha=None, expires_at=None):
+        import time
+        payload = {
+            "target_sha": target_sha,
+            "source_sha": source_sha or SHA_B,
+            "reason": "test-rollback",
+            "task_id": "test-task",
+            "expires_at": expires_at if expires_at is not None else time.time() + 3600,
+            "operator": "tester",
+            "status": status,
+        }
+        self.auth_path.write_text(json.dumps(payload), encoding="utf-8")
+        return payload
+
 
     def _headers(self, body: bytes, *, delivery: str = DELIVERY, event: str = "push", signature: str | None = None):
         return HeaderMap({
@@ -283,6 +303,7 @@ class WebhookDeployTests(unittest.TestCase):
         self.assertEqual(self.git.head, SHA_B)
 
         self.git.dirty = ""
+        self._write_rollback_auth(SHA_A)
         commands_before = len(self.git.commands)
         rolled = self.service.rollback("ai-hub")
         followed = self.git.commands[commands_before:]
@@ -423,6 +444,7 @@ class WebhookDeployTests(unittest.TestCase):
         self.git.remote = SHA_B
         self.git.head = SHA_A
         self._deploy(SHA_B, delivery="delivery-cli-b")
+        self._write_rollback_auth(SHA_A)
         with redirect_stdout(io.StringIO()):
             code = webhook_deploy.run_maintenance(["webhook_deploy.py", "rollback", "ai-hub"], self.service)
         self.assertEqual(code, 0)
@@ -433,6 +455,63 @@ class WebhookDeployTests(unittest.TestCase):
                 ["webhook_deploy.py", "compensate", "ai-hub", "not-a-sha"], self.service,
             )
         self.assertEqual(refused, 2)
+
+
+    def test_corrupt_state_rejects_new_deploy(self):
+        self.store.path.write_text("{not-json", encoding="utf-8")
+        qpath = self.tmp / "quarantine.json"
+        os.environ["AI_HUB_WEBHOOK_QUARANTINE"] = str(qpath)
+        self.addCleanup(lambda: os.environ.pop("AI_HUB_WEBHOOK_QUARANTINE", None))
+        body = push_body(SHA_B)
+        code, payload, job = self.service.accept(self._headers(body, delivery="delivery-corrupt"), body)
+        self.assertEqual(code, 500)
+        self.assertEqual(payload.get("error"), "state_corrupt")
+        self.assertIsNone(job)
+        self.assertTrue(qpath.exists())
+
+    def test_same_sha_different_delivery_is_idempotent(self):
+        self.git.remote = SHA_B
+        self._deploy(SHA_B, delivery="delivery-sha-1")
+        self.assertEqual(self.store.load()["repos"]["ai-hub"]["landed_sha"], SHA_B)
+        body = push_body(SHA_B)
+        code, payload, job = self.service.accept(self._headers(body, delivery="delivery-sha-2"), body)
+        self.assertEqual(code, 200)
+        self.assertIsNone(job)
+        self.assertEqual(payload.get("disposition"), "already_landed")
+        self.assertEqual(self.git.head, SHA_B)
+
+    def test_rollback_without_auth_is_rejected(self):
+        os.environ.pop("AI_HUB_ROLLBACK_AUTH_PATH", None)
+        self.git.remote = SHA_A
+        self._deploy(SHA_A, delivery="delivery-auth-a")
+        self.service.record_acceptance(
+            "ai-hub", version_id=SHA_A, responded_version_id=SHA_A,
+            accepted_at="2026-12-02T08:10:00+00:00", ok=True,
+        )
+        result = self.service.rollback("ai-hub")
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["reason"], "no_auth_configured")
+
+    def test_rollback_auth_is_consumed(self):
+        self.git.remote = SHA_A
+        self._deploy(SHA_A, delivery="delivery-consume-a")
+        self.service.record_acceptance(
+            "ai-hub", version_id=SHA_A, responded_version_id=SHA_A,
+            accepted_at="2026-12-02T08:10:00+00:00", ok=True,
+        )
+        self.git.remote = SHA_B
+        self._deploy(SHA_B, delivery="delivery-consume-b")
+        self._write_rollback_auth(SHA_A)
+        first = self.service.rollback("ai-hub")
+        self.assertTrue(first.get("commit_landed"))
+        consumed = json.loads(self.auth_path.read_text(encoding="utf-8"))
+        self.assertEqual(consumed["status"], "consumed")
+        # second rollback without refreshing auth must fail
+        self.git.remote = SHA_B
+        self._deploy(SHA_B, delivery="delivery-consume-c")
+        second = self.service.rollback("ai-hub")
+        self.assertFalse(second["ok"])
+        self.assertEqual(second["reason"], "auth_not_pending")
 
 
 if __name__ == "__main__":

@@ -194,6 +194,19 @@ def qwen_base_url() -> str:
 
 
 def call_llm_json(messages: list[dict], api_key: str, base_url: str, model: str, timeout: int = 110) -> dict:
+    if os.environ.get("AI_HUB_SKIP_MODEL_GATE", "").strip() != "1":
+        try:
+            import model_gate_adapter as mga
+            ledger = None
+            ledger_path = os.environ.get("AI_HUB_QUOTA_LEDGER_JSON", "").strip()
+            if ledger_path:
+                try:
+                    ledger = json.loads(Path(ledger_path).read_text(encoding="utf-8"))
+                except (OSError, ValueError, TypeError) as exc:
+                    raise RuntimeError(f"invalid ledger snapshot: {exc}") from exc
+            mga.assert_gate_or_raise("research", ledger)
+        except Exception as exc:
+            raise RuntimeError(f"model gate blocked call_llm_json: {exc}") from exc
     payload = {
         "model": model,
         "temperature": 0.2,
