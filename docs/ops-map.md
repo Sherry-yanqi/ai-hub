@@ -181,12 +181,13 @@
 - 调度状态：追加为按需执行；周汇总定时任务由贾维斯在本仓库之外建立，本仓库不加 crontab。
 - 禁止项：记录与周报文件不进 Git；未脱敏内容不外发外部模型或聊天。
 
-### Vault 备份（vault_backup，未定时）
+### Vault 备份（vault_backup；日备 + 周归档）
 
 - 仓库路径：`ops/scripts/vault_backup.py`
 - 入口：`python3.11 ops/scripts/vault_backup.py`（参数以脚本 `--help` 为准）
-- 调度状态：当前未配定时 cron，仅手工/按需执行；恢复步骤仍见 `ops/docs/BACKUP_RESTORE.md`。
-- 禁止项：备份产物不进公开仓库；不打印或复制凭据内容；接入定时任务需宪睿单独批准。
+- 保留：每日明文 stamp `--keep 7`（旁路 `.tar.gz.enc`）；周归档 `--archive-weekly --weekly-keep 4`（只保留加密包）。
+- 调度状态：生产 crontab 挂日备（约 04:25）与周归档（约周日 04:40）；细节与恢复步骤见 `ops/docs/BACKUP_RESTORE.md`。密钥仓外独立，离机只拷加密包。
+- 禁止项：备份产物与密钥不进公开仓库；不打印或复制凭据内容；改 crontab / 密钥 / 付费配置须宪睿单独批准。
 
 ### webhook systemd 托管（已安装；crontab @reboot 仍在）
 

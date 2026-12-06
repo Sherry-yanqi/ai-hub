@@ -38,7 +38,7 @@ performs a data restore.
 说明：只备份 `ledger/*.sqlite` 与 `outputs/quota/*.json`；不备份 `.env` 与名称含 `key`、`token`、`secret` 的文件；备份目录权限 700，文件权限 600，并生成 `manifest.json`。
 
 恢复：恢复仍须单独批准。先停止写入，使用 `--verify` 校验备份，将数据恢复到新路径，对 SQLite 再次执行 `PRAGMA integrity_check`，确认无误后再替换生产路径。  
-定时备份：本工具未自动加入 crontab；如需定时执行，须宪睿批准。
+定时备份：日备与周归档 crontab 由运维挂载（脚本本身不自建调度）；首次挂载或改条目须宪睿批准。
 
 ## 客户端加密与离机副本
 
@@ -71,4 +71,23 @@ python3.11 ops/scripts/vault_backup.py \
   --decrypt-to /home/<user>/ops-backups/vault-restore-drill/enc-<stamp>
 ```
 
-说明：明文目录仍可本机保留（默认 keep=7）；离机只拷贝 `.tar.gz.enc`。亦可用环境变量 `AI_HUB_VAULT_BACKUP_KEY_FILE` 指向密钥文件。周归档（保留 4 份）由运维另行拷贝加密包到周目录，本工具每日 prune 只作用于明文 stamp 目录。
+说明：明文目录仍可本机保留（默认 keep=7）；离机只拷贝 `.tar.gz.enc`。亦可用环境变量 `AI_HUB_VAULT_BACKUP_KEY_FILE` 指向密钥文件。每日 prune 会删除超龄 stamp 目录及其旁路 `.tar.gz` / `.tar.gz.enc`。
+
+## 周归档（保留 4 份）
+
+把日备目录下最新加密包另存到周目录，并滚动保留 4 份：
+
+```bash
+python3.11 ops/scripts/vault_backup.py \
+  --archive-weekly \
+  --dest /home/<user>/ops-backups/vault \
+  --weekly-dest /home/<user>/ops-backups/vault-weekly \
+  --weekly-keep 4
+```
+
+可选 `--source-enc` 指定要提升的加密包；`--dry-run` 只打印计划。周归档产物同样是客户端加密包，离机只拷 `.tar.gz.enc`，密钥不随包。
+
+定时（生产示例，须单独批准后挂 crontab）：
+
+- 每日 04:25：`--keep 7 --encrypt`（日备）
+- 每周日 04:40：`--archive-weekly --weekly-keep 4`（周归档）

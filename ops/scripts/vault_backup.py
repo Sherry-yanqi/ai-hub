@@ -5,8 +5,11 @@
 只做本机文件级备份：ledger/*.sqlite 使用 SQLite 在线备份 API，
 outputs/quota/*.json 使用普通复制。不备份 .env，也不备份名称含
 key/token/secret 的文件。可选客户端 openssl AES-256-CBC 加密打包（离机副本前必用）；
-解密密钥只从独立密钥文件读取，不进备份目录。默认不配置定时任务；
-加入 crontab 需另行批准。保留建议：每日目录 keep=7；周归档另存。
+解密密钥只从独立密钥文件读取，不进备份目录。
+
+保留策略：每日明文 stamp 目录默认 keep=7（--keep）；周归档用 --archive-weekly
+把日备目录下最新 .tar.gz.enc 另存到 --weekly-dest，默认滚动保留 4 份（--weekly-keep）。
+定时 crontab 由运维挂载（日备与周归档各一条），本模块不自建调度。
 """
 from __future__ import annotations
 
@@ -26,6 +29,7 @@ from pathlib import Path
 DEFAULT_VAULT = Path("/home/lixianrui/vault")
 DEFAULT_DEST = Path("/home/lixianrui/ops-backups/vault")
 DEFAULT_KEEP = 7
+DEFAULT_WEEKLY_KEEP = 4
 SENSITIVE_MARKS = ("key", "token", "secret")
 MANIFEST_NAME = "manifest.json"
 TOOL_NAME = "vault_backup"
@@ -185,10 +189,140 @@ def _prune_candidates(dest: Path, keep: int) -> list[Path]:
 def _prune(dest: Path, keep: int, *, dry_run: bool = False) -> list[str]:
     removed: list[str] = []
     for old in _prune_candidates(dest, keep):
+        companions = [
+            dest / (old.name + ".tar.gz"),
+            dest / (old.name + ".tar.gz.enc"),
+        ]
         if not dry_run:
             shutil.rmtree(old)
+            for companion in companions:
+                if companion.is_file() or companion.is_symlink():
+                    companion.unlink()
+                    removed.append(companion.name)
+        else:
+            for companion in companions:
+                if companion.exists():
+                    removed.append(companion.name)
         removed.append(old.name)
     return removed
+
+
+def _list_weekly_enc_files(weekly_dest: Path) -> list[Path]:
+    if not weekly_dest.is_dir():
+        return []
+    files = [
+        entry
+        for entry in weekly_dest.iterdir()
+        if entry.is_file() and not entry.is_symlink() and entry.name.endswith(".tar.gz.enc")
+    ]
+    files.sort(key=lambda path: path.name)
+    return files
+
+
+def _prune_weekly_enc(weekly_dest: Path, keep: int, *, dry_run: bool = False) -> list[str]:
+    files = _list_weekly_enc_files(weekly_dest)
+    if keep <= 0:
+        victims = files
+    elif len(files) <= keep:
+        victims = []
+    else:
+        victims = files[: len(files) - keep]
+    removed: list[str] = []
+    for old in victims:
+        if not dry_run:
+            old.unlink()
+        removed.append(old.name)
+    return removed
+
+
+def _newest_daily_enc(dest: Path) -> Path | None:
+    if not dest.is_dir():
+        return None
+    files = [
+        entry
+        for entry in dest.iterdir()
+        if entry.is_file() and not entry.is_symlink() and entry.name.endswith(".tar.gz.enc")
+    ]
+    if not files:
+        return None
+    files.sort(key=lambda path: path.name)
+    return files[-1]
+
+
+def run_archive_weekly(args: argparse.Namespace) -> int:
+    """Copy newest daily encrypted archive into weekly-dest and prune to weekly-keep."""
+    dest = Path(args.dest).expanduser()
+    weekly_dest = Path(getattr(args, "weekly_dest", "") or "").expanduser()
+    keep = max(0, int(getattr(args, "weekly_keep", DEFAULT_WEEKLY_KEEP)))
+    source_arg = (getattr(args, "source_enc", None) or "").strip()
+
+    if not str(weekly_dest):
+        print("vault_backup failed: weekly_dest_required", file=sys.stderr)
+        return 1
+
+    if source_arg:
+        source = Path(source_arg).expanduser()
+        if not source.is_file():
+            print(f"vault_backup failed: source_enc_missing {source}", file=sys.stderr)
+            return 1
+    else:
+        source = _newest_daily_enc(dest)
+        if source is None:
+            print(f"vault_backup failed: daily_enc_missing under {dest}", file=sys.stderr)
+            return 1
+
+    target = weekly_dest / source.name
+    if args.dry_run:
+        would_prune = _prune_weekly_enc(weekly_dest, keep, dry_run=True)
+        # Simulate presence of the new/copied file for prune preview when it is new.
+        if not target.exists():
+            simulated = _list_weekly_enc_files(weekly_dest) + [target]
+            simulated = sorted({p.name: p for p in simulated}.values(), key=lambda p: p.name)
+            if keep > 0 and len(simulated) > keep:
+                would_prune = [p.name for p in simulated[: len(simulated) - keep]]
+            else:
+                would_prune = []
+        plan = {
+            "dry_run": True,
+            "archive_weekly": True,
+            "source_enc": str(source),
+            "weekly_dest": str(weekly_dest),
+            "would_copy": str(target),
+            "would_prune_weekly": would_prune,
+            "weekly_keep": keep,
+        }
+        print(json.dumps(plan, ensure_ascii=False, indent=2))
+        return 0
+
+    _ensure_dir(weekly_dest)
+    copied = False
+    if target.exists():
+        if _sha256(target) != _sha256(source):
+            print(f"vault_backup failed: weekly_target_hash_mismatch {target}", file=sys.stderr)
+            return 1
+    else:
+        shutil.copy2(source, target)
+        _chmod_file(target)
+        copied = True
+
+    try:
+        pruned = _prune_weekly_enc(weekly_dest, keep, dry_run=False)
+    except OSError as exc:
+        print(f"vault_backup weekly prune failed: {exc}", file=sys.stderr)
+        return 1
+
+    kept = [path.name for path in _list_weekly_enc_files(weekly_dest)]
+    payload = {
+        "ok": True,
+        "archive_weekly": True,
+        "source_enc": str(source),
+        "weekly_enc": str(target),
+        "copied": copied,
+        "weekly_kept": kept,
+        "pruned": pruned,
+    }
+    print(json.dumps(payload, ensure_ascii=False))
+    return 0
 
 
 def _resolve_encrypt_key_file(key_file: str | Path) -> Path:
@@ -451,6 +585,27 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="ENC_FILE",
         help="decrypt ENC_FILE with --encrypt-key-file into --decrypt-to then verify manifest",
     )
+    parser.add_argument(
+        "--archive-weekly",
+        action="store_true",
+        help="copy newest daily .tar.gz.enc into --weekly-dest and prune to --weekly-keep",
+    )
+    parser.add_argument(
+        "--weekly-dest",
+        default="",
+        help="directory for weekly encrypted archives (required with --archive-weekly)",
+    )
+    parser.add_argument(
+        "--weekly-keep",
+        type=int,
+        default=DEFAULT_WEEKLY_KEEP,
+        help="weekly .tar.gz.enc archives to keep (default 4)",
+    )
+    parser.add_argument(
+        "--source-enc",
+        default="",
+        help="optional explicit .tar.gz.enc to promote (default: newest under --dest)",
+    )
     return parser
 
 
@@ -471,6 +626,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_verify(str(extracted))
     if args.verify:
         return run_verify(args.verify)
+    if getattr(args, "archive_weekly", False):
+        return run_archive_weekly(args)
     return run_backup(args)
 
 
