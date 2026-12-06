@@ -255,16 +255,22 @@ P0 级硬锁，与上一条并列。任何助手或人在口头或书面声明�
 
 ### 8. 驾驶舱全景规划页签
 
-状态：进行中（代码与文档已在特性分支准备；合并、部署验活和三处对账齐备前保持进行中）  
+状态：进行中（PR #70 已合入，回环验活已通过；授权人登录抽检与可视化人工抽检完成前保持进行中）  
 优先级：P2
 
 在现有驾驶舱增加「全景规划」页签，内容来自 Vault 私有目录中的单个 Markdown 文件（相对路径 `outputs/panorama_report.md`，不进公开仓库）。页签由 `scripts/panorama_report.py` 解析，经 `GET /api/dashboard?source=cockpit:panorama` 输出，前端在现有登录保护内渲染。更新只改这一个文件，不需要改代码或重新部署。不为此改 Caddy、LiteLLM、`.env`、crontab、密钥或付费配置。
+
+进展（2026-12-06，北京时间）：
+
+- PR / CI：PR #70，`validate` 运行 47619979779 通过，14:52:08 squash 合入 `ad8ea6314ec57c6faedbae93db867ac804f11a3a`。
+- 线上验活：14:53:11 平滑重启 `ai-hub-dashboard-api` 后，本机回环 `GET /api/dashboard/health` 返回 200，`startup_version_id=ad8ea6314ec57c6faedbae93db867ac804f11a3a`，`started_at=2026-12-06 14:53:11`（北京时间）。`GET /api/dashboard?source=cockpit:panorama` 返回 `available=true`，8 个章节齐全，关键口径（含 12-07 体检已批准、四处乱码修补、功能总数 47）均在，无替换字符。抽查 `cockpit:decision`、`cockpit:ops` 均 200 且 schema/section 正确。
+- 文档同步：本条登记上述证据，状态保持「进行中」。可视化验收机器检查已通过，人工抽检仍为 pending；登录后页签可打开须由授权人抽检。两项齐备前不标「已完成」。
 
 验收标准：
 
 - 全量单测通过；可视化验收机器检查通过（人工抽检保持 pending，不单独当作展示改动已验收）。
 - 线上验活：回环接口返回内容完整、无乱码；抽查原有页签接口仍正常；登录后页签可打开（由授权人抽检）。
-- 文档：`docs/ops-map.md` 与 `AGENTS.md` 已索引本页签；完成声明三处对账齐备前本条不标「已完成」。
+- 文档：`docs/ops-map.md` 与 `AGENTS.md` 已索引本页签；完成声明三处对账齐备且授权人抽检通过前，本条不标「已完成」。
 
 ## 架构整改 round2（2026-12-05）
 
