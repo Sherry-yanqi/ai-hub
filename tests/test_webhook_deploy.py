@@ -480,6 +480,92 @@ class WebhookDeployTests(unittest.TestCase):
         self.assertEqual(payload.get("disposition"), "already_landed")
         self.assertEqual(self.git.head, SHA_B)
 
+    def test_uuid_delivery_id_with_mobile_substring_does_not_false_positive(self):
+        # UUID whose hex tail contains a cn_mobile-shaped digit run (regression for 502).
+        poison_id = "5addaaaa-bbbb-cccc-dddd-013800138000"
+        projected = webhook_deploy.public_delivery(
+            {
+                "delivery_id": poison_id,
+                "repo": "ai-hub",
+                "ref": webhook_deploy.TARGET_REF,
+                "target_sha": SHA_A,
+                "disposition": "queued",
+            }
+        )
+        self.assertEqual(projected.get("delivery_id"), poison_id)
+        outcome, stored = self.store.get_or_put(
+            poison_id,
+            {
+                "delivery_id": poison_id,
+                "repo": "ai-hub",
+                "ref": webhook_deploy.TARGET_REF,
+                "target_sha": SHA_A,
+                "disposition": "queued",
+            },
+        )
+        self.assertEqual(outcome, "created")
+        self.assertEqual(stored.get("delivery_id"), poison_id)
+        loaded = self.store.load()
+        self.assertIn(poison_id, loaded["deliveries"])
+
+    def test_store_read_skips_single_poisoned_delivery_record(self):
+        good_id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        bad_id = "bbbbbbbb-cccc-dddd-eeee-ffffffffffff"
+        # 40-hex target_sha embedding cn_mobile-shaped digits so guard_outbound trips
+        # on a non-delivery_id field; _read must skip only this record.
+        poison_sha = "aaaaaaaaaaaaaaaaaaaaaaaaa13800138000bbbb"
+        self.assertEqual(len(poison_sha), 40)
+        state = {
+            "schema": 1,
+            "deliveries": {
+                good_id: {
+                    "delivery_id": good_id,
+                    "repo": "ai-hub",
+                    "ref": webhook_deploy.TARGET_REF,
+                    "target_sha": SHA_A,
+                    "disposition": "queued",
+                },
+                bad_id: {
+                    "delivery_id": bad_id,
+                    "repo": "ai-hub",
+                    "ref": webhook_deploy.TARGET_REF,
+                    "target_sha": poison_sha,
+                    "disposition": "queued",
+                },
+            },
+            "repos": {},
+        }
+        self.store.path.write_text(json.dumps(state), encoding="utf-8")
+        loaded = self.store.load()
+        self.assertIn(good_id, loaded["deliveries"])
+        self.assertNotIn(bad_id, loaded["deliveries"])
+        new_id = "cccccccc-dddd-eeee-ffff-000000000001"
+        outcome, stored = self.store.get_or_put(
+            new_id,
+            {
+                "delivery_id": new_id,
+                "repo": "ai-hub",
+                "ref": webhook_deploy.TARGET_REF,
+                "target_sha": SHA_B,
+                "disposition": "queued",
+            },
+        )
+        self.assertEqual(outcome, "created")
+        self.assertEqual(stored.get("target_sha"), SHA_B)
+
+    def test_public_delivery_still_blocks_sensitive_non_id_fields(self):
+        poison_sha = "aaaaaaaaaaaaaaaaaaaaaaaaa13800138000bbbb"
+        with self.assertRaises(Exception) as ctx:
+            webhook_deploy.public_delivery(
+                {
+                    "delivery_id": "dddddddd-eeee-ffff-aaaa-111111111111",
+                    "repo": "ai-hub",
+                    "target_sha": poison_sha,
+                    "disposition": "queued",
+                }
+            )
+        self.assertIn("OutboundBlocked", type(ctx.exception).__name__)
+
     def test_rollback_without_auth_is_rejected(self):
         os.environ.pop("AI_HUB_ROLLBACK_AUTH_PATH", None)
         self.git.remote = SHA_A

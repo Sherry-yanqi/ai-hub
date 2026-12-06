@@ -155,9 +155,11 @@ def public_delivery(record: object) -> dict:
         delivery_id = None
     repo = document.get("repo") if document.get("repo") in REPO_FULL_NAMES else None
     acceptance_state = _closed(document.get("acceptance_state"), ACCEPTANCE_STATES)
+    # Guard closed projection fields first; attach delivery_id after scan so
+    # UUID substrings cannot false-positive cn_mobile and crash store reads.
     projected = {
         "ok": True,
-        "delivery_id": delivery_id,
+        "delivery_id": None,
         "repo": repo,
         "ref": TARGET_REF if document.get("ref") == TARGET_REF else None,
         "target_sha": _is_sha(document.get("target_sha")),
@@ -177,6 +179,7 @@ def public_delivery(record: object) -> dict:
     except ImportError:  # repo-root import of scripts.webhook_deploy
         from scripts.guards.outbound_guard import guard_outbound
     guard_outbound(projected, channel="webhook_public")
+    projected["delivery_id"] = delivery_id
     return projected
 
 
@@ -212,10 +215,20 @@ class DeliveryStore:
             raise DeliveryStateError("repos is not an object")
         deliveries = raw.get("deliveries") if isinstance(raw.get("deliveries"), dict) else {}
         repos = raw.get("repos") if isinstance(raw.get("repos"), dict) else {}
+        try:
+            from guards.outbound_guard import OutboundBlocked
+        except ImportError:  # repo-root import of scripts.webhook_deploy
+            from scripts.guards.outbound_guard import OutboundBlocked
         clean_deliveries = {}
         for key, value in deliveries.items():
             if isinstance(key, str) and DELIVERY_ID_RE.fullmatch(key) and isinstance(value, dict):
-                projected = public_delivery(value)
+                try:
+                    projected = public_delivery(value)
+                except OutboundBlocked:
+                    # Skip a single poisoned historical record; do not fail the whole store.
+                    continue
+                except (TypeError, ValueError, KeyError):
+                    continue
                 projected["delivery_id"] = key
                 clean_deliveries[key] = projected
         clean_repos = {}
