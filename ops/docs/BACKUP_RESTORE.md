@@ -75,6 +75,12 @@ python3.11 ops/scripts/vault_backup.py \
 
 ## 周归档（保留 4 份）
 
+状态：已完成
+
+1. CI 绿 / PR：PR #68（`validate` CI 通过，squash 合入 `29b9cc102a63d134378fef24d916f3b30659731a`；Actions run `47601808586` success）。
+2. 线上核验：2026-12-06 11:12 Asia/Shanghai 部署验活——生产 HEAD=`29b9cc1…`，crontab 已挂周日 `04:40` `--archive-weekly --weekly-keep 4`；受控演练 5→4 份滚动保留通过；离机周加密包 sha256 前缀 `23bfe93595f601aa`（密钥未随包）。验活记录：仓外 `qwen-r4/weekly-archive-work/verify-record-20261206.md`。
+3. 文档同步：本条与生产 crontab、脚本 `--archive-weekly` 能力及离机周副本实查结果核对后落盘（文档同步记录）。
+
 把日备目录下最新加密包另存到周目录，并滚动保留 4 份：
 
 ```bash
