@@ -346,6 +346,57 @@ table{
   border-collapse:collapse;
   min-width:720px;
 }
+.pano-nav{
+  display:flex;
+  gap:8px;
+  overflow-x:auto;
+  padding-bottom:6px;
+  margin:8px 0 12px;
+}
+.pano-nav button{
+  flex:0 0 auto;
+  white-space:nowrap;
+  border:1px solid var(--border);
+  background:var(--panel);
+  color:var(--muted);
+  border-radius:999px;
+  padding:5px 10px;
+  font-size:12px;
+  cursor:pointer;
+}
+.pano-nav button[aria-pressed="true"]{
+  border-color:var(--info);
+  color:var(--info);
+  background:rgba(56,189,248,.12);
+}
+.pano-quote{
+  margin:10px 0;
+  padding:8px 12px;
+  border-left:3px solid var(--info);
+  background:rgba(148,163,184,.08);
+  overflow-wrap:anywhere;
+}
+.pano-body h1,.pano-body h2,.pano-body h3,.pano-body h4{
+  margin:14px 0 8px;
+  line-height:1.35;
+  overflow-wrap:anywhere;
+}
+.pano-body h1{font-size:20px}
+.pano-body h2{font-size:18px}
+.pano-body h3{font-size:16px}
+.pano-body h4{font-size:14px}
+.pano-body p,.pano-body li,.pano-body blockquote{overflow-wrap:anywhere}
+.pano-table{
+  min-width:0;
+  font-size:13px;
+}
+.pano-table th,.pano-table td{
+  overflow-wrap:anywhere;
+  min-width:4.5em;
+}
+.pano-table th{
+  white-space:normal;
+}
 th,td{
   padding:9px 10px;
   border-bottom:1px solid rgba(148,163,184,.14);
@@ -698,6 +749,12 @@ summary{cursor:pointer}
     color:var(--muted);
     font-size:11px;
   }
+  .pano-table{
+    min-width:560px;
+  }
+  .pano-nav{
+    margin:4px 0 10px;
+  }
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
@@ -743,6 +800,7 @@ summary{cursor:pointer}
   <button class="tab-btn" data-tab="tasks" role="tab" aria-selected="false" aria-controls="tab-tasks">任务与进展 <small>单一真值，实时对账</small></button>
   <button class="tab-btn" data-tab="architecture" role="tab" aria-selected="false" aria-controls="tab-architecture">系统架构 <small>四层结构，一眼看懂</small></button>
   <button class="tab-btn" data-tab="ops" role="tab" aria-selected="false" aria-controls="tab-ops">服务器与运维 <small>状态单一，异常置顶</small></button>
+  <button class="tab-btn" data-tab="panorama" role="tab" aria-selected="false" aria-controls="tab-panorama">全景规划 <small>目标、验收、功能全览</small></button>
 </nav>
 </div>
 
@@ -878,6 +936,18 @@ summary{cursor:pointer}
       <div class="panel-body" id="placeholders-card-body"></div>
     </section>
   </section>
+
+  <section id="tab-panorama" class="tab-panel" role="tabpanel" aria-label="全景规划">
+    <section class="panel" id="panorama-card">
+      <div class="panel-head">
+        <h2>全景规划</h2>
+        <div class="panel-meta" id="panorama-card-meta"></div>
+      </div>
+      <p class="ops-map-entry small muted">内容来自私有数据目录里的单个 Markdown 文件，更新该文件即可刷新本页</p>
+      <div id="panorama-nav" class="pano-nav" role="group" aria-label="全景规划章节"></div>
+      <div class="panel-body pano-body" id="panorama-card-body"></div>
+    </section>
+  </section>
 </main>
 
 <footer class="footer">
@@ -889,8 +959,8 @@ summary{cursor:pointer}
 (function(){
 'use strict';
 
-const SECTIONS = ['overview','decision','tasks','architecture','ops'];
-const TABS = ['decision','tasks','architecture','ops'];
+const SECTIONS = ['overview','decision','tasks','architecture','ops','panorama'];
+const TABS = ['decision','tasks','architecture','ops','panorama'];
 const SVG_NS = 'http:' + '//www.w3.org/2000/svg';
 
 const state = {
@@ -907,7 +977,10 @@ const state = {
   decisionData: null,
   tasksData: null,
   archData: null,
-  opsData: null
+  opsData: null,
+  panoramaData: null,
+  panoramaUpdatedAt: null,
+  panoramaSection: null
 };
 
 /* ---------- 工具函数 ---------- */
@@ -1094,6 +1167,189 @@ function linkOrText(url, title){
   }
   return el('span',{text:text});
 }
+function renderInline(text){
+  const nodes=[];
+  if(text === null || text === undefined) return nodes;
+  const s=String(text);
+  const re=/(\*\*[^*]+\*\*|`[^`]*`|\[[^\]]*\]\([^)]*\))/g;
+  let last=0;
+  let m;
+  while((m=re.exec(s)) !== null){
+    if(m.index > last) nodes.push(document.createTextNode(s.slice(last, m.index)));
+    const token=m[0];
+    if(token.indexOf('**') === 0 && token.length >= 4){
+      nodes.push(el('strong',{text:token.slice(2, token.length - 2)}));
+    }else if(token.indexOf('`') === 0 && token.length >= 2){
+      nodes.push(el('code',{text:token.slice(1, token.length - 1)}));
+    }else{
+      const linkMatch=/^\[([^\]]*)\]\(([^)]*)\)$/.exec(token);
+      if(linkMatch){
+        nodes.push(linkOrText(linkMatch[2], linkMatch[1]));
+      }else{
+        nodes.push(document.createTextNode(token));
+      }
+    }
+    last=m.index + token.length;
+  }
+  if(last < s.length) nodes.push(document.createTextNode(s.slice(last)));
+  return nodes;
+}
+function panoInlineEl(tag, attrs, text){
+  const node=el(tag, attrs || {});
+  renderInline(text).forEach(function(n){ node.appendChild(n); });
+  return node;
+}
+function renderPanoramaBlock(block){
+  if(!block || !block.type) return null;
+  if(block.type === 'h1' || block.type === 'h2' || block.type === 'h3' || block.type === 'h4'){
+    return panoInlineEl(block.type, {class:'pano-' + block.type}, block.text);
+  }
+  if(block.type === 'p'){
+    return panoInlineEl('p', {}, block.text);
+  }
+  if(block.type === 'quote'){
+    return panoInlineEl('blockquote', {class:'pano-quote'}, block.text);
+  }
+  if(block.type === 'ul' || block.type === 'ol'){
+    const items=(block.items || []).map(function(item){
+      return panoInlineEl('li', {}, item);
+    });
+    return el(block.type, {}, items);
+  }
+  if(block.type === 'table'){
+    const header=block.header || [];
+    const rows=block.rows || [];
+    const trh=el('tr', {}, header.map(function(cell){
+      return panoInlineEl('th', {}, cell);
+    }));
+    const thead=el('thead', {}, [trh]);
+    const tbody=el('tbody', {}, rows.map(function(row){
+      return el('tr', {}, (row || []).map(function(cell){
+        return panoInlineEl('td', {}, cell);
+      }));
+    }));
+    const table=el('table', {class:'pano-table'}, [thead, tbody]);
+    return el('div', {class:'table-wrap'}, [table]);
+  }
+  return el('div', {text:String(block.text || '')});
+}
+function renderPanoramaBlocks(container, blocks){
+  (blocks || []).forEach(function(block){
+    const node=renderPanoramaBlock(block);
+    if(node) container.appendChild(node);
+  });
+}
+function setPanoramaMeta(data, error){
+  setBlockMeta('panorama-card-meta', {timeCn: data && data.updated_at_cn, error: error});
+}
+function currentPanoramaSection(data){
+  const sections=(data && data.sections) || [];
+  if(!sections.length) return null;
+  let found=null;
+  sections.forEach(function(sec){
+    if(sec.id === state.panoramaSection) found=sec;
+  });
+  if(!found){
+    found=sections[0];
+    state.panoramaSection=found.id;
+  }
+  return found;
+}
+function updatePanoramaNavActive(){
+  const nav=byId('panorama-nav');
+  if(!nav) return;
+  Array.prototype.forEach.call(nav.querySelectorAll('button[data-section-id]'), function(btn){
+    const active=btn.getAttribute('data-section-id') === state.panoramaSection;
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    btn.classList.toggle('pano-chip-active', active);
+  });
+}
+function renderPanoramaSectionBody(data){
+  const body=byId('panorama-card-body');
+  if(!body) return;
+  let sectionBody=body.querySelector('.pano-section-body');
+  if(!sectionBody){
+    sectionBody=el('div', {class:'pano-section-body'});
+    body.appendChild(sectionBody);
+  }
+  sectionBody.textContent='';
+  const sec=currentPanoramaSection(data);
+  if(sec){
+    renderPanoramaBlocks(sectionBody, sec.blocks || []);
+  }
+}
+function buildPanoramaNav(data){
+  const nav=byId('panorama-nav');
+  if(!nav) return;
+  nav.textContent='';
+  const sections=(data && data.sections) || [];
+  if(!sections.length){
+    nav.style.display='none';
+    return;
+  }
+  nav.style.display='';
+  sections.forEach(function(sec){
+    const btn=el('button', {type:'button', class:'chip', text:sec.title || sec.id});
+    btn.setAttribute('data-section-id', sec.id);
+    btn.addEventListener('click', function(){
+      if(state.panoramaSection === sec.id) return;
+      state.panoramaSection=sec.id;
+      updatePanoramaNavActive();
+      renderPanoramaSectionBody(state.panoramaData);
+    });
+    nav.appendChild(btn);
+  });
+  updatePanoramaNavActive();
+}
+function buildPanoramaView(data){
+  const body=byId('panorama-card-body');
+  if(!body) return;
+  body.textContent='';
+  const intro=el('div', {class:'pano-intro'});
+  renderPanoramaBlocks(intro, (data && data.intro) || []);
+  if(intro.childElementCount > 0) body.appendChild(intro);
+  body.appendChild(el('div', {class:'pano-section-body'}));
+  currentPanoramaSection(data);
+  buildPanoramaNav(data);
+  renderPanoramaSectionBody(data);
+}
+function renderPanorama(data, error){
+  const body=byId('panorama-card-body');
+  const nav=byId('panorama-nav');
+  if(!body || !nav) return;
+
+  if(error || !data || data.available === false){
+    state.panoramaData=null;
+    state.panoramaUpdatedAt=null;
+    state.panoramaSection=null;
+    setPanoramaMeta(null, error || null);
+    nav.textContent='';
+    nav.style.display='none';
+    body.textContent='';
+    if(error){
+      body.appendChild(errorCard(error));
+    }else{
+      body.appendChild(el('div', {class:'empty'}, [
+        el('strong', {text:'报告文件暂未就绪'}),
+        el('div', {class:'small muted', text:'请稍后刷新，或确认私有数据目录中的报告文件已生成。'})
+      ]));
+    }
+    return;
+  }
+
+  const updatedAt=data.updated_at || '';
+  if(state.panoramaUpdatedAt === updatedAt && state.panoramaData && (body.childElementCount > 0 || nav.childElementCount > 0)){
+    return;
+  }
+
+  state.panoramaData=data;
+  state.panoramaUpdatedAt=updatedAt;
+  if(!state.panoramaSection || !(data.sections || []).some(function(sec){ return sec.id === state.panoramaSection; })){
+    state.panoramaSection=(data.sections && data.sections.length) ? data.sections[0].id : null;
+  }
+  setPanoramaMeta(data, null);
+  buildPanoramaView(data);
+}
 function kv(label, value){
   return el('div',{class:'kv'}, [
     el('span',{class:'muted small', text:label}),
@@ -1219,6 +1475,7 @@ function renderSection(section, data, error){
     if(!error && state.currentTab === 'architecture') requestAnimationFrame(drawArchEdges);
   }
   if(section === 'ops') renderOps(data, error);
+  if(section === 'panorama') renderPanorama(data, error);
 }
 
 /* ---------- 顶部栏 ---------- */

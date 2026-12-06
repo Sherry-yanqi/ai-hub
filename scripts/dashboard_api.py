@@ -66,7 +66,7 @@ INBOX_SUMMARY_SOURCE = "inbox_pending_summary"
 REVIEW_HEALTH_SOURCE = "review_queue_health"
 PREVIEW_SOURCE = "review_queue_preview"
 NATIVE_PATH = re.compile(r"(?:outputs|archives)/(?:[\w-]+/)*[\w.-]+\.json", re.ASCII)
-COCKPIT_SECTIONS = ("overview", "decision", "tasks", "architecture", "ops")
+COCKPIT_SECTIONS = ("overview", "decision", "tasks", "architecture", "ops", "panorama")
 WORKFLOWS = ("validate.yml", "auto-pr.yml", "eval-pr-review.yml")
 ARTIFACTS = {
     "raw_candidates": ("archives/latest_candidates.json", 192),

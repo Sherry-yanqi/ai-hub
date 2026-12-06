@@ -37,7 +37,7 @@ class CockpitRouteTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
 
     def test_all_sections_route_and_serialize(self):
-        for section in ("overview", "decision", "tasks", "architecture", "ops"):
+        for section in ("overview", "decision", "tasks", "architecture", "ops", "panorama"):
             payload = self.dash.read("cockpit:" + section)
             self.assertEqual(payload["schema"], "cockpit_v2")
             self.assertEqual(payload["section"], section)

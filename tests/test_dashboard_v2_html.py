@@ -14,20 +14,42 @@ NODE = shutil.which("node")
 
 
 class DashboardV2HtmlTests(unittest.TestCase):
-    def test_four_tabs_and_status_bar(self):
-        for tab in ("decision", "tasks", "architecture", "ops"):
+    def test_five_tabs_and_status_bar(self):
+        for tab in ("decision", "tasks", "architecture", "ops", "panorama"):
             self.assertIn(f'data-tab="{tab}"', HTML)
             self.assertIn(f'id="tab-{tab}"', HTML)
-        for label in ("业务决策", "任务与进展", "系统架构", "服务器与运维"):
+        for label in ("业务决策", "任务与进展", "系统架构", "服务器与运维", "全景规划"):
             self.assertIn(label, HTML)
         for element_id in ("health-light", "last-refresh", "review-backlog", "refresh-btn"):
             self.assertIn(f'id="{element_id}"', HTML)
         self.assertIn("自动轮询本地实时接口", HTML)
 
     def test_reads_cockpit_sources(self):
-        self.assertIn("const SECTIONS = ['overview','decision','tasks','architecture','ops']", HTML)
+        self.assertIn("const SECTIONS = ['overview','decision','tasks','architecture','ops','panorama']", HTML)
         self.assertIn("./api/dashboard?source=", HTML)
         self.assertIn("cockpit:", HTML)
+        self.assertIn('data-tab="panorama"', HTML)
+        self.assertIn('id="tab-panorama"', HTML)
+        self.assertIn("renderPanorama", HTML)
+
+    def test_panorama_render_does_not_use_innerhtml(self):
+        def func_body(name):
+            start = HTML.find("function " + name + "(")
+            self.assertNotEqual(start, -1)
+            brace = HTML.find("{", start)
+            self.assertNotEqual(brace, -1)
+            depth = 0
+            for idx in range(brace, len(HTML)):
+                if HTML[idx] == "{":
+                    depth += 1
+                elif HTML[idx] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        return HTML[brace:idx + 1]
+            self.fail("missing closing brace for " + name)
+
+        self.assertNotIn("innerHTML", func_body("renderPanorama"))
+        self.assertNotIn("innerHTML", func_body("renderInline"))
 
     def test_trend_radar_rendered_in_decision_tab(self):
         self.assertIn("trend_radar", HTML)

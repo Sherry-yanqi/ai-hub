@@ -46,6 +46,7 @@
 - `trend_radar.json`：热榜雷达（`trend_radar_v1`，TrendRadar 经 ECS 本机 newsnow 纯关键词增量抓取，由 `ops/scripts/trendradar_to_dashboard.py` 原子写入；关键词表 `config/trend_radar_keywords.json`）
 - `roadmap_tasks.json`：个人 OS 演进任务路线图
 - `system_status.json`：全任务健康状态、产物新鲜度与 ECS 资源探针数据
+- `panorama_report.md`：「全景规划」页签的单一事实源（私有 Markdown，不进仓库；由 `scripts/panorama_report.py` 解析并经 `cockpit:panorama` 渲染，更新只改这个文件）
 
 ## 6. 离线门禁与 PR 测试要求
 - 离线校验（`scripts/guards/`）覆盖路径白名单、工具白名单与参数完整性，防止路径穿越与符号链接逃逸；结构校验通过不等于生产权限已开通，历史批准不可重放。
