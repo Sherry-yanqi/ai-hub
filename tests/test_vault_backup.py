@@ -134,9 +134,9 @@ class VaultBackupTests(unittest.TestCase):
         self.assertEqual(vault_backup.main(["--verify", str(self.root)]), 1)
 
     def test_encrypt_and_verify_enc(self):
-        from cryptography.fernet import Fernet
+        import secrets
         key_path = self.root / "vault-backup.key"
-        key_path.write_bytes(Fernet.generate_key())
+        key_path.write_text(secrets.token_urlsafe(32) + "\n", encoding="utf-8")
         key_path.chmod(0o600)
         code = vault_backup.main(
             [

@@ -42,12 +42,12 @@ performs a data restore.
 
 ## 客户端加密与离机副本
 
-离机前必须先做客户端加密；解密密钥独立存放，不进备份目录。
+离机前必须先做客户端加密；解密密钥独立存放，不进备份目录。使用本机 `openssl enc -aes-256-cbc -pbkdf2`（无需额外 Python 包）。
 
 生成密钥（仅一次，权限 600）：
 
 ```bash
-python3.11 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())" > /path/to/vault-backup.key
+python3.11 -c "import secrets; print(secrets.token_urlsafe(32))" > /path/to/vault-backup.key
 chmod 600 /path/to/vault-backup.key
 ```
 

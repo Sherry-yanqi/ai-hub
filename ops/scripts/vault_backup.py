@@ -4,7 +4,7 @@
 
 只做本机文件级备份：ledger/*.sqlite 使用 SQLite 在线备份 API，
 outputs/quota/*.json 使用普通复制。不备份 .env，也不备份名称含
-key/token/secret 的文件。可选客户端 Fernet 加密打包（离机副本前必用）；
+key/token/secret 的文件。可选客户端 openssl AES-256-CBC 加密打包（离机副本前必用）；
 解密密钥只从独立密钥文件读取，不进备份目录。默认不配置定时任务；
 加入 crontab 需另行批准。保留建议：每日目录 keep=7；周归档另存。
 """
@@ -15,18 +15,13 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
 import tarfile
 import sqlite3
 import stat
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-
-try:
-    from cryptography.fernet import Fernet, InvalidToken
-except ImportError:  # optional until encrypt path used
-    Fernet = None  # type: ignore[misc, assignment]
-    InvalidToken = Exception  # type: ignore[misc, assignment]
 
 DEFAULT_VAULT = Path("/home/lixianrui/vault")
 DEFAULT_DEST = Path("/home/lixianrui/ops-backups/vault")
@@ -196,24 +191,18 @@ def _prune(dest: Path, keep: int, *, dry_run: bool = False) -> list[str]:
     return removed
 
 
-def _load_fernet(key_file: str | Path) -> "Fernet":
-    if Fernet is None:
-        raise RuntimeError("cryptography_package_missing")
+def _resolve_encrypt_key_file(key_file: str | Path) -> Path:
     path = Path(key_file).expanduser()
     if not path.is_file():
         raise RuntimeError(f"encrypt_key_missing {path}")
-    raw = path.read_bytes().strip()
-    try:
-        return Fernet(raw)
-    except (ValueError, TypeError) as exc:
-        raise RuntimeError("encrypt_key_invalid") from exc
+    if path.stat().st_size < 16:
+        raise RuntimeError("encrypt_key_too_short")
+    return path
 
 
 def _encrypt_backup_dir(backup_dir: Path, key_file: str | Path) -> Path:
-    """Tar.gz the backup directory then Fernet-encrypt; returns .tar.gz.enc path."""
-    fernet = _load_fernet(key_file)
-    archive = backup_dir.with_suffix(backup_dir.suffix + ".tar.gz")
-    # backup_dir name like 20261206T000000Z → sibling archive
+    """Tar.gz the backup directory then openssl-encrypt; returns .tar.gz.enc path."""
+    key_path = _resolve_encrypt_key_file(key_file)
     archive = backup_dir.parent / (backup_dir.name + ".tar.gz")
     enc_path = Path(str(archive) + ".enc")
     if enc_path.exists() or archive.exists():
@@ -221,8 +210,28 @@ def _encrypt_backup_dir(backup_dir: Path, key_file: str | Path) -> Path:
     try:
         with tarfile.open(archive, "w:gz") as tar:
             tar.add(backup_dir, arcname=backup_dir.name)
-        token = fernet.encrypt(archive.read_bytes())
-        enc_path.write_bytes(token)
+        # AES-256-CBC + PBKDF2; passphrase from dedicated key file (not in backup tree).
+        completed = subprocess.run(
+            [
+                "openssl",
+                "enc",
+                "-aes-256-cbc",
+                "-pbkdf2",
+                "-salt",
+                "-in",
+                str(archive),
+                "-out",
+                str(enc_path),
+                "-pass",
+                f"file:{key_path}",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if completed.returncode != 0:
+            enc_path.unlink(missing_ok=True)
+            raise RuntimeError(f"openssl_encrypt_failed:{completed.returncode}")
         _chmod_file(enc_path)
     finally:
         archive.unlink(missing_ok=True)
@@ -231,19 +240,40 @@ def _encrypt_backup_dir(backup_dir: Path, key_file: str | Path) -> Path:
 
 def decrypt_backup_archive(enc_path: Path, key_file: str | Path, dest_dir: Path) -> Path:
     """Decrypt .tar.gz.enc into dest_dir; returns extracted backup root."""
-    fernet = _load_fernet(key_file)
+    key_path = _resolve_encrypt_key_file(key_file)
     enc_path = Path(enc_path)
-    raw = fernet.decrypt(enc_path.read_bytes())
     _ensure_dir(dest_dir)
-    tar_path = dest_dir / (enc_path.name.replace(".enc", "") if enc_path.name.endswith(".enc") else enc_path.name + ".tar.gz")
-    if not str(tar_path).endswith(".tar.gz"):
+    tar_path = dest_dir / (enc_path.name[:-4] if enc_path.name.endswith(".enc") else enc_path.name)
+    if not tar_path.name.endswith(".tar.gz"):
         tar_path = dest_dir / (enc_path.stem + ".tar.gz")
-    tar_path.write_bytes(raw)
+    completed = subprocess.run(
+        [
+            "openssl",
+            "enc",
+            "-d",
+            "-aes-256-cbc",
+            "-pbkdf2",
+            "-in",
+            str(enc_path),
+            "-out",
+            str(tar_path),
+            "-pass",
+            f"file:{key_path}",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if completed.returncode != 0:
+        tar_path.unlink(missing_ok=True)
+        raise RuntimeError(f"openssl_decrypt_failed:{completed.returncode}")
     _chmod_file(tar_path)
     with tarfile.open(tar_path, "r:gz") as tar:
-        tar.extractall(dest_dir)
+        try:
+            tar.extractall(dest_dir, filter="data")
+        except TypeError:
+            tar.extractall(dest_dir)
     tar_path.unlink(missing_ok=True)
-    # find extracted directory with manifest
     for child in sorted(dest_dir.iterdir()):
         if child.is_dir() and (child / MANIFEST_NAME).is_file():
             return child
@@ -405,7 +435,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--keep", type=int, default=DEFAULT_KEEP, help="daily plaintext dirs to keep (default 7)")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--verify", metavar="BACKUP_DIR")
-    parser.add_argument("--encrypt", action="store_true", help="write Fernet-encrypted tar.gz.enc beside backup")
+    parser.add_argument("--encrypt", action="store_true", help="write openssl-encrypted tar.gz.enc beside backup")
     parser.add_argument(
         "--encrypt-key-file",
         default="",
