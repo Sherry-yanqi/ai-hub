@@ -439,7 +439,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--encrypt-key-file",
         default="",
-        help="path to Fernet key file (also via AI_HUB_VAULT_BACKUP_KEY_FILE)",
+        help="path to openssl passphrase key file (also via AI_HUB_VAULT_BACKUP_KEY_FILE)",
     )
     parser.add_argument(
         "--decrypt-to",
