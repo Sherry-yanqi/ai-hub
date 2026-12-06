@@ -253,6 +253,19 @@ P0 级硬锁，与上一条并列。任何助手或人在口头或书面声明�
 - 驾驶舱截图验收通过，门禁 `check_completion_gate.sh` 与 `check_visual_acceptance.sh` 通过。
 - 线上验活：部署后 `quota_status` 接口返回 7 条账本记录，千问首条与官方页面快照一致。
 
+### 8. 驾驶舱全景规划页签
+
+状态：进行中（代码与文档已在特性分支准备；合并、部署验活和三处对账齐备前保持进行中）  
+优先级：P2
+
+在现有驾驶舱增加「全景规划」页签，内容来自 Vault 私有目录中的单个 Markdown 文件（相对路径 `outputs/panorama_report.md`，不进公开仓库）。页签由 `scripts/panorama_report.py` 解析，经 `GET /api/dashboard?source=cockpit:panorama` 输出，前端在现有登录保护内渲染。更新只改这一个文件，不需要改代码或重新部署。不为此改 Caddy、LiteLLM、`.env`、crontab、密钥或付费配置。
+
+验收标准：
+
+- 全量单测通过；可视化验收机器检查通过（人工抽检保持 pending，不单独当作展示改动已验收）。
+- 线上验活：回环接口返回内容完整、无乱码；抽查原有页签接口仍正常；登录后页签可打开（由授权人抽检）。
+- 文档：`docs/ops-map.md` 与 `AGENTS.md` 已索引本页签；完成声明三处对账齐备前本条不标「已完成」。
+
 ## 架构整改 round2（2026-12-05）
 
 本节登记 2026-12-05 落地的集中整改。依据：上一轮 ChatGPT/Gemini 架构审阅意见、《偏好总结》、以及 2026-12-05 10:39–10:45（北京时间）现状只读核查。10:39 现状为改码前快照；下列证据以 PR #63 / main=ee39bdaf 为准。改动统一走 PR #63（CI `validate` 运行 47475352618 通过，squash 合入 `ee39bdafc58e979d28202e857a4bbf2ee5d767b0`），并于当日 11:51–11:52 在 ECS 部署验活；仓库 main、ECS 工作区 HEAD、驾驶舱 `startup_version_id` 三方一致，均为 `ee39bdaf`。

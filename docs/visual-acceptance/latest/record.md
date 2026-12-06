@@ -1,7 +1,7 @@
 # 可视化验收记录
 
-- 生成时间：2026-12-04 19:19 (UTC+8)
-- 页面范围：新版驾驶舱 dashboard.html 四个顶层页签切换，以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。
+- 生成时间：2026-12-06 14:48 (UTC+8)
+- 页面范围：新版驾驶舱 dashboard.html 五个顶层页签切换（业务决策、任务与进展、系统架构、服务器与运维、全景规划），以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。
 - 机器检查：通过
 - 人工抽检：pending（没有人看过的截图，不单独当作已验收）
 - 展示改动已验收：否
@@ -98,6 +98,23 @@
 | active_tab | 当前页签为 ops | {"activeTab": "ops", "aria": "true", "panelActive": true} | 通过 |
 | text | 服务器与运维 | "present" | 通过 |
 | text | VISACCEPT-SERVICE-SENTINEL | "present" | 通过 |
+| sticky_after_scroll | 滚动后吸顶栏仍贴在顶部 | {"y": 0, "position": "sticky"} | 通过 |
+
+### 全景规划
+
+- 动作：点击页签
+- 截图：`screenshots/05-panorama.png`
+- 步骤结果：通过
+
+| 检查 | 预期 | 实际 | 结果 |
+| --- | --- | --- | --- |
+| click | 关键点击已发生 | "clicked" | 通过 |
+| screenshot | 当次运行产生真实截图 | "written" | 通过 |
+| sticky_chrome | 吸顶容器可见且贴在顶部 | {"exists": true, "position": "sticky", "cssTop": "0px", "visible": true, "y": 0, "height": 129, "yAfterScroll": 0} | 通过 |
+| topbar | 顶部状态栏可见 | true | 通过 |
+| active_tab | 当前页签为 panorama | {"activeTab": "panorama", "aria": "true", "panelActive": true} | 通过 |
+| text | 全景规划 | "present" | 通过 |
+| text | VISACCEPT-PANORAMA-SENTINEL | "present" | 通过 |
 | sticky_after_scroll | 滚动后吸顶栏仍贴在顶部 | {"y": 0, "position": "sticky"} | 通过 |
 
 单测结果不写在本文件里，由 `python3 -m unittest` 单独记录。

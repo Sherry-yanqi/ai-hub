@@ -1,12 +1,12 @@
 {
   "schema": "visual_acceptance_v1",
-  "generated_at": "2026-12-04T19:19:19.654266+08:00",
-  "generated_at_cn": "2026-12-04 19:19 (UTC+8)",
-  "page_scope": "新版驾驶舱 dashboard.html 四个顶层页签切换，以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。",
+  "generated_at": "2026-12-06T14:48:21.404419+08:00",
+  "generated_at_cn": "2026-12-06 14:48 (UTC+8)",
+  "page_scope": "新版驾驶舱 dashboard.html 五个顶层页签切换（业务决策、任务与进展、系统架构、服务器与运维、全景规划），以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。",
   "html_files": {
     "dashboard.html": {
-      "sha256": "333341db7b355c55802881ec80447e16e30580e4e58e2e644d285a802c0098e7",
-      "size": 95945
+      "sha256": "8653ba25bab3292d16d4e9f54eb1c1bac456d73c4ff16babc70877130c1e13ee",
+      "size": 104306
     },
     "dashboard-legacy.html": {
       "sha256": "12ea29f6afc3f1a72cf04506995cf3782fcb9a090847a670850b85eb171b48b6",
@@ -27,6 +27,10 @@
     "tests/fixtures/visual-acceptance/overview.json": {
       "sha256": "8bfc3425404f21a12e515d3c5afbd280ff26160b57ff7570bc4e560af370282b",
       "size": 587
+    },
+    "tests/fixtures/visual-acceptance/panorama.json": {
+      "sha256": "5582cd3a36456dfb80abfe3e96fdc3ee285ee1d71419c1897241d56ee5390b0c",
+      "size": 2705
     },
     "tests/fixtures/visual-acceptance/tasks.json": {
       "sha256": "9873dc534f034ff4a51e178664ea9bbefa0b100b457768b0841ed6f2da6da308",
@@ -60,8 +64,8 @@
       "selector": "button.tab-btn[data-tab=\"decision\"]",
       "clicked": true,
       "screenshot": "screenshots/01-decision.png",
-      "sha256": "b523f652edbbcea323dc4a73043a420fa74dde195f3185dfd4566404afe8ac85",
-      "bytes": 407670,
+      "sha256": "c40534247237faddf23136b7b097645483266bc2f52befdd0102995252d3f20a",
+      "bytes": 411271,
       "actual": {
         "activeTab": "decision",
         "hash": "#decision",
@@ -76,7 +80,7 @@
           "height": 129,
           "yAfterScroll": 0
         },
-        "panelExcerpt": "行动清单 数据时间：12-04 10:00 方法回测：不能证明有效（估值+动量：不支持；仅动量：弱；景气：未回测）· 以下是规则信号，不是投资建议 · 数据截至 2026-10 月末 回避（规则信号）：样例主题 配置（规则信号）：样例宽基 补研报：空窗 1 个（样例主题） 补数据：估值分位缺 1 个、量化信号缺 1 个 海外前沿今日交卷 2 条 量化信号总览 数据时间：12-04 09:30 正常 框架 MA10趋势 + 动量 + 估值护栏 市场状态 VISACCEPT-QUANT-SENTINEL：样例市场中性 日期 12-04 09:30 资产 趋势 护栏 动量排名 估值分位 操作提示 样例指数 MA10多头 正常 50 50% VISACCEPT-QUANT-SENTINEL：样例观察，无需动作 11 板块状态 数据时间：12/04 09:50 全部 2 齐全 1 过期 0 空窗 1"
+        "panelExcerpt": "行动清单 数据时间：12-04 10:00 方法回测：不能证明有效（估值+动量：不支持；仅动量：弱；景气：未回测）· 以下是规则信号，不是投资建议 · 数据截至 2026-10 月末 回避（规则信号）：样例主题 配置（规则信号）：样例宽基 补研报：空窗 1 个（样例主题） 补数据：估值分位缺 1 个、量化信号缺 1 个 海外前沿最近交卷 2 条 量化信号总览 数据时间：12-04 09:30 正常 框架 MA10趋势 + 动量 + 估值护栏 市场状态 VISACCEPT-QUANT-SENTINEL：样例市场中性 日期 12-04 09:30 资产 趋势 护栏 动量排名 估值分位 操作提示 样例指数 MA10多头 正常 50 50% VISACCEPT-QUANT-SENTINEL：样例观察，无需动作 11 板块状态 数据时间：12/04 09:50 全部 2 齐全 1 过期 0 空窗 1"
       },
       "checks": [
         {
@@ -231,8 +235,8 @@
       "selector": "button.tab-btn[data-tab=\"tasks\"]",
       "clicked": true,
       "screenshot": "screenshots/02-tasks.png",
-      "sha256": "888f4aa221c9b9c2fa742484af76a91ad8598e9d2e1a4f590d47f4f0dc3aa4be",
-      "bytes": 178219,
+      "sha256": "92cb43b7f0d003800eb816cc844b651cc7ae5ce965a18fa1fecaf72d602764fb",
+      "bytes": 181523,
       "actual": {
         "activeTab": "tasks",
         "hash": "#tasks",
@@ -342,8 +346,8 @@
       "selector": "button.tab-btn[data-tab=\"architecture\"]",
       "clicked": true,
       "screenshot": "screenshots/03-architecture.png",
-      "sha256": "2655609342121d7008288a7a66081276d5c03ce81c63d179a726721f658980b0",
-      "bytes": 109966,
+      "sha256": "75a19dbe1bc1a7f1e0b83d74383b4c96545691f93417ec80d11d80682e9d0757",
+      "bytes": 113094,
       "actual": {
         "activeTab": "architecture",
         "hash": "#architecture",
@@ -358,7 +362,7 @@
           "height": 129,
           "yAfterScroll": 0
         },
-        "panelExcerpt": "分层架构图 数据时间：12-04 10:00 系统操作地图 （只含路径、入口和禁止项，详细步骤仍在手册与脚本中） 第 1 层 · 用户入口 VISACCEPT-ARCH-SENTINEL 第 2 层 · 展示与接口 只读接口（样例） VISACCEPT-ARCH-SENTINEL 运行中 它是干什么的 样例驾驶舱节点：四个页签汇总脱敏数据 数据从哪来 样例夹具 多久更新一次 验收时打开 当前真实状态 + 依据 可视化验收样例 已上线 运行中 规划中 异常/过期 历史档案"
+        "panelExcerpt": "分层架构图 数据时间：12-04 10:00 系统操作地图 （只含路径、入口和禁止项，详细步骤仍在手册与脚本中） 第 1 层 · 用户入口 VISACCEPT-ARCH-SENTINEL 第 2 层 · 展示与接口 只读接口（样例） 已上线 运行中 规划中 异常/过期 历史档案"
       },
       "checks": [
         {
@@ -435,8 +439,8 @@
       "selector": "button.tab-btn[data-tab=\"ops\"]",
       "clicked": true,
       "screenshot": "screenshots/04-ops.png",
-      "sha256": "eb96c92493e2a390db712d0089431a08f398837fb37b573ed92833743ab3766d",
-      "bytes": 164010,
+      "sha256": "57f112dedd3b1e1870767f0f9f1412a1102b4778725aa15ab582ec78e899f72c",
+      "bytes": 167192,
       "actual": {
         "activeTab": "ops",
         "hash": "#ops",
@@ -505,6 +509,99 @@
         {
           "kind": "text",
           "expected": "VISACCEPT-SERVICE-SENTINEL",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "sticky_after_scroll",
+          "expected": "滚动后吸顶栏仍贴在顶部",
+          "ok": true,
+          "actual": {
+            "y": 0,
+            "position": "sticky"
+          }
+        }
+      ],
+      "failures": [],
+      "result": "pass"
+    },
+    {
+      "id": "panorama",
+      "label": "全景规划",
+      "action": "点击页签",
+      "selector": "button.tab-btn[data-tab=\"panorama\"]",
+      "clicked": true,
+      "screenshot": "screenshots/05-panorama.png",
+      "sha256": "5938b71d07e2d101cc879fcda2a189be9e4fb4f78d772049bb663b85d2dfda75",
+      "bytes": 137694,
+      "actual": {
+        "activeTab": "panorama",
+        "hash": "#panorama",
+        "tabAriaSelected": "true",
+        "panelActive": true,
+        "sticky": {
+          "exists": true,
+          "position": "sticky",
+          "cssTop": "0px",
+          "visible": true,
+          "y": 0,
+          "height": 129,
+          "yAfterScroll": 0
+        },
+        "panelExcerpt": "全景规划 数据时间：12-04 10:00 内容来自私有数据目录里的单个 Markdown 文件，更新该文件即可刷新本页 目标与验收 功能与里程碑 风险与约束 本页面用于可视化验收，全部内容为合成样例。哨兵值：VISACCEPT-PANORAMA-SENTINEL。 验收目标：验证页签、章节导航、安全渲染与表格滚动。 围绕 dashboard.html 的第五个页签做验收，链接示例：example。 页签可切换 章节导航保持选中 表格不撑破移动端 项目 状态 负责域 验收方式 备注 页签渲染 完成 前端 人工检查 包含粗体 示例 与代码 code 章节导航 完成 前端 点击验证 长单元格：这是一段足够长的文字，用来验证在窄屏下只会在表格容器内横向滚动，而不会导致整个页面出现横向滚动。 私有数据 就绪 数据目录 文件更新 仅读取单个 Markdown 文件"
+      },
+      "checks": [
+        {
+          "kind": "click",
+          "expected": "关键点击已发生",
+          "ok": true,
+          "actual": "clicked"
+        },
+        {
+          "kind": "screenshot",
+          "expected": "当次运行产生真实截图",
+          "ok": true,
+          "actual": "written"
+        },
+        {
+          "kind": "sticky_chrome",
+          "expected": "吸顶容器可见且贴在顶部",
+          "ok": true,
+          "actual": {
+            "exists": true,
+            "position": "sticky",
+            "cssTop": "0px",
+            "visible": true,
+            "y": 0,
+            "height": 129,
+            "yAfterScroll": 0
+          }
+        },
+        {
+          "kind": "topbar",
+          "expected": "顶部状态栏可见",
+          "ok": true,
+          "actual": true
+        },
+        {
+          "kind": "active_tab",
+          "expected": "当前页签为 panorama",
+          "ok": true,
+          "actual": {
+            "activeTab": "panorama",
+            "aria": "true",
+            "panelActive": true
+          }
+        },
+        {
+          "kind": "text",
+          "expected": "全景规划",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "VISACCEPT-PANORAMA-SENTINEL",
           "ok": true,
           "actual": "present"
         },

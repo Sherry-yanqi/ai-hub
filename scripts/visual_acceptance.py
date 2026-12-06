@@ -106,6 +106,17 @@ CORE_STEPS = (
             "VISACCEPT-SERVICE-SENTINEL",
         ),
     },
+    {
+        "id": "panorama",
+        "label": "全景规划",
+        "selector": 'button.tab-btn[data-tab="panorama"]',
+        "panel": "#tab-panorama",
+        "screenshot": "screenshots/05-panorama.png",
+        "expected_texts": (
+            "全景规划",
+            "VISACCEPT-PANORAMA-SENTINEL",
+        ),
+    },
 )
 
 SECRET_RE = re.compile(
@@ -900,7 +911,7 @@ def run_acceptance(
         "schema": "visual_acceptance_v1",
         "generated_at": now_cn().isoformat(),
         "generated_at_cn": iso_cn(),
-        "page_scope": "新版驾驶舱 dashboard.html 四个顶层页签切换，以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。",
+        "page_scope": "新版驾驶舱 dashboard.html 五个顶层页签切换（业务决策、任务与进展、系统架构、服务器与运维、全景规划），以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。",
         "html_files": list_watched_hashes(root),
         "fixture_dir": "tests/fixtures/visual-acceptance",
         "viewport": {"width": width, "height": height},

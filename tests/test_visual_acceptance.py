@@ -246,7 +246,7 @@ class MarkdownAndCliHelpTests(unittest.TestCase):
 
 @unittest.skipUnless(CHROME, "需要本机 Chrome / Chromium，且非 GitHub Actions，才能跑真实无头验收")
 class LiveHeadlessAcceptanceTests(unittest.TestCase):
-    def test_four_tabs_live_run(self):
+    def test_five_tabs_live_run(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "latest"
             record = visual_acceptance.run_acceptance(
@@ -256,7 +256,7 @@ class LiveHeadlessAcceptanceTests(unittest.TestCase):
                 chrome_bin=CHROME,
             )
             self.assertEqual(record["machine_result"], "pass", record.get("failures"))
-            self.assertEqual(len(record["steps"]), 4)
+            self.assertEqual(len(record["steps"]), 5)
             for step in record["steps"]:
                 self.assertTrue(step["clicked"], step)
                 self.assertEqual(step["result"], "pass", step.get("failures"))

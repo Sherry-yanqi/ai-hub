@@ -25,6 +25,11 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
+if __package__:
+    from . import panorama_report
+else:
+    import panorama_report
+
 # ---------------------------------------------------------------------------
 # 可注入探针（测试可替换）
 # ---------------------------------------------------------------------------
@@ -2202,12 +2207,17 @@ def _guarded(fn: Callable[..., Any], dash: Any, now: datetime) -> Any:
         return {"available": False, "error": "source_unavailable"}
 
 
+def _build_panorama(dash: Any, now: datetime) -> dict:
+    return _guarded(panorama_report.build_panorama, dash, now)
+
+
 _HANDLERS: Dict[str, Callable[[Any, datetime], dict]] = {
     "overview": _build_overview,
     "decision": _build_decision,
     "tasks": _build_tasks,
     "architecture": _build_architecture,
     "ops": _build_ops,
+    "panorama": _build_panorama,
 }
 
 

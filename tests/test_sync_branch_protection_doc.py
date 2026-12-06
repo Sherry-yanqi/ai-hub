@@ -199,9 +199,9 @@ class RepoDocTests(unittest.TestCase):
             self.assertIn("路线索引", section)
             self.assertNotIn("状态：", section)
         detail = text.split("## 已纳入更新计划（待实施）", 1)[1].split("\n## ", 1)[0]
-        # 第 3 项仍待实施；第 4 项机器硬锁为进行中；第 1 项可视化验收与第 2 项操作地图已完成。
+        # 第 3 项仍待实施；第 4、7、8 项为进行中；第 1、2、5、6 项已完成。
         self.assertEqual(detail.count("状态：已纳入更新计划（待实施）"), 1)
-        self.assertEqual(detail.count("状态：进行中"), 2)
+        self.assertEqual(detail.count("状态：进行中"), 3)
         self.assertIn("可视化证据回传验收", detail)
         self.assertIn("### 2. 系统操作地图", detail)
         self.assertGreaterEqual(detail.count("状态：已完成"), 2)
@@ -209,6 +209,7 @@ class RepoDocTests(unittest.TestCase):
         self.assertIn("PR #47", detail)
         self.assertIn("### 4. 机器硬锁持续下沉", detail)
         self.assertIn("### 7. 订阅余量统一账本", detail)
+        self.assertIn("### 8. 驾驶舱全景规划页签", detail)
 
     def test_workflow_does_not_touch_validate_and_has_minimal_permissions(self):
         workflow = (sync.ROOT / ".github/workflows/sync-branch-protection-doc.yml").read_text(encoding="utf-8")
