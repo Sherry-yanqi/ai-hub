@@ -4,7 +4,9 @@
 
 只做本机文件级备份：ledger/*.sqlite 使用 SQLite 在线备份 API，
 outputs/quota/*.json 使用普通复制。不备份 .env，也不备份名称含
-key/token/secret 的文件。默认不配置定时任务；加入 crontab 需另行批准。
+key/token/secret 的文件。可选客户端 openssl AES-256-CBC 加密打包（离机副本前必用）；
+解密密钥只从独立密钥文件读取，不进备份目录。默认不配置定时任务；
+加入 crontab 需另行批准。保留建议：每日目录 keep=7；周归档另存。
 """
 from __future__ import annotations
 
@@ -13,6 +15,8 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
+import tarfile
 import sqlite3
 import stat
 import sys
@@ -21,7 +25,7 @@ from pathlib import Path
 
 DEFAULT_VAULT = Path("/home/lixianrui/vault")
 DEFAULT_DEST = Path("/home/lixianrui/ops-backups/vault")
-DEFAULT_KEEP = 14
+DEFAULT_KEEP = 7
 SENSITIVE_MARKS = ("key", "token", "secret")
 MANIFEST_NAME = "manifest.json"
 TOOL_NAME = "vault_backup"
@@ -187,6 +191,96 @@ def _prune(dest: Path, keep: int, *, dry_run: bool = False) -> list[str]:
     return removed
 
 
+def _resolve_encrypt_key_file(key_file: str | Path) -> Path:
+    path = Path(key_file).expanduser()
+    if not path.is_file():
+        raise RuntimeError(f"encrypt_key_missing {path}")
+    if path.stat().st_size < 16:
+        raise RuntimeError("encrypt_key_too_short")
+    return path
+
+
+def _encrypt_backup_dir(backup_dir: Path, key_file: str | Path) -> Path:
+    """Tar.gz the backup directory then openssl-encrypt; returns .tar.gz.enc path."""
+    key_path = _resolve_encrypt_key_file(key_file)
+    archive = backup_dir.parent / (backup_dir.name + ".tar.gz")
+    enc_path = Path(str(archive) + ".enc")
+    if enc_path.exists() or archive.exists():
+        raise RuntimeError("encrypt_target_exists")
+    try:
+        with tarfile.open(archive, "w:gz") as tar:
+            tar.add(backup_dir, arcname=backup_dir.name)
+        # AES-256-CBC + PBKDF2; passphrase from dedicated key file (not in backup tree).
+        completed = subprocess.run(
+            [
+                "openssl",
+                "enc",
+                "-aes-256-cbc",
+                "-pbkdf2",
+                "-salt",
+                "-in",
+                str(archive),
+                "-out",
+                str(enc_path),
+                "-pass",
+                f"file:{key_path}",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if completed.returncode != 0:
+            enc_path.unlink(missing_ok=True)
+            raise RuntimeError(f"openssl_encrypt_failed:{completed.returncode}")
+        _chmod_file(enc_path)
+    finally:
+        archive.unlink(missing_ok=True)
+    return enc_path
+
+
+def decrypt_backup_archive(enc_path: Path, key_file: str | Path, dest_dir: Path) -> Path:
+    """Decrypt .tar.gz.enc into dest_dir; returns extracted backup root."""
+    key_path = _resolve_encrypt_key_file(key_file)
+    enc_path = Path(enc_path)
+    _ensure_dir(dest_dir)
+    tar_path = dest_dir / (enc_path.name[:-4] if enc_path.name.endswith(".enc") else enc_path.name)
+    if not tar_path.name.endswith(".tar.gz"):
+        tar_path = dest_dir / (enc_path.stem + ".tar.gz")
+    completed = subprocess.run(
+        [
+            "openssl",
+            "enc",
+            "-d",
+            "-aes-256-cbc",
+            "-pbkdf2",
+            "-in",
+            str(enc_path),
+            "-out",
+            str(tar_path),
+            "-pass",
+            f"file:{key_path}",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if completed.returncode != 0:
+        tar_path.unlink(missing_ok=True)
+        raise RuntimeError(f"openssl_decrypt_failed:{completed.returncode}")
+    _chmod_file(tar_path)
+    with tarfile.open(tar_path, "r:gz") as tar:
+        try:
+            tar.extractall(dest_dir, filter="data")
+        except TypeError:
+            tar.extractall(dest_dir)
+    tar_path.unlink(missing_ok=True)
+    for child in sorted(dest_dir.iterdir()):
+        if child.is_dir() and (child / MANIFEST_NAME).is_file():
+            return child
+    raise RuntimeError("decrypt_manifest_missing")
+
+
+
 def run_backup(args: argparse.Namespace) -> int:
     vault = Path(args.vault).expanduser()
     dest = Path(args.dest).expanduser()
@@ -261,7 +355,22 @@ def run_backup(args: argparse.Namespace) -> int:
         print(f"vault_backup prune failed: {exc}", file=sys.stderr)
         return 1
 
-    print(json.dumps({"ok": True, "backup_dir": str(target_root), "files": len(entries)}, ensure_ascii=False))
+    enc_path = None
+    key_file = getattr(args, "encrypt_key_file", None) or ""
+    if getattr(args, "encrypt", False) or key_file:
+        if not key_file:
+            print("vault_backup failed: encrypt_requires_key_file", file=sys.stderr)
+            return 1
+        try:
+            enc_path = _encrypt_backup_dir(target_root, key_file)
+        except Exception as exc:
+            print(f"vault_backup encrypt failed: {exc}", file=sys.stderr)
+            return 1
+
+    payload = {"ok": True, "backup_dir": str(target_root), "files": len(entries)}
+    if enc_path is not None:
+        payload["encrypted_archive"] = str(enc_path)
+    print(json.dumps(payload, ensure_ascii=False))
     return 0
 
 
@@ -323,14 +432,43 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Vault 备份与校验工具")
     parser.add_argument("--vault", default=str(DEFAULT_VAULT))
     parser.add_argument("--dest", default=str(DEFAULT_DEST))
-    parser.add_argument("--keep", type=int, default=DEFAULT_KEEP)
+    parser.add_argument("--keep", type=int, default=DEFAULT_KEEP, help="daily plaintext dirs to keep (default 7)")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--verify", metavar="BACKUP_DIR")
+    parser.add_argument("--encrypt", action="store_true", help="write openssl-encrypted tar.gz.enc beside backup")
+    parser.add_argument(
+        "--encrypt-key-file",
+        default="",
+        help="path to openssl passphrase key file (also via AI_HUB_VAULT_BACKUP_KEY_FILE)",
+    )
+    parser.add_argument(
+        "--decrypt-to",
+        metavar="DIR",
+        help="decrypt an .enc archive into DIR (use with --verify-enc)",
+    )
+    parser.add_argument(
+        "--verify-enc",
+        metavar="ENC_FILE",
+        help="decrypt ENC_FILE with --encrypt-key-file into --decrypt-to then verify manifest",
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    key_env = os.environ.get("AI_HUB_VAULT_BACKUP_KEY_FILE", "").strip()
+    if not getattr(args, "encrypt_key_file", "") and key_env:
+        args.encrypt_key_file = key_env
+    if getattr(args, "verify_enc", None):
+        if not args.encrypt_key_file or not args.decrypt_to:
+            print("vault_backup failed: verify_enc_requires_key_and_decrypt_to", file=sys.stderr)
+            return 1
+        try:
+            extracted = decrypt_backup_archive(Path(args.verify_enc), args.encrypt_key_file, Path(args.decrypt_to))
+        except Exception as exc:
+            print(f"vault_backup decrypt failed: {exc}", file=sys.stderr)
+            return 1
+        return run_verify(str(extracted))
     if args.verify:
         return run_verify(args.verify)
     return run_backup(args)
