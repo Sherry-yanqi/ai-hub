@@ -39,3 +39,36 @@ performs a data restore.
 
 恢复：恢复仍须单独批准。先停止写入，使用 `--verify` 校验备份，将数据恢复到新路径，对 SQLite 再次执行 `PRAGMA integrity_check`，确认无误后再替换生产路径。  
 定时备份：本工具未自动加入 crontab；如需定时执行，须宪睿批准。
+
+## 客户端加密与离机副本
+
+离机前必须先做客户端加密；解密密钥独立存放，不进备份目录。
+
+生成密钥（仅一次，权限 600）：
+
+```bash
+python3.11 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())" > /path/to/vault-backup.key
+chmod 600 /path/to/vault-backup.key
+```
+
+备份并加密：
+
+```bash
+python3.11 ops/scripts/vault_backup.py \
+  --vault /home/<user>/vault \
+  --dest /home/<user>/ops-backups/vault \
+  --keep 7 \
+  --encrypt \
+  --encrypt-key-file /path/to/vault-backup.key
+```
+
+校验加密包（解密到隔离目录后再 verify）：
+
+```bash
+python3.11 ops/scripts/vault_backup.py \
+  --verify-enc /home/<user>/ops-backups/vault/<stamp>.tar.gz.enc \
+  --encrypt-key-file /path/to/vault-backup.key \
+  --decrypt-to /home/<user>/ops-backups/vault-restore-drill/enc-<stamp>
+```
+
+说明：明文目录仍可本机保留（默认 keep=7）；离机只拷贝 `.tar.gz.enc`。亦可用环境变量 `AI_HUB_VAULT_BACKUP_KEY_FILE` 指向密钥文件。周归档（保留 4 份）由运维另行拷贝加密包到周目录，本工具每日 prune 只作用于明文 stamp 目录。

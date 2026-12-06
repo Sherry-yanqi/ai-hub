@@ -4,7 +4,9 @@
 
 只做本机文件级备份：ledger/*.sqlite 使用 SQLite 在线备份 API，
 outputs/quota/*.json 使用普通复制。不备份 .env，也不备份名称含
-key/token/secret 的文件。默认不配置定时任务；加入 crontab 需另行批准。
+key/token/secret 的文件。可选客户端 Fernet 加密打包（离机副本前必用）；
+解密密钥只从独立密钥文件读取，不进备份目录。默认不配置定时任务；
+加入 crontab 需另行批准。保留建议：每日目录 keep=7；周归档另存。
 """
 from __future__ import annotations
 
@@ -13,15 +15,22 @@ import hashlib
 import json
 import os
 import shutil
+import tarfile
 import sqlite3
 import stat
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+try:
+    from cryptography.fernet import Fernet, InvalidToken
+except ImportError:  # optional until encrypt path used
+    Fernet = None  # type: ignore[misc, assignment]
+    InvalidToken = Exception  # type: ignore[misc, assignment]
+
 DEFAULT_VAULT = Path("/home/lixianrui/vault")
 DEFAULT_DEST = Path("/home/lixianrui/ops-backups/vault")
-DEFAULT_KEEP = 14
+DEFAULT_KEEP = 7
 SENSITIVE_MARKS = ("key", "token", "secret")
 MANIFEST_NAME = "manifest.json"
 TOOL_NAME = "vault_backup"
@@ -187,6 +196,61 @@ def _prune(dest: Path, keep: int, *, dry_run: bool = False) -> list[str]:
     return removed
 
 
+def _load_fernet(key_file: str | Path) -> "Fernet":
+    if Fernet is None:
+        raise RuntimeError("cryptography_package_missing")
+    path = Path(key_file).expanduser()
+    if not path.is_file():
+        raise RuntimeError(f"encrypt_key_missing {path}")
+    raw = path.read_bytes().strip()
+    try:
+        return Fernet(raw)
+    except (ValueError, TypeError) as exc:
+        raise RuntimeError("encrypt_key_invalid") from exc
+
+
+def _encrypt_backup_dir(backup_dir: Path, key_file: str | Path) -> Path:
+    """Tar.gz the backup directory then Fernet-encrypt; returns .tar.gz.enc path."""
+    fernet = _load_fernet(key_file)
+    archive = backup_dir.with_suffix(backup_dir.suffix + ".tar.gz")
+    # backup_dir name like 20261206T000000Z → sibling archive
+    archive = backup_dir.parent / (backup_dir.name + ".tar.gz")
+    enc_path = Path(str(archive) + ".enc")
+    if enc_path.exists() or archive.exists():
+        raise RuntimeError("encrypt_target_exists")
+    try:
+        with tarfile.open(archive, "w:gz") as tar:
+            tar.add(backup_dir, arcname=backup_dir.name)
+        token = fernet.encrypt(archive.read_bytes())
+        enc_path.write_bytes(token)
+        _chmod_file(enc_path)
+    finally:
+        archive.unlink(missing_ok=True)
+    return enc_path
+
+
+def decrypt_backup_archive(enc_path: Path, key_file: str | Path, dest_dir: Path) -> Path:
+    """Decrypt .tar.gz.enc into dest_dir; returns extracted backup root."""
+    fernet = _load_fernet(key_file)
+    enc_path = Path(enc_path)
+    raw = fernet.decrypt(enc_path.read_bytes())
+    _ensure_dir(dest_dir)
+    tar_path = dest_dir / (enc_path.name.replace(".enc", "") if enc_path.name.endswith(".enc") else enc_path.name + ".tar.gz")
+    if not str(tar_path).endswith(".tar.gz"):
+        tar_path = dest_dir / (enc_path.stem + ".tar.gz")
+    tar_path.write_bytes(raw)
+    _chmod_file(tar_path)
+    with tarfile.open(tar_path, "r:gz") as tar:
+        tar.extractall(dest_dir)
+    tar_path.unlink(missing_ok=True)
+    # find extracted directory with manifest
+    for child in sorted(dest_dir.iterdir()):
+        if child.is_dir() and (child / MANIFEST_NAME).is_file():
+            return child
+    raise RuntimeError("decrypt_manifest_missing")
+
+
+
 def run_backup(args: argparse.Namespace) -> int:
     vault = Path(args.vault).expanduser()
     dest = Path(args.dest).expanduser()
@@ -261,7 +325,22 @@ def run_backup(args: argparse.Namespace) -> int:
         print(f"vault_backup prune failed: {exc}", file=sys.stderr)
         return 1
 
-    print(json.dumps({"ok": True, "backup_dir": str(target_root), "files": len(entries)}, ensure_ascii=False))
+    enc_path = None
+    key_file = getattr(args, "encrypt_key_file", None) or ""
+    if getattr(args, "encrypt", False) or key_file:
+        if not key_file:
+            print("vault_backup failed: encrypt_requires_key_file", file=sys.stderr)
+            return 1
+        try:
+            enc_path = _encrypt_backup_dir(target_root, key_file)
+        except Exception as exc:
+            print(f"vault_backup encrypt failed: {exc}", file=sys.stderr)
+            return 1
+
+    payload = {"ok": True, "backup_dir": str(target_root), "files": len(entries)}
+    if enc_path is not None:
+        payload["encrypted_archive"] = str(enc_path)
+    print(json.dumps(payload, ensure_ascii=False))
     return 0
 
 
@@ -323,14 +402,43 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Vault 备份与校验工具")
     parser.add_argument("--vault", default=str(DEFAULT_VAULT))
     parser.add_argument("--dest", default=str(DEFAULT_DEST))
-    parser.add_argument("--keep", type=int, default=DEFAULT_KEEP)
+    parser.add_argument("--keep", type=int, default=DEFAULT_KEEP, help="daily plaintext dirs to keep (default 7)")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--verify", metavar="BACKUP_DIR")
+    parser.add_argument("--encrypt", action="store_true", help="write Fernet-encrypted tar.gz.enc beside backup")
+    parser.add_argument(
+        "--encrypt-key-file",
+        default="",
+        help="path to Fernet key file (also via AI_HUB_VAULT_BACKUP_KEY_FILE)",
+    )
+    parser.add_argument(
+        "--decrypt-to",
+        metavar="DIR",
+        help="decrypt an .enc archive into DIR (use with --verify-enc)",
+    )
+    parser.add_argument(
+        "--verify-enc",
+        metavar="ENC_FILE",
+        help="decrypt ENC_FILE with --encrypt-key-file into --decrypt-to then verify manifest",
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    key_env = os.environ.get("AI_HUB_VAULT_BACKUP_KEY_FILE", "").strip()
+    if not getattr(args, "encrypt_key_file", "") and key_env:
+        args.encrypt_key_file = key_env
+    if getattr(args, "verify_enc", None):
+        if not args.encrypt_key_file or not args.decrypt_to:
+            print("vault_backup failed: verify_enc_requires_key_and_decrypt_to", file=sys.stderr)
+            return 1
+        try:
+            extracted = decrypt_backup_archive(Path(args.verify_enc), args.encrypt_key_file, Path(args.decrypt_to))
+        except Exception as exc:
+            print(f"vault_backup decrypt failed: {exc}", file=sys.stderr)
+            return 1
+        return run_verify(str(extracted))
     if args.verify:
         return run_verify(args.verify)
     return run_backup(args)

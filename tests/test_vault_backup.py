@@ -132,3 +132,33 @@ class VaultBackupTests(unittest.TestCase):
         (backup / "outputs" / "quota" / "data.json").write_text("corrupt", encoding="utf-8")
         self.assertEqual(vault_backup.main(["--verify", str(backup)]), 1)
         self.assertEqual(vault_backup.main(["--verify", str(self.root)]), 1)
+
+    def test_encrypt_and_verify_enc(self):
+        from cryptography.fernet import Fernet
+        key_path = self.root / "vault-backup.key"
+        key_path.write_bytes(Fernet.generate_key())
+        key_path.chmod(0o600)
+        code = vault_backup.main(
+            [
+                "--vault", str(self.vault),
+                "--dest", str(self.dest),
+                "--keep", "2",
+                "--encrypt",
+                "--encrypt-key-file", str(key_path),
+            ]
+        )
+        self.assertEqual(code, 0)
+        backups = self.backup_dirs()
+        self.assertEqual(len(backups), 1)
+        enc = self.dest / (backups[0].name + ".tar.gz.enc")
+        self.assertTrue(enc.is_file())
+        drill = self.root / "drill"
+        code2 = vault_backup.main(
+            [
+                "--verify-enc", str(enc),
+                "--encrypt-key-file", str(key_path),
+                "--decrypt-to", str(drill),
+            ]
+        )
+        self.assertEqual(code2, 0)
+
