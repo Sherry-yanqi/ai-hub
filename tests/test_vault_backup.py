@@ -162,3 +162,110 @@ class VaultBackupTests(unittest.TestCase):
         )
         self.assertEqual(code2, 0)
 
+
+class VaultWeeklyArchiveTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.vault = self.root / "vault"
+        self.dest = self.root / "dest"
+        self.weekly = self.root / "weekly"
+        make_sqlite(self.vault / "ledger" / "work.sqlite")
+        quota = self.vault / "outputs" / "quota"
+        quota.mkdir(parents=True)
+        (quota / "data.json").write_text(json.dumps({"ok": True}), encoding="utf-8")
+        import secrets
+        self.key_path = self.root / "vault-backup.key"
+        self.key_path.write_text(secrets.token_urlsafe(32) + "\n", encoding="utf-8")
+        self.key_path.chmod(0o600)
+
+    def _make_enc_backup(self, stamp: str | None = None) -> Path:
+        old_ts = vault_backup._timestamp
+        if stamp:
+            vault_backup._timestamp = lambda: stamp
+        try:
+            code = vault_backup.main(
+                [
+                    "--vault", str(self.vault),
+                    "--dest", str(self.dest),
+                    "--keep", "7",
+                    "--encrypt",
+                    "--encrypt-key-file", str(self.key_path),
+                ]
+            )
+        finally:
+            vault_backup._timestamp = old_ts
+        self.assertEqual(code, 0)
+        encs = sorted(self.dest.glob("*.tar.gz.enc"))
+        self.assertTrue(encs)
+        return encs[-1]
+
+    def test_archive_weekly_copies_and_keeps_four(self):
+        newest = self._make_enc_backup("20261206T010000Z")
+        self.weekly.mkdir(parents=True)
+        for name in [
+            "20261101T000000Z.tar.gz.enc",
+            "20261108T000000Z.tar.gz.enc",
+            "20261115T000000Z.tar.gz.enc",
+            "20261122T000000Z.tar.gz.enc",
+        ]:
+            fake = self.weekly / name
+            fake.write_bytes(b"old-weekly-" + name.encode())
+            fake.chmod(0o600)
+        code = vault_backup.main(
+            [
+                "--archive-weekly",
+                "--dest", str(self.dest),
+                "--weekly-dest", str(self.weekly),
+                "--weekly-keep", "4",
+            ]
+        )
+        self.assertEqual(code, 0)
+        kept = sorted(p.name for p in self.weekly.glob("*.tar.gz.enc"))
+        self.assertEqual(len(kept), 4)
+        self.assertIn(newest.name, kept)
+        self.assertNotIn("20261101T000000Z.tar.gz.enc", kept)
+        self.assertEqual(stat.S_IMODE(self.weekly.stat().st_mode), stat.S_IRWXU)
+        self.assertEqual(
+            stat.S_IMODE((self.weekly / newest.name).stat().st_mode),
+            stat.S_IRUSR | stat.S_IWUSR,
+        )
+
+    def test_archive_weekly_dry_run_no_write(self):
+        self._make_enc_backup("20261206T020000Z")
+        code = vault_backup.main(
+            [
+                "--archive-weekly",
+                "--dest", str(self.dest),
+                "--weekly-dest", str(self.weekly),
+                "--weekly-keep", "4",
+                "--dry-run",
+            ]
+        )
+        self.assertEqual(code, 0)
+        self.assertFalse(self.weekly.exists())
+
+    def test_prune_removes_companion_enc(self):
+        old_dir = self.dest / "20200101T000000Z"
+        old_dir.mkdir(parents=True)
+        (old_dir / "manifest.json").write_text(
+            json.dumps({"tool": "vault_backup", "files": []}),
+            encoding="utf-8",
+        )
+        os.chmod(old_dir, stat.S_IRWXU)
+        old_enc = self.dest / "20200101T000000Z.tar.gz.enc"
+        old_enc.write_bytes(b"stale-enc")
+        old_enc.chmod(0o600)
+        old_ts = vault_backup._timestamp
+        vault_backup._timestamp = lambda: "20200102T000000Z"
+        try:
+            code = vault_backup.main(
+                ["--vault", str(self.vault), "--dest", str(self.dest), "--keep", "1"]
+            )
+        finally:
+            vault_backup._timestamp = old_ts
+        self.assertEqual(code, 0)
+        self.assertFalse(old_dir.exists())
+        self.assertFalse(old_enc.exists())
+        self.assertTrue((self.dest / "20200102T000000Z").is_dir())
