@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """指挥官简报只读投影。
 
-只读取两份本地材料：工单登记 ``outputs/ticket_register.json`` 与脱敏简报
-``outputs/redacted_briefings.json``。操作地图、升级计划、队列统计、报错摘要
-仅在这两份材料里已经写入且 ``reviewed`` 为真时进入页面，否则记缺测。
-本模块不打开上述原始文件，也不把人工登录核看写成已完成。
+优先读取工单登记 ``outputs/ticket_register.json`` 与脱敏简报
+``outputs/redacted_briefings.json``。若登记文件缺失，可回退发现相对约定的
+指挥官底座（``COMMANDER_BASE_REL`` / ``commander-base`` / ``outputs/commander-base``），
+从 ``tickets/TICKET-REGISTER.md`` 或 ``views/STATUS-VIEW.json`` 投影工单状态。
+操作地图、升级计划、队列统计、报错摘要仅在上述材料里已写入且 ``reviewed``
+为真时进入页面，否则记缺测。人工登录核看不得写成已完成。
 """
 
 from __future__ import annotations
@@ -12,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Callable, Optional
 
 TICKET_REL = "outputs/ticket_register.json"
@@ -30,8 +33,9 @@ INCLUSION_LABELS = {
     "error_summary": "报错摘要",
 }
 SOURCE_NOTE = (
-    "本页只读本地工单登记（outputs/ticket_register.json）与脱敏简报"
-    "（outputs/redacted_briefings.json）。操作地图、升级计划、队列统计、报错摘要"
+    "本页优先读本地工单登记（outputs/ticket_register.json）与脱敏简报"
+    "（outputs/redacted_briefings.json）；登记缺失时可回退相对约定的指挥官底座"
+    "（COMMANDER_BASE_REL / commander-base）。操作地图、升级计划、队列统计、报错摘要"
     "仅在已纳入这两类材料且经审定时展示，不直接读取原始来源；未纳入的记缺测。"
     "简报须先经脚本脱敏再经人工复核。人工登录核看尚未完成，接口返回不能代替肉眼核看。"
 )
@@ -39,6 +43,162 @@ DATA_SOURCES = (
     "本地工单登记 outputs/ticket_register.json",
     "脱敏简报 outputs/redacted_briefings.json",
 )
+
+BASE_CANDIDATES = ("commander-base", "outputs/commander-base")
+STATUS_SHORT = re.compile(r"^(待验收|完成|执行中|未验收|打开|关闭|open|closed|pending)")
+
+
+def _safe_rel_dir(rel: str) -> bool:
+    if not isinstance(rel, str) or not rel or rel.startswith("/") or ".." in Path(rel).parts:
+        return False
+    return True
+
+
+def _base_roots(dash: Any) -> list:
+    roots = []
+    for key in ("vault", "root"):
+        val = getattr(dash, key, None)
+        if val:
+            roots.append(Path(val))
+    return roots
+
+
+def _discover_base_dir(dash: Any) -> Optional[Path]:
+    import os
+    candidates = []
+    env_rel = os.environ.get("COMMANDER_BASE_REL", "").strip()
+    if env_rel and _safe_rel_dir(env_rel):
+        candidates.append(env_rel)
+    candidates.extend(BASE_CANDIDATES)
+    for root in _base_roots(dash):
+        for rel in candidates:
+            cand = root / rel
+            try:
+                if cand.is_dir() and not cand.is_symlink():
+                    return cand
+            except OSError:
+                continue
+    return None
+
+
+def _short_status_from_text(text: str) -> str:
+    raw = " ".join(str(text or "").split())
+    if not raw:
+        return MISSING
+    if raw.startswith("完成"):
+        return "完成"
+    if "待验收" in raw[:16]:
+        return "待验收"
+    if raw.startswith("执行中"):
+        return "执行中"
+    m = STATUS_SHORT.match(raw)
+    if m:
+        return m.group(1)[:32]
+    return raw[:32]
+
+
+def _tickets_from_register_md(path: Path, sensitive: Callable[[str], bool]) -> list[dict]:
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_BYTES:
+            return []
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except Exception:
+        return []
+    header_idx = None
+    headers: list[str] = []
+    for i, line in enumerate(lines):
+        if "|" in line and "编号" in line and "状态" in line:
+            headers = [h.strip() for h in line.split("|") if h.strip()]
+            header_idx = i
+            break
+    if header_idx is None or "编号" not in headers or "状态" not in headers:
+        return []
+    out: list[dict] = []
+    for line in lines[header_idx + 1 :]:
+        if not line.strip() or set(line.replace("|", "").strip()) <= {"-", ":"}:
+            continue
+        cols = [c.strip() for c in line.split("|")]
+        if cols and cols[0] == "":
+            cols = cols[1:]
+        if cols and cols[-1] == "":
+            cols = cols[:-1]
+        if len(cols) < len(headers):
+            continue
+        row = dict(zip(headers, cols[: len(headers)]))
+        tid = row.get("编号", "")
+        status = _short_status_from_text(row.get("状态", ""))
+        title = _clean_text(row.get("标题"), sensitive) or MISSING
+        if not isinstance(tid, str) or not _TICKET_ID.fullmatch(tid):
+            continue
+        if not _TICKET_STATUS.fullmatch(status):
+            status = MISSING
+        out.append({"id": tid, "status": status, "title": title})
+        if len(out) >= MAX_ITEMS:
+            break
+    return out
+
+
+def _tickets_from_status_view(path: Path, sensitive: Callable[[str], bool]) -> list[dict]:
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_BYTES:
+            return []
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    if not isinstance(data, list):
+        return []
+    out: list[dict] = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        tid = item.get("编号")
+        if not isinstance(tid, str) or not _TICKET_ID.fullmatch(tid):
+            continue
+        # STATUS-VIEW.json 无「状态」字段：从下一步/阻塞推导短状态
+        status = _short_status_from_text(item.get("阻塞") or item.get("下一步") or "")
+        if not _TICKET_STATUS.fullmatch(status):
+            status = MISSING
+        title = _clean_text(item.get("脱敏标题"), sensitive) or MISSING
+        out.append({"id": tid, "status": status, "title": title})
+        if len(out) >= MAX_ITEMS:
+            break
+    return out
+
+
+def _load_base_register(dash: Any, sensitive: Callable[[str], bool]) -> Optional[dict]:
+    """底座回退：投影为 ticket_register_v1 形状，不把私有正文整份打进页面。"""
+    base = _discover_base_dir(dash)
+    if base is None:
+        return None
+    tickets: list[dict] = []
+    evidence: list[dict] = []
+    md = base / "tickets" / "TICKET-REGISTER.md"
+    view = base / "views" / "STATUS-VIEW.json"
+    if md.is_file() and not md.is_symlink():
+        tickets = _tickets_from_register_md(md, sensitive)
+        if tickets:
+            evidence.append({"label": "工单登记", "ref": "tickets/TICKET-REGISTER.md"})
+    if not tickets and view.is_file() and not view.is_symlink():
+        tickets = _tickets_from_status_view(view, sensitive)
+        if tickets:
+            evidence.append({"label": "状态视图", "ref": "views/STATUS-VIEW.json"})
+    if not tickets:
+        return None
+    pending = ["试点工单不可关单", "人工登录核看未完成"]
+    gaps = ["脱敏简报人工复核未通过前不得展示未审定正文", "海外五分项与决策页正式核看待授权人登录"]
+    return {
+        "schema": TICKET_SCHEMA,
+        "generated_at": None,
+        "status_as_of": None,
+        "source_observed_at": {},
+        "evidence_index": evidence,
+        "pending_and_forbidden": pending,
+        "next_steps_and_gaps": gaps,
+        "tickets": tickets,
+        "reviewed_inclusions": {},
+        "_from_commander_base": True,
+    }
+
 
 _CARD = re.compile(r"\d{13,19}")
 _EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
@@ -318,6 +478,8 @@ def build_commander(
 ) -> dict:
     """投影指挥官简报。不读取工单与脱敏简报以外的文件。"""
     register = _load_doc(dash, find, TICKET_REL, TICKET_SCHEMA)
+    if register is None:
+        register = _load_base_register(dash, sensitive)
     briefings = _load_doc(dash, find, BRIEFING_REL, BRIEFING_SCHEMA)
     accepted, dropped = _accepted_briefings(briefings)
 

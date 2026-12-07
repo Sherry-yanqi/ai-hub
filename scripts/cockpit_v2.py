@@ -29,9 +29,11 @@ from urllib.parse import urlparse
 
 if __package__:
     from . import commander_briefing
+    from . import overseas_queue_blocks
     from . import panorama_report
 else:
     import commander_briefing
+    import overseas_queue_blocks
     import panorama_report
 
 # ---------------------------------------------------------------------------
@@ -1090,6 +1092,7 @@ def _build_decision(dash: Any, now: datetime) -> dict:
         "overseas": _guarded(lambda d, n: _overseas_block(drafts), dash, now),
         "trend_radar": _guarded(_trend_block, dash, now),
         "review_queue": _guarded(_review_queue_block, dash, now),
+        "overseas_queue": _guarded(_build_overseas_queue, dash, now),
     }
 
 
@@ -2355,6 +2358,11 @@ def _build_ops(dash: Any, now: datetime) -> dict:
         "security": _guarded(_security_block, dash, now),
         "placeholders": _guarded(_placeholders_block, dash, now),
     }
+
+
+def _build_overseas_queue(dash: Any, now: datetime) -> dict:
+    """海外情报五分项只读；与 Muse 交卷 overseas 块分离。"""
+    return overseas_queue_blocks.build_overseas_queue_for_dash(dash)
 
 
 def _build_commander(dash: Any, now: datetime) -> dict:

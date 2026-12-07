@@ -690,12 +690,27 @@ def probe_page(session: ChromeSession, tab_id: str) -> dict[str, Any]:
     return session.evaluate(f"({PROBE_JS})({json.dumps(tab_id)})") or {}
 
 
+def _probe_blob(actual: dict[str, Any]) -> str:
+    return (actual.get("panelText") or "") + "\n" + (actual.get("bodyText") or "")
+
+
 def wait_for_text(session: ChromeSession, tab_id: str, needle: str, timeout: float = 8.0) -> dict[str, Any]:
+    return wait_for_texts(session, tab_id, (needle,), timeout=timeout)
+
+
+def wait_for_texts(session: ChromeSession, tab_id: str, needles: tuple[str, ...] | list[str], timeout: float = 8.0) -> dict[str, Any]:
+    """等到页签正文里出现全部预期文字再返回。
+
+    只等最后一条会在静态说明里提前命中（运维页介绍句含「已核到」），
+    动态卡片尚未写入时就被当成已渲染。
+    """
     deadline = time.time() + timeout
     last: dict[str, Any] = {}
+    pending = tuple(needles)
     while time.time() < deadline:
         last = probe_page(session, tab_id)
-        if needle in (last.get("panelText") or "") or needle in (last.get("bodyText") or ""):
+        blob = _probe_blob(last)
+        if pending and all(needle in blob for needle in pending):
             return last
         time.sleep(0.15)
     return last
@@ -854,7 +869,7 @@ def run_acceptance(
 
         for index, step in enumerate(CORE_STEPS):
             clicked = session.click_selector(step["selector"])
-            actual = wait_for_text(session, step["id"], step["expected_texts"][-1], timeout=8)
+            actual = wait_for_texts(session, step["id"], step["expected_texts"], timeout=8)
             # 滚动后再看吸顶是否仍贴顶
             session.evaluate("window.scrollTo(0, Math.min(400, document.body.scrollHeight))")
             time.sleep(0.2)
