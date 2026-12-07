@@ -256,7 +256,10 @@ class LiveHeadlessAcceptanceTests(unittest.TestCase):
                 chrome_bin=CHROME,
             )
             self.assertEqual(record["machine_result"], "pass", record.get("failures"))
-            self.assertEqual(len(record["steps"]), 5)
+            self.assertEqual(len(record["steps"]), 6)
+            self.assertEqual([step["id"] for step in record["steps"]], [
+                "decision", "tasks", "architecture", "ops", "panorama", "commander",
+            ])
             for step in record["steps"]:
                 self.assertTrue(step["clicked"], step)
                 self.assertEqual(step["result"], "pass", step.get("failures"))

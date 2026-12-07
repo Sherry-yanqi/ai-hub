@@ -1,0 +1,45 @@
+{
+  "schema": "cockpit_v2",
+  "section": "commander",
+  "generated_at": "2026-12-04T02:00:00+00:00",
+  "generated_at_cn": "12-04 10:00",
+  "source_note": "本页只读本地工单登记与脱敏简报。",
+  "data_sources": [
+    "本地工单登记 outputs/ticket_register.json",
+    "脱敏简报 outputs/redacted_briefings.json"
+  ],
+  "status_as_of": "2026-12-04T01:00:00+00:00",
+  "status_as_of_cn": "12-04 09:00",
+  "source_observed_at": [
+    {
+      "source": "工单登记",
+      "label": "生成时点",
+      "at": "2026-12-04T01:00:00+00:00",
+      "at_cn": "12-04 09:00"
+    }
+  ],
+  "evidence_index": [
+    {"label": "VISACCEPT-COMMANDER-SENTINEL", "ref": "outputs/ticket_register.json"}
+  ],
+  "pending_and_forbidden": ["待人工登录核看"],
+  "next_steps_and_gaps": ["缺测项保持缺测"],
+  "tickets": [
+    {"id": "T-1", "status": "open", "title": "VISACCEPT-COMMANDER-SENTINEL"}
+  ],
+  "ticket_notes": [],
+  "inclusions": {
+    "ops_map": "缺测",
+    "upgrade_plan": "缺测",
+    "queue_stats": "缺测",
+    "error_summary": "缺测"
+  },
+  "gates": {
+    "script_redaction": "已执行",
+    "human_review": "已通过",
+    "dropped_unreviewed": 0
+  },
+  "human_check": "未完成",
+  "human_check_note": "人工登录核看须由授权人在驾驶舱肉眼完成，本接口不能代替。",
+  "markdown": "# 指挥官简报\n\n- 证据索引：VISACCEPT-COMMANDER-SENTINEL\n- 操作地图：缺测\n- 人工登录核看：未完成\n",
+  "redactions": 0
+}

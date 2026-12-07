@@ -1199,7 +1199,7 @@ class TestBuildSections(unittest.TestCase):
         swap(self, "RUNNER", all_up_runner)
         swap(self, "TCP_PROBE", all_up_tcp)
         swap(self, "TLS_PROBE", lambda: NOW + timedelta(days=6))
-        for section in ("overview", "decision", "tasks", "architecture", "ops"):
+        for section in ("overview", "decision", "tasks", "architecture", "ops", "commander"):
             data = cockpit_v2.build(section, dash, NOW)
             text = json.dumps(data, ensure_ascii=False)
             self.assertGreater(len(text), 10)

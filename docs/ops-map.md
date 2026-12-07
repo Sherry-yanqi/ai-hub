@@ -1,6 +1,6 @@
 # 系统操作地图（Feature / Ops Map）
 
-记录日期：2026-12-04（2026-12-06 补充全景规划页签）  
+记录日期：2026-12-04（2026-12-06 补充全景规划页签；2026-12-07 补充运维入口与指挥官简报）  
 适用范围：`Sherry-yanqi/ai-hub`  
 本图只做索引：写路径、入口和禁止项，不复制源码或操作步骤。细节留在现有手册和脚本里。本地图不新增生产、部署或外发权限。
 
@@ -46,9 +46,10 @@
 
 ### 服务器与运维页签
 
-- 仓库路径：`dashboard.html`、`scripts/cockpit_v2.py`
+- 仓库路径：`dashboard.html`、`scripts/cockpit_v2.py`、`ops/scripts/vault_backup.py`
 - 接口：`GET /api/dashboard?source=cockpit:ops`
-- 对应卡片：主机资源、核心服务状态灯、产物新鲜度、证书提醒、空壳数据源折叠区。探活命令写在 `scripts/cockpit_v2.py`，本图不重复步骤。
+- 对应卡片：运维页面入口（日备最近成功时间、周归档最近时间、硬锁告警摘要、额度观测）、主机资源、核心服务状态灯、产物新鲜度、证书提醒、空壳数据源折叠区。探活命令写在 `scripts/cockpit_v2.py`，本图不重复步骤。
+- 运维入口只展示读到的时间或告警摘要。读不到记缺测，不编造时间或次数。额度块只保留「已核到 / 缺测 / 观测时点」，不请求、不渲染、不保存余量数字；「已核到」只表示观测证据，不是正式验收。硬锁告警不等于已经阻断。这些入口不能代替人工登录核看。
 
 ### 全景规划页签（私有 Markdown 单文件）
 
@@ -57,6 +58,14 @@
 - 内容来源（单一事实源）：Vault 里的一个 Markdown 文件 `outputs/panorama_report.md`（机器路径：`/home/lixianrui/vault/outputs/panorama_report.md`）。页签只读取并渲染它，更新该文件即可刷新页面，不需要改代码或重新部署；本页每次请求重新读取文件。
 - 更新方式：用现有私有推送通路（ssh 到 ECS）把新文件覆盖到上述机器路径；覆盖前保留上一版副本。每周功能全览更新也只改这一个文件。
 - 禁止项：报告正文不进公开仓库（仓库仅放解析代码和与真实报告无关的合成样例夹具，`outputs` 已在 `.gitignore`）；正文里不写 IP、令牌、主机名、本机绝对路径、雇主内部数据；接口输出仍经 `cockpit_v2` 的脱敏检查；不为此页签改 Caddy、LiteLLM、`.env`、crontab、密钥或付费配置。
+
+### 指挥官简报页签
+
+- 仓库路径：`dashboard.html`、`scripts/commander_briefing.py`、`scripts/cockpit_v2.py`、`tests/test_commander_briefing.py`、`tests/fixtures/visual-acceptance/commander.json`
+- 接口：`GET /api/dashboard?source=cockpit:commander`（沿用现有驾驶舱登录，不另开公开路由）
+- 数据源只有两份本地材料：`outputs/ticket_register.json`（工单登记，schema `ticket_register_v1`）和 `outputs/redacted_briefings.json`（脱敏简报，schema `redacted_briefings_v1`）。操作地图、升级计划、队列统计、报错摘要仅在这两份材料里已经写入且 `reviewed` 为真时展示；页签不直接读取 `docs/ops-map.md`、`docs/system-upgrade-plan.md`、队列或日志。未纳入的记缺测。
+- 简报条目须同时标 `script_redacted=true` 与 `human_reviewed=true`，输出前仍再跑脚本脱敏。人工登录核看由页面固定标为未完成，接口不能改成已完成。
+- 禁止项：不改 Caddy、LiteLLM、`.env`、crontab、密钥、付费配置或硬锁开关；不把余量数字、密钥、绝对路径或雇主内部资料写进该页。
 
 ### 其他仍在用的驾驶舱接口
 

@@ -82,5 +82,34 @@
       }
     ]
   },
-  "redactions": 0
+  "redactions": 0,
+  "entry_checks": {
+    "note": "样例入口，非生产主机",
+    "daily_backup": {
+      "label": "日备最近成功时间",
+      "at": "2026-12-02T20:25:00+00:00",
+      "at_cn": "12-03 04:25",
+      "state": "已观测"
+    },
+    "weekly_archive": {
+      "label": "周归档最近时间",
+      "at": null,
+      "at_cn": null,
+      "state": "缺测"
+    },
+    "hard_lock": {
+      "mode": "alert",
+      "mode_label": "只读告警（不拦住合并）",
+      "counts": {"findings": 1, "outbound": 1, "boundary": 0, "product": 0},
+      "note": "告警摘要不等于已经阻断合并，也不能代替页面核看。"
+    },
+    "quota": {
+      "evidence": "已核到",
+      "observed_at": "2026-12-02T00:00:00+00:00",
+      "observed_at_cn": "12-02 08:00",
+      "note": "已核到只表示观测证据已记录，不是正式验收通过。",
+      "remaining_display": "DO-NOT-RENDER-88.5",
+      "used_percent": 40
+    }
+  }
 }

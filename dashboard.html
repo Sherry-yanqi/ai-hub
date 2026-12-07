@@ -232,6 +232,17 @@ main{
   gap:14px;
   grid-template-columns:repeat(2,minmax(0,1fr));
 }
+.commander-md{
+  white-space:pre-wrap;
+  word-break:break-word;
+  background:var(--panel-2);
+  border:1px solid var(--border);
+  border-radius:10px;
+  padding:12px;
+  max-height:320px;
+  overflow:auto;
+  margin:0;
+}
 .subcard{
   background:var(--panel-2);
   border:1px solid var(--border);
@@ -801,6 +812,7 @@ summary{cursor:pointer}
   <button class="tab-btn" data-tab="architecture" role="tab" aria-selected="false" aria-controls="tab-architecture">系统架构 <small>四层结构，一眼看懂</small></button>
   <button class="tab-btn" data-tab="ops" role="tab" aria-selected="false" aria-controls="tab-ops">服务器与运维 <small>状态单一，异常置顶</small></button>
   <button class="tab-btn" data-tab="panorama" role="tab" aria-selected="false" aria-controls="tab-panorama">全景规划 <small>目标、验收、功能全览</small></button>
+  <button class="tab-btn" data-tab="commander" role="tab" aria-selected="false" aria-controls="tab-commander">指挥官简报 <small>工单与脱敏简报</small></button>
 </nav>
 </div>
 
@@ -896,6 +908,15 @@ summary{cursor:pointer}
   </section>
 
   <section id="tab-ops" class="tab-panel" role="tabpanel" aria-label="服务器与运维">
+    <section class="panel" id="entry-checks-card">
+      <div class="panel-head">
+        <h2>运维页面入口</h2>
+        <div class="panel-meta" id="entry-checks-card-meta"></div>
+      </div>
+      <p class="ops-map-entry small muted">只读展示日备、周归档、硬锁告警和额度观测。读不到的时间或次数记为缺测，不编造。目录列举或接口返回不能代替人工登录核看。硬锁告警不是已经阻断。额度只显示已核到、缺测或观测时点；已核到只表示观测证据，不是正式验收。</p>
+      <div class="panel-body" id="entry-checks-card-body"></div>
+    </section>
+
     <section class="panel" id="host-card">
       <div class="panel-head">
         <h2>主机资源</h2>
@@ -948,6 +969,20 @@ summary{cursor:pointer}
       <div class="panel-body pano-body" id="panorama-card-body"></div>
     </section>
   </section>
+
+  <section id="tab-commander" class="tab-panel" role="tabpanel" aria-label="指挥官简报">
+    <section class="panel" id="commander-card">
+      <div class="panel-head">
+        <h2>指挥官简报</h2>
+        <div class="panel-meta" id="commander-card-meta">
+          <button id="commander-copy" class="pill-button" type="button">复制 Markdown</button>
+          <span id="commander-copy-status" class="small muted"></span>
+        </div>
+      </div>
+      <p class="ops-map-entry small muted" id="commander-source-note">数据源仅限本地工单登记（outputs/ticket_register.json）与脱敏简报（outputs/redacted_briefings.json）。操作地图、升级计划、队列统计、报错摘要只在这两类材料里已经纳入且经审定时显示，否则为缺测；本页不直接读取那些原始来源。简报须先过脚本脱敏，再过人工复核。本页上线后仍须人工登录核看，接口返回不等于已核看。</p>
+      <div class="panel-body" id="commander-card-body"></div>
+    </section>
+  </section>
 </main>
 
 <footer class="footer">
@@ -959,8 +994,8 @@ summary{cursor:pointer}
 (function(){
 'use strict';
 
-const SECTIONS = ['overview','decision','tasks','architecture','ops','panorama'];
-const TABS = ['decision','tasks','architecture','ops','panorama'];
+const SECTIONS = ['overview','decision','tasks','architecture','ops','panorama','commander'];
+const TABS = ['decision','tasks','architecture','ops','panorama','commander'];
 const SVG_NS = 'http:' + '//www.w3.org/2000/svg';
 
 const state = {
@@ -978,6 +1013,7 @@ const state = {
   tasksData: null,
   archData: null,
   opsData: null,
+  commanderData: null,
   panoramaData: null,
   panoramaUpdatedAt: null,
   panoramaSection: null
@@ -1442,13 +1478,72 @@ async function fetchSectionPayload(section){
     if(timer) clearTimeout(timer);
   }
 }
+function acceptStamp(value){
+  if(typeof value !== 'string') return null;
+  var iso = /^\d\d\d\d-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d)$/;
+  var cn = /^\d\d-\d\d \d\d:\d\d$/;
+  if(!iso.test(value) && !cn.test(value)) return null;
+  return value;
+}
+function projectQuotaEntry(block){
+  var evidence = (block && block.evidence === '已核到') ? '已核到' : '缺测';
+  var observed = acceptStamp(block && block.observed_at_cn) || acceptStamp(block && block.observed_at);
+  return {
+    evidence: evidence,
+    observed_at: observed,
+    note: '已核到只表示观测证据已记录，不是正式验收通过。本块不展示余量。'
+  };
+}
+function sanitizeOps(data){
+  if(!data || typeof data !== 'object') return data;
+  var checks = data.entry_checks;
+  if(!checks || typeof checks !== 'object') return data;
+  var nextChecks = {};
+  Object.keys(checks).forEach(function(key){
+    if(key === 'quota') return;
+    nextChecks[key] = checks[key];
+  });
+  nextChecks.quota = projectQuotaEntry(checks.quota);
+  var next = {};
+  Object.keys(data).forEach(function(key){
+    next[key] = key === 'entry_checks' ? nextChecks : data[key];
+  });
+  return next;
+}
+function projectCommander(data){
+  if(!data || typeof data !== 'object') return data;
+  var keys = [
+    'schema','section','generated_at','generated_at_cn','status_as_of','status_as_of_cn',
+    'source_observed_at','evidence_index','pending_and_forbidden','next_steps_and_gaps',
+    'tickets','ticket_notes','inclusions','gates','markdown','source_note','data_sources',
+    'human_check','human_check_note'
+  ];
+  var out = {};
+  keys.forEach(function(key){
+    if(Object.prototype.hasOwnProperty.call(data, key)) out[key] = data[key];
+  });
+  out.human_check = '未完成';
+  return out;
+}
+function commanderMarkdown(data){
+  var text = data && typeof data.markdown === 'string' ? data.markdown : '';
+  if(!text) return '缺测';
+  if(/\/home\/|\/Users\/|sk-|Bearer |\d\d\d\d\d\d\d\d\d\d\d\d\d|https?:\/\/|(余额|卡号|尾号|证件号|订单号|保单).{0,12}\d/i.test(text)) return '缺测';
+  return text;
+}
+function sanitizeSection(section, data){
+  if(section === 'ops') return sanitizeOps(data);
+  if(section === 'commander') return projectCommander(data);
+  return data;
+}
 async function loadSection(section, force){
   const cached = state.cache[section];
   if(!force && cached && cached.data && (Date.now() - cached.at < 60000)){
     return cached.data;
   }
   try{
-    const data = await fetchSectionPayload(section);
+    const raw = await fetchSectionPayload(section);
+    const data = sanitizeSection(section, raw);
     state.cache[section] = {data:data, error:null, at:Date.now()};
     return data;
   }catch(err){
@@ -1476,6 +1571,7 @@ function renderSection(section, data, error){
   }
   if(section === 'ops') renderOps(data, error);
   if(section === 'panorama') renderPanorama(data, error);
+  if(section === 'commander') renderCommander(data, error);
 }
 
 /* ---------- 顶部栏 ---------- */
@@ -2761,10 +2857,75 @@ function drawArchEdges(){
 }
 
 /* ---------- Tab4：服务器与运维 ---------- */
+function entryTimeText(block){
+  if(!block || block.state !== '已观测') return '缺测';
+  return acceptStamp(block.at_cn) || acceptStamp(block.at) || '缺测';
+}
+function entryTimeCard(title, block){
+  const box = el('div',{class:'subcard'});
+  box.appendChild(el('h3',{text:title}));
+  box.appendChild(el('div',{class:'kv-row'}, [kv('时间', entryTimeText(block))]));
+  return box;
+}
+function hardLockLabel(block){
+  if(!block) return '缺测';
+  if(block.mode === 'alert') return '只读告警（不拦住合并）';
+  if(block.mode === 'enforce') return '阻断开关已打开';
+  return '缺测';
+}
+function hardLockCount(counts, key){
+  if(!counts || typeof counts[key] !== 'number' || !isFinite(counts[key])) return '缺测';
+  return String(counts[key]);
+}
+function hardLockCard(block){
+  const box = el('div',{class:'subcard'});
+  const counts = block && block.counts;
+  box.appendChild(el('h3',{text:'硬锁告警摘要'}));
+  box.appendChild(el('div',{class:'kv-row'}, [
+    kv('模式', hardLockLabel(block)),
+    kv('发现项', hardLockCount(counts, 'findings')),
+    kv('外发', hardLockCount(counts, 'outbound')),
+    kv('边界', hardLockCount(counts, 'boundary')),
+    kv('产品范围', hardLockCount(counts, 'product'))
+  ]));
+  box.appendChild(el('p',{class:'small muted', text:'告警摘要不等于已经阻断合并，也不能代替页面核看。'}));
+  return box;
+}
+function quotaCard(block){
+  const view = projectQuotaEntry(block);
+  const box = el('div',{class:'subcard'});
+  box.appendChild(el('h3',{text:'额度观测'}));
+  box.appendChild(el('div',{class:'kv-row'}, [
+    kv('证据状态', view.evidence),
+    kv('观测时点', view.observed_at || '缺测')
+  ]));
+  box.appendChild(el('p',{class:'small muted', text:view.note}));
+  return box;
+}
+function renderEntryChecks(data, error){
+  const generatedCn = data ? data.generated_at_cn : null;
+  const generatedAt = data ? data.generated_at : null;
+  setBlockMeta('entry-checks-card-meta', {timeCn:generatedCn, time:generatedAt, error:error});
+  renderInto('entry-checks-card-body', function(body){
+    if(error){
+      body.appendChild(errorCard(error));
+      return;
+    }
+    const checks = (data && data.entry_checks && !data.entry_checks.error) ? data.entry_checks : {};
+    const grid = el('div',{class:'two-col'});
+    grid.appendChild(entryTimeCard('日备最近成功时间', checks.daily_backup));
+    grid.appendChild(entryTimeCard('周归档最近时间', checks.weekly_archive));
+    grid.appendChild(hardLockCard(checks.hard_lock));
+    grid.appendChild(quotaCard(checks.quota));
+    body.appendChild(grid);
+  });
+}
 function renderOps(data, error){
   state.opsData = data || null;
   const generatedCn = data ? data.generated_at_cn : null;
   const generatedAt = data ? data.generated_at : null;
+
+  renderEntryChecks(data, error);
 
   setBlockMeta('host-card-meta', {timeCn:generatedCn, time:generatedAt, error:error});
   renderInto('host-card-body', function(body){
@@ -2996,6 +3157,123 @@ function buildPlaceholders(placeholders){
   return details;
 }
 
+/* ---------- Tab6：指挥官简报 ---------- */
+function textLines(items){
+  if(!Array.isArray(items) || !items.length) return [];
+  return items.filter(function(item){ return typeof item === 'string' && item; }).slice(0, 30);
+}
+function sectionList(title, lines){
+  const box = el('div',{class:'subcard'});
+  box.appendChild(el('h3',{text:title}));
+  const ul = el('ul',{class:'compact'});
+  const rows = lines && lines.length ? lines : ['缺测'];
+  rows.forEach(function(line){ ul.appendChild(el('li',{text:String(line)})); });
+  box.appendChild(ul);
+  return box;
+}
+function observedLines(items){
+  if(!Array.isArray(items) || !items.length) return [];
+  return items.slice(0, 30).map(function(row){
+    if(!row || typeof row !== 'object') return '缺测';
+    const when = row.at_cn || acceptStamp(row.at) || '缺测';
+    return String(row.source || '缺测') + ' / ' + String(row.label || '缺测') + '：' + when;
+  });
+}
+function evidenceLines(items){
+  if(!Array.isArray(items) || !items.length) return [];
+  return items.slice(0, 30).map(function(row){
+    if(!row || typeof row !== 'object') return '缺测';
+    return String(row.label || '缺测') + '（' + String(row.ref || '缺测') + '）';
+  });
+}
+function ticketLines(view){
+  const lines = [];
+  const tickets = view && Array.isArray(view.tickets) ? view.tickets : [];
+  tickets.slice(0, 30).forEach(function(item){
+    if(!item || typeof item !== 'object') return;
+    lines.push(String(item.id || '缺测') + ' ' + String(item.status || '缺测') + ' ' + String(item.title || '缺测'));
+  });
+  const notes = view && Array.isArray(view.ticket_notes) ? view.ticket_notes : [];
+  notes.slice(0, 30).forEach(function(note){
+    if(typeof note === 'string' && note) lines.push(note);
+  });
+  return lines;
+}
+function inclusionBlock(inclusions){
+  const labels = [
+    ['ops_map','操作地图'],
+    ['upgrade_plan','升级计划'],
+    ['queue_stats','队列统计'],
+    ['error_summary','报错摘要']
+  ];
+  const box = el('div',{class:'subcard'});
+  box.appendChild(el('h3',{text:'已纳入且经审定的材料'}));
+  const row = el('div',{class:'kv-row'});
+  labels.forEach(function(pair){
+    const value = inclusions && typeof inclusions[pair[0]] === 'string' && inclusions[pair[0]] ? inclusions[pair[0]] : '缺测';
+    row.appendChild(kv(pair[1], value));
+  });
+  box.appendChild(row);
+  return box;
+}
+function renderCommander(data, error){
+  state.commanderData = data || null;
+  const status = byId('commander-copy-status');
+  if(status) status.textContent = '';
+  renderInto('commander-card-body', function(body){
+    if(error){
+      body.appendChild(errorCard(error));
+      return;
+    }
+    const view = data || {};
+    const gates = view.gates || {};
+    body.appendChild(el('div',{class:'kv-row'}, [
+      kv('生成时点', view.generated_at_cn || acceptStamp(view.generated_at) || '缺测'),
+      kv('状态截点', view.status_as_of_cn || acceptStamp(view.status_as_of) || '缺测'),
+      kv('人工登录核看', '未完成'),
+      kv('脚本脱敏', gates.script_redaction || '缺测'),
+      kv('人工复核', gates.human_review || '未通过')
+    ]));
+    body.appendChild(sectionList('各来源观察时点', observedLines(view.source_observed_at)));
+    body.appendChild(sectionList('证据索引', evidenceLines(view.evidence_index)));
+    body.appendChild(sectionList('待批与禁区', textLines(view.pending_and_forbidden)));
+    body.appendChild(sectionList('下一步及缺口', textLines(view.next_steps_and_gaps)));
+    body.appendChild(sectionList('工单状态', ticketLines(view)));
+    body.appendChild(inclusionBlock(view.inclusions));
+    if(view.human_check_note) body.appendChild(el('p',{class:'small muted', text:String(view.human_check_note)}));
+    body.appendChild(el('h3',{text:'可复制 Markdown'}));
+    body.appendChild(el('pre',{class:'commander-md', text:commanderMarkdown(view)}));
+  });
+}
+function copyWithTextarea(text){
+  const area = el('textarea',{value:text});
+  area.setAttribute('readonly','readonly');
+  area.style.position = 'fixed';
+  area.style.left = '-9999px';
+  document.body.appendChild(area);
+  area.select();
+  let ok = false;
+  try{ ok = document.execCommand('copy'); }catch(e){ ok = false; }
+  area.remove();
+  return ok;
+}
+function copyCommanderMarkdown(){
+  const text = commanderMarkdown(state.commanderData);
+  const status = byId('commander-copy-status');
+  function mark(ok){
+    if(status) status.textContent = ok ? '已复制' : '复制未完成';
+  }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){ mark(true); }, function(){ mark(copyWithTextarea(text)); });
+    return;
+  }
+  mark(copyWithTextarea(text));
+}
+function bindCommanderCopy(){
+  const btn = byId('commander-copy');
+  if(btn) btn.addEventListener('click', copyCommanderMarkdown);
+}
+
 /* ---------- 启动 ---------- */
 function tabFromHash(){
   const h = (location.hash || '').replace('#','');
@@ -3071,6 +3349,7 @@ window.addEventListener('resize', function(){
 function init(){
   bindTopbar();
   bindTabs();
+  bindCommanderCopy();
   state.currentTab = tabFromHash();
   try{ if(!location.hash) history.replaceState(null, '', '#decision'); }catch(e){}
   activateTab(state.currentTab, false);
