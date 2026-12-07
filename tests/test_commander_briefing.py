@@ -80,7 +80,7 @@ class CommanderSourceTests(unittest.TestCase):
             "status_as_of": "2026-12-07T01:30:00+00:00",
             "human_check": "已完成",
             "source_observed_at": {"登记": "2026-12-07T01:10:00+00:00"},
-            "evidence_index": [{"label": "工单索引", "ref": "outputs/ticket_register.json"}, {"label": "绝对路径", "ref": "/home/lixianrui/vault/secret"}],
+            "evidence_index": [{"label": "工单索引", "ref": "outputs/ticket_register.json"}, {"label": "绝对路径", "ref": "/home/example/vault/secret"}],
             "pending_and_forbidden": ["等待批准", "余额 100 不得出现"],
             "next_steps_and_gaps": ["补人工登录核看"],
             "tickets": [{"id": "T-1", "status": "open", "title": "核对页面入口"}],
@@ -114,7 +114,7 @@ class CommanderSourceTests(unittest.TestCase):
                     "next_steps_and_gaps": ["卡号 6222021234567890123 不得保留"],
                     "reviewed_inclusions": {
                         "error_summary": {"reviewed": True, "text": "已审定的报错摘要"},
-                        "upgrade_plan": {"reviewed": True, "text": "主机 /home/lixianrui/secret 不得出现"},
+                        "upgrade_plan": {"reviewed": True, "text": "主机 /home/example/secret 不得出现"},
                     },
                 },
             ],
@@ -146,7 +146,7 @@ class CommanderSourceTests(unittest.TestCase):
         self.assertEqual(payload["tickets"][0]["id"], "T-1")
         refs = [item["ref"] for item in payload["evidence_index"]]
         self.assertIn("outputs/ticket_register.json", refs)
-        self.assertNotIn("/home/lixianrui/vault/secret", refs)
+        self.assertNotIn("/home/example/vault/secret", refs)
         self.assertIn("简报侧工单仍打开", payload["ticket_notes"])
         self.assertIn("已审定的地图摘要", payload["markdown"])
         self.assertIn("未完成", payload["markdown"])
@@ -163,6 +163,31 @@ class CommanderSourceTests(unittest.TestCase):
         payload = cockpit_v2.build("commander", dash, NOW)
         self.assertNotIn("SENTINEL_SYMLINK", json.dumps(payload, ensure_ascii=False))
         self.assertEqual(payload["tickets"], [])
+
+
+    def test_commander_base_fallback_shows_tickets_without_register_json(self):
+        dash = make_dash(self)
+        base = Path(dash.vault) / "commander-base"
+        (base / "tickets").mkdir(parents=True)
+        (base / "tickets" / "TICKET-REGISTER.md").write_text(
+            "\n".join([
+                "状态：测试",
+                "",
+                "| 编号 | 标题 | 优先级 | 状态 | 责任人 | 授权 | 下一步 | 证据 |",
+                "|---|---|---|---|---|---|---|---|",
+                "| REQ-20261207-001 | 决策前核对试点 | P1 | 待验收 | 贾维斯 | 授权 | 待补证 | PILOT-01 |",
+                "| REQ-20261207-002 | 例行运行复核试点 | P1 | 待验收 | 贾维斯 | 授权 | 待取证 | PILOT-02 |",
+                "",
+            ]),
+            encoding="utf-8",
+        )
+        payload = cockpit_v2.build("commander", dash, NOW)
+        ids = [t["id"] for t in payload["tickets"]]
+        self.assertIn("REQ-20261207-001", ids)
+        self.assertIn("REQ-20261207-002", ids)
+        self.assertEqual(payload["human_check"], "未完成")
+        self.assertEqual(payload["gates"]["human_review"], "未通过")
+        self.assertEqual(payload["inclusions"]["ops_map"], "缺测")
 
 
 if __name__ == "__main__":

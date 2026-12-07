@@ -979,7 +979,7 @@ summary{cursor:pointer}
           <span id="commander-copy-status" class="small muted"></span>
         </div>
       </div>
-      <p class="ops-map-entry small muted" id="commander-source-note">数据源仅限本地工单登记（outputs/ticket_register.json）与脱敏简报（outputs/redacted_briefings.json）。操作地图、升级计划、队列统计、报错摘要只在这两类材料里已经纳入且经审定时显示，否则为缺测；本页不直接读取那些原始来源。简报须先过脚本脱敏，再过人工复核。本页上线后仍须人工登录核看，接口返回不等于已核看。</p>
+      <p class="ops-map-entry small muted" id="commander-source-note">数据源优先本地工单登记（outputs/ticket_register.json）与脱敏简报（outputs/redacted_briefings.json）。操作地图、升级计划、队列统计、报错摘要只在这两类材料里已经纳入且经审定时显示，否则为缺测；本页不直接读取那些原始来源。简报须先过脚本脱敏，再过人工复核。本页上线后仍须人工登录核看，接口返回不等于已核看。登记缺失时可回退指挥官底座相对路径；human_check 仍为未完成。</p>
       <div class="panel-body" id="commander-card-body"></div>
     </section>
   </section>
@@ -2116,11 +2116,38 @@ function getMa10Text(quant){
   if(quant.trend) return '趋势 ' + quant.trend;
   return 'MA10 --';
 }
+function buildOverseasQueueBlocks(queue){
+  const box = el('div',{class:'subcard'});
+  box.appendChild(el('h3',{text:'海外情报五分项（只读）'}));
+  box.appendChild(el('p',{class:'small muted', text:'本块不等于页头待审徽章，也不等于 Muse 交卷数；目录缺失记缺测/未核到，不得用 0 冒充；接口返回不能代替授权人登录核看。'}));
+  const labels = ['收件','待审','获批','正式发布','超时留档'];
+  const row = el('div',{class:'kv-row'});
+  labels.forEach(function(label){
+    const item = queue && typeof queue === 'object' ? queue[label] : null;
+    let value = '缺测';
+    if(item && typeof item === 'object'){
+      if(item.state === 'observed' && item.count !== null && item.count !== undefined){
+        value = String(item.count) + '（已观测）';
+      }else if(item.label_state === '未核到' || item.state === 'unverified'){
+        value = '未核到';
+      }
+    }
+    row.appendChild(kv(label, value));
+  });
+  box.appendChild(row);
+  return box;
+}
 function buildOverseasAndRadar(data){
+  const wrap = el('div');
   const grid = el('div',{class:'two-col'});
   grid.appendChild(buildOverseas(data ? data.overseas : null));
   grid.appendChild(buildTrendRadar(data ? data.trend_radar : null));
-  return grid;
+  wrap.appendChild(grid);
+  // 五分项与 Muse 交卷并列，数据源分离。现网为 two-col，第三块放在网格外以免挤占。
+  const queue = buildOverseasQueueBlocks(data ? data.overseas_queue : null);
+  queue.style.marginTop = '14px';
+  wrap.appendChild(queue);
+  return wrap;
 }
 function buildOverseas(overseas){
   const box = el('div',{class:'subcard'});

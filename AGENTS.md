@@ -47,7 +47,8 @@
 - `roadmap_tasks.json`：个人 OS 演进任务路线图
 - `system_status.json`：全任务健康状态、产物新鲜度与 ECS 资源探针数据
 - `panorama_report.md`：「全景规划」页签的单一事实源（私有 Markdown，不进仓库；由 `scripts/panorama_report.py` 解析并经 `cockpit:panorama` 渲染，更新只改这个文件）
-- `ticket_register.json` 与 `redacted_briefings.json`：「指挥官简报」页签的仅有数据源（本地工单登记与脱敏简报，经 `cockpit:commander` 渲染）。操作地图、升级计划、队列统计、报错摘要仅在已纳入这两份材料且经审定时展示；页签不直接读取原始来源，未纳入记缺测
+- `ticket_register.json` 与 `redacted_briefings.json`：「指挥官简报」页签的优先数据源（本地工单登记与脱敏简报，经 `cockpit:commander` 渲染）。登记 JSON 缺失时可回退相对指挥官底座（`COMMANDER_BASE_REL` / `commander-base` / `outputs/commander-base`），约定见 [`docs/commander-data-root.md`](docs/commander-data-root.md)。操作地图、升级计划、队列统计、报错摘要仅在已纳入且经审定时展示；未审定简报正文不进 inclusions。页签不直接读取原始地图、计划、队列或日志，未纳入记缺测。`human_check` 保持未完成
+- `overseas_queue_snapshot.json`：决策页海外情报五分项只读快照（schema `overseas_queue_snapshot_v1`，决策键 `overseas_queue`，与 Muse 交卷 `overseas` 分开）。无快照且目录缺失或无法区分时记未核到/缺测，不得填 0，也不得用页头待审或 Muse 交卷数代替
 
 ## 6. 离线门禁与 PR 测试要求
 - 离线校验（`scripts/guards/`）覆盖路径白名单、工具白名单与参数完整性，防止路径穿越与符号链接逃逸；结构校验通过不等于生产权限已开通，历史批准不可重放。

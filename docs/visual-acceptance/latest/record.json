@@ -1,12 +1,12 @@
 {
   "schema": "visual_acceptance_v1",
-  "generated_at": "2026-12-07T14:36:23.594415+08:00",
-  "generated_at_cn": "2026-12-07 14:36 (UTC+8)",
+  "generated_at": "2026-12-07T17:19:48.632183+08:00",
+  "generated_at_cn": "2026-12-07 17:19 (UTC+8)",
   "page_scope": "新版驾驶舱 dashboard.html 六个顶层页签切换（业务决策、任务与进展、系统架构、服务器与运维、全景规划、指挥官简报），运维页的日备/周归档/硬锁告警/额度观测入口，以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。",
   "html_files": {
     "dashboard.html": {
-      "sha256": "c4c60629f547db7ebae9bcd331734839d1b5fb390f5815341abaee782990ed60",
-      "size": 116354
+      "sha256": "f0afecbf51cf98372ad4eb01e6aedbf90f75006981cbfef0bca6cef4683484f7",
+      "size": 117778
     },
     "dashboard-legacy.html": {
       "sha256": "12ea29f6afc3f1a72cf04506995cf3782fcb9a090847a670850b85eb171b48b6",
@@ -68,8 +68,8 @@
       "selector": "button.tab-btn[data-tab=\"decision\"]",
       "clicked": true,
       "screenshot": "screenshots/01-decision.png",
-      "sha256": "da47e84c1d41d97e3eddf06940999be50f0301204e9ff78813ba662515510efe",
-      "bytes": 440403,
+      "sha256": "6568dcf683f769ad6606d1ee2a9641b33b6751169543654d2765f13dfd051d1d",
+      "bytes": 466293,
       "actual": {
         "activeTab": "decision",
         "hash": "#decision",
@@ -671,8 +671,8 @@
       "selector": "button.tab-btn[data-tab=\"commander\"]",
       "clicked": true,
       "screenshot": "screenshots/06-commander.png",
-      "sha256": "ec5cabd2caea978b406392f1b62320394dd0e9962d1357d364945020cd22f8ad",
-      "bytes": 180289,
+      "sha256": "db625d4685a9619241f1f6bbc92086755749ec54e267692d1427310cf4cf1483",
+      "bytes": 185571,
       "actual": {
         "activeTab": "commander",
         "hash": "#commander",
@@ -687,7 +687,7 @@
           "height": 129,
           "yAfterScroll": 0
         },
-        "panelExcerpt": "指挥官简报 复制 Markdown 数据源仅限本地工单登记（outputs/ticket_register.json）与脱敏简报（outputs/redacted_briefings.json）。操作地图、升级计划、队列统计、报错摘要只在这两类材料里已经纳入且经审定时显示，否则为缺测；本页不直接读取那些原始来源。简报须先过脚本脱敏，再过人工复核。本页上线后仍须人工登录核看，接口返回不等于已核看。 生成时点 12-04 10:00 状态截点 12-04 09:00 人工登录核看 未完成 脚本脱敏 已执行 人工复核 已通过 各来源观察时点 工单登记 / 生成时点：12-04 09:00 证据索引 VISACCEPT-COMMANDER-SENTINEL（outputs/ticket_register.json） 待批与禁区 待人工登录核看 下一步及缺口 缺测项保持缺测 工单状态 T-1 ope"
+        "panelExcerpt": "指挥官简报 复制 Markdown 数据源优先本地工单登记（outputs/ticket_register.json）与脱敏简报（outputs/redacted_briefings.json）。操作地图、升级计划、队列统计、报错摘要只在这两类材料里已经纳入且经审定时显示，否则为缺测；本页不直接读取那些原始来源。简报须先过脚本脱敏，再过人工复核。本页上线后仍须人工登录核看，接口返回不等于已核看。登记缺失时可回退指挥官底座相对路径；human_check 仍为未完成。 生成时点 12-04 10:00 状态截点 12-04 09:00 人工登录核看 未完成 脚本脱敏 已执行 人工复核 已通过 各来源观察时点 工单登记 / 生成时点：12-04 09:00 证据索引 VISACCEPT-COMMANDER-SENTINEL（outputs/ticket_register.json） 待批与禁区"
       },
       "checks": [
         {

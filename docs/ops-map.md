@@ -1,6 +1,6 @@
 # 系统操作地图（Feature / Ops Map）
 
-记录日期：2026-12-04（2026-12-06 补充全景规划页签；2026-12-07 补充运维入口与指挥官简报）  
+记录日期：2026-12-04（2026-12-06 补充全景规划页签；2026-12-07 补充运维入口、指挥官简报、工单底座回退与海外五分项）  
 适用范围：`Sherry-yanqi/ai-hub`  
 本图只做索引：写路径、入口和禁止项，不复制源码或操作步骤。细节留在现有手册和脚本里。本地图不新增生产、部署或外发权限。
 
@@ -24,9 +24,10 @@
 
 ### 业务决策页签
 
-- 仓库路径：`dashboard.html`、`scripts/cockpit_v2.py`、`config/dashboard_modules.json`、`config/sector_framework_evidence.json`、`docs/sector-framework.md`
+- 仓库路径：`dashboard.html`、`scripts/cockpit_v2.py`、`scripts/overseas_queue_blocks.py`、`tests/test_overseas_queue_blocks.py`、`config/dashboard_modules.json`、`config/sector_framework_evidence.json`、`docs/sector-framework.md`、`docs/commander-data-root.md`
 - 接口：`GET /api/dashboard?source=cockpit:decision`
-- 对应卡片（数据源为运行时产物，属机器路径，不在仓库内）：量化信号、11 板块状态卡、海外前沿雷达、热榜雷达、待审队列与 Muse 待审。运行时约定见第 3 节。
+- 对应卡片（数据源为运行时产物，属机器路径，不在仓库内）：量化信号、11 板块状态卡、海外前沿雷达、海外情报五分项、热榜雷达、待审队列与 Muse 待审。运行时约定见第 3 节与 [`docs/commander-data-root.md`](commander-data-root.md)。
+- 海外情报五分项是只读决策键 `overseas_queue`，与 Muse 交卷 `overseas` 分开。目录缺失或无法区分时记未核到/缺测，不得填 0，也不得用页头待审徽章或 Muse 交卷数代替。
 - 板块注册表仍在 `config/dashboard_modules.json`，用于原生模块与数据源声明；新版四页签以 `cockpit_v2.py` 为准。
 - 决策页板块卡为四格（产业现状 / 股价与产业关联 / 产业未来 / 板块结论）；顶部为行动清单。研报覆盖按最近研报日期是否在 14 天内显示「齐全 / 过期 / 空窗」。配置 / 等待 / 回避只表示规则信号，方法说明与回测口径见 [`docs/sector-framework.md`](sector-framework.md)。
 - 禁止项：不要把「已消化入库」或「交卷已处理」显示成已经齐备；估值、量化、MA10 或动量缺失须标「缺数据」，不得留空；空窗按板块分句判断，不得用交卷前 400 字把整篇报空连带标到其他板块；不要打开 `AI_HUB_ALLOW_SECTOR_LLM`，也不要在接口里重算回测。
@@ -61,9 +62,10 @@
 
 ### 指挥官简报页签
 
-- 仓库路径：`dashboard.html`、`scripts/commander_briefing.py`、`scripts/cockpit_v2.py`、`tests/test_commander_briefing.py`、`tests/fixtures/visual-acceptance/commander.json`
+- 仓库路径：`dashboard.html`、`scripts/commander_briefing.py`、`scripts/project_commander_register.py`、`scripts/cockpit_v2.py`、`tests/test_commander_briefing.py`、`tests/fixtures/visual-acceptance/commander.json`、`docs/commander-data-root.md`
 - 接口：`GET /api/dashboard?source=cockpit:commander`（沿用现有驾驶舱登录，不另开公开路由）
-- 数据源只有两份本地材料：`outputs/ticket_register.json`（工单登记，schema `ticket_register_v1`）和 `outputs/redacted_briefings.json`（脱敏简报，schema `redacted_briefings_v1`）。操作地图、升级计划、队列统计、报错摘要仅在这两份材料里已经写入且 `reviewed` 为真时展示；页签不直接读取 `docs/ops-map.md`、`docs/system-upgrade-plan.md`、队列或日志。未纳入的记缺测。
+- 入口：`python3 scripts/project_commander_register.py`（离线投影，不重启服务）
+- 数据源优先两份本地材料：`outputs/ticket_register.json`（工单登记，schema `ticket_register_v1`）和 `outputs/redacted_briefings.json`（脱敏简报，schema `redacted_briefings_v1`）。登记 JSON 缺失时可回退相对指挥官底座（`COMMANDER_BASE_REL` / `commander-base` / `outputs/commander-base`）。发现顺序见 [`docs/commander-data-root.md`](commander-data-root.md)。操作地图、升级计划、队列统计、报错摘要仅在已纳入材料且 `reviewed` 为真时展示；未审定简报正文不进入 inclusions。页签不直接读取 `docs/ops-map.md`、`docs/system-upgrade-plan.md`、队列或日志。未纳入的记缺测。
 - 简报条目须同时标 `script_redacted=true` 与 `human_reviewed=true`，输出前仍再跑脚本脱敏。人工登录核看由页面固定标为未完成，接口不能改成已完成。
 - 禁止项：不改 Caddy、LiteLLM、`.env`、crontab、密钥、付费配置或硬锁开关；不把余量数字、密钥、绝对路径或雇主内部资料写进该页。
 
