@@ -1,7 +1,7 @@
 """ai-hub 驾驶舱 V2 后端。
 
-新版驾驶舱四个页签 + 顶部状态栏：
-    overview / decision / tasks / architecture / ops
+新版驾驶舱页签 + 顶部状态栏：
+    overview / decision / tasks / architecture / ops / panorama / commander
 
 仅依赖 Python 标准库。所有数据经由 dash（DashboardData 实例）获取；
 外部探针（subprocess / TCP / TLS）通过模块级 RUNNER、TCP_PROBE、TLS_PROBE
@@ -20,14 +20,18 @@ import sqlite3
 import ssl
 import subprocess
 import tempfile
+import time
 from datetime import datetime, timedelta, timezone
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 if __package__:
+    from . import commander_briefing
     from . import panorama_report
 else:
+    import commander_briefing
     import panorama_report
 
 # ---------------------------------------------------------------------------
@@ -2124,14 +2128,245 @@ def _placeholders_block(dash: Any, now: datetime) -> dict:
     return {"collapsed": True, "note": "以下数据源暂未接入，不占首屏", "items": items}
 
 
+_QUOTA_OBSERVED = frozenset({"ok", "stale"})
+_QUOTA_NOTE = "已核到只表示观测证据已记录，不是正式验收通过。本块不请求、不展示、不保存余量数字。"
+_BACKUP_NOTE = "日备时间取备份清单 created_at 或加密包修改时间中较新的一项；周归档时间取加密包修改时间。读不到则为缺测，不编造。页面展示不能代替人工登录核看。"
+_HARD_LOCK_NOTE = "告警摘要不等于已经阻断合并，也不能代替页面核看。"
+_HARD_LOCK_COUNT_KEYS = (
+    "findings", "outbound", "boundary", "scan_errors", "product", "tests", "docs", "guard_source",
+)
+_HARD_LOCK_CACHE: Dict[str, Any] = {"at": 0.0, "value": None}
+_BACKUP_MODULE: Dict[str, Any] = {"module": None}
+
+
+def _backup_module():
+    cached = _BACKUP_MODULE["module"]
+    if cached is not None:
+        return cached
+    path = Path(__file__).resolve().parents[1] / "ops" / "scripts" / "vault_backup.py"
+    spec = spec_from_file_location("vault_backup_status", path)
+    if spec is None or spec.loader is None:
+        raise ImportError("vault_backup")
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    _BACKUP_MODULE["module"] = module
+    return module
+
+
+def _backup_roots() -> Tuple[Path, Path]:
+    module = _backup_module()
+    daily = Path(module.DEFAULT_DEST)
+    weekly = daily.parent / f"{daily.name}-weekly"
+    return daily, weekly
+
+
+def _latest_daily_success(root: Path) -> Optional[datetime]:
+    """只返回时间。不返回路径、文件名或份数。"""
+    if not isinstance(root, Path) or root.is_symlink() or not root.is_dir():
+        return None
+    latest: Optional[datetime] = None
+    try:
+        entries = list(root.iterdir())
+    except OSError:
+        return None
+    for entry in entries:
+        if entry.is_symlink():
+            continue
+        moment: Optional[datetime] = None
+        try:
+            if entry.is_dir():
+                manifest_path = entry / "manifest.json"
+                if manifest_path.is_symlink() or not manifest_path.is_file():
+                    continue
+                payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+                if not isinstance(payload, dict) or payload.get("tool") != "vault_backup":
+                    continue
+                moment = _parse_dt(payload.get("created_at"))
+            elif entry.is_file() and entry.name.endswith(".tar.gz.enc"):
+                moment = datetime.fromtimestamp(entry.stat().st_mtime, tz=UTC)
+        except (OSError, ValueError):
+            continue
+        if moment is not None and (latest is None or moment > latest):
+            latest = moment
+    return latest
+
+
+def _latest_weekly_archive(root: Path) -> Optional[datetime]:
+    """周归档只认加密包的修改时间。不返回路径或份数。"""
+    if not isinstance(root, Path) or root.is_symlink() or not root.is_dir():
+        return None
+    latest: Optional[datetime] = None
+    try:
+        entries = list(root.iterdir())
+    except OSError:
+        return None
+    for entry in entries:
+        if entry.is_symlink() or not entry.is_file() or not entry.name.endswith(".tar.gz.enc"):
+            continue
+        try:
+            moment = datetime.fromtimestamp(entry.stat().st_mtime, tz=UTC)
+        except OSError:
+            continue
+        if latest is None or moment > latest:
+            latest = moment
+    return latest
+
+
+def _default_backup_observation() -> dict:
+    try:
+        daily_root, weekly_root = _backup_roots()
+        return {
+            "daily_success_at": _latest_daily_success(daily_root),
+            "weekly_archive_at": _latest_weekly_archive(weekly_root),
+        }
+    except Exception:
+        return {"daily_success_at": None, "weekly_archive_at": None}
+
+
+def _hard_lock_gate():
+    try:
+        from guards import hard_lock_gate as gate
+        return gate
+    except ImportError:
+        from scripts.guards import hard_lock_gate as gate
+        return gate
+
+
+def _default_hard_lock_summary() -> dict:
+    now_m = time.monotonic()
+    cached = _HARD_LOCK_CACHE["value"]
+    if isinstance(cached, dict) and now_m - float(_HARD_LOCK_CACHE["at"]) < 60:
+        return cached
+    gate = _hard_lock_gate()
+    summary = {
+        "mode": gate.resolve_mode(None),
+        "counts": gate.summarize(gate.scan_all(gate.ROOT)),
+    }
+    _HARD_LOCK_CACHE["at"] = now_m
+    _HARD_LOCK_CACHE["value"] = summary
+    return summary
+
+
+BACKUP_OBSERVATION: Callable[[], dict] = _default_backup_observation
+HARD_LOCK_SUMMARY: Callable[[], dict] = _default_hard_lock_summary
+
+
+def _time_entry(label: str, moment: Any) -> dict:
+    if not isinstance(moment, datetime):
+        return {"label": label, "at": None, "at_cn": None, "state": "缺测"}
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return {"label": label, "at": _iso_utc(moment), "at_cn": _cn(moment), "state": "已观测"}
+
+
+def _clean_hard_lock_counts(counts: Any) -> Optional[dict]:
+    if not isinstance(counts, dict):
+        return None
+    clean: Dict[str, int] = {}
+    for key in _HARD_LOCK_COUNT_KEYS:
+        value = counts.get(key)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            continue
+        clean[key] = value
+    return clean or None
+
+
+def _hard_lock_entry() -> dict:
+    try:
+        summary = HARD_LOCK_SUMMARY()
+    except Exception:
+        summary = None
+    if not isinstance(summary, dict):
+        return {
+            "mode": None,
+            "mode_label": "缺测",
+            "counts": None,
+            "note": "硬锁摘要缺测。" + _HARD_LOCK_NOTE,
+        }
+    mode = summary.get("mode")
+    if mode not in ("alert", "enforce"):
+        mode = None
+    if mode == "alert":
+        label = "只读告警（不拦住合并）"
+    elif mode == "enforce":
+        label = "阻断开关已打开"
+    else:
+        label = "缺测"
+    return {
+        "mode": mode,
+        "mode_label": label,
+        "counts": _clean_hard_lock_counts(summary.get("counts")),
+        "note": _HARD_LOCK_NOTE,
+    }
+
+
+def _quota_rows(data: Any) -> List[dict]:
+    if not isinstance(data, dict):
+        return []
+    providers = data.get("providers")
+    if isinstance(providers, list):
+        return [row for row in providers if isinstance(row, dict)]
+    return [row for row in data.values() if isinstance(row, dict)]
+
+
+def _quota_observation(dash: Any) -> dict:
+    """只投影证据状态和观测时点。余量字段即使出现在来源里也不复制。"""
+    data = _safe_dash_read(dash, "quota_status")
+    observed_at: Optional[datetime] = None
+    saw = False
+    for row in _quota_rows(data):
+        if row.get("status") not in _QUOTA_OBSERVED:
+            continue
+        saw = True
+        moment = _parse_dt(row.get("collected_at"))
+        if moment is not None and (observed_at is None or moment > observed_at):
+            observed_at = moment
+    return {
+        "evidence": "已核到" if saw else "缺测",
+        "observed_at": _iso_utc(observed_at) if observed_at else None,
+        "observed_at_cn": _cn(observed_at) if observed_at else None,
+        "note": _QUOTA_NOTE,
+    }
+
+
+def _entry_checks_block(dash: Any, now: datetime) -> dict:
+    del now
+    try:
+        observed = BACKUP_OBSERVATION()
+    except Exception:
+        observed = {}
+    if not isinstance(observed, dict):
+        observed = {}
+    return {
+        "note": _BACKUP_NOTE,
+        "daily_backup": _time_entry("日备最近成功时间", observed.get("daily_success_at")),
+        "weekly_archive": _time_entry("周归档最近时间", observed.get("weekly_archive_at")),
+        "hard_lock": _hard_lock_entry(),
+        "quota": _quota_observation(dash),
+    }
+
+
 def _build_ops(dash: Any, now: datetime) -> dict:
     return {
+        "entry_checks": _guarded(_entry_checks_block, dash, now),
         "host": _guarded(lambda d, n: _host_metrics(n), dash, now),
         "services": _guarded(_services_block, dash, now),
         "freshness": _guarded(_build_freshness, dash, now),
         "security": _guarded(_security_block, dash, now),
         "placeholders": _guarded(_placeholders_block, dash, now),
     }
+
+
+def _build_commander(dash: Any, now: datetime) -> dict:
+    return commander_briefing.build_commander(
+        dash,
+        now,
+        find=_find,
+        parse_time=_parse_dt,
+        iso_utc=_iso_utc,
+        cn=_cn,
+        sensitive=_is_sensitive_text,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -2218,6 +2453,7 @@ _HANDLERS: Dict[str, Callable[[Any, datetime], dict]] = {
     "architecture": _build_architecture,
     "ops": _build_ops,
     "panorama": _build_panorama,
+    "commander": _build_commander,
 }
 
 

@@ -1,12 +1,12 @@
 {
   "schema": "visual_acceptance_v1",
-  "generated_at": "2026-12-06T14:48:21.404419+08:00",
-  "generated_at_cn": "2026-12-06 14:48 (UTC+8)",
-  "page_scope": "新版驾驶舱 dashboard.html 五个顶层页签切换（业务决策、任务与进展、系统架构、服务器与运维、全景规划），以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。",
+  "generated_at": "2026-12-07T14:36:23.594415+08:00",
+  "generated_at_cn": "2026-12-07 14:36 (UTC+8)",
+  "page_scope": "新版驾驶舱 dashboard.html 六个顶层页签切换（业务决策、任务与进展、系统架构、服务器与运维、全景规划、指挥官简报），运维页的日备/周归档/硬锁告警/额度观测入口，以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。",
   "html_files": {
     "dashboard.html": {
-      "sha256": "8653ba25bab3292d16d4e9f54eb1c1bac456d73c4ff16babc70877130c1e13ee",
-      "size": 104306
+      "sha256": "c4c60629f547db7ebae9bcd331734839d1b5fb390f5815341abaee782990ed60",
+      "size": 116354
     },
     "dashboard-legacy.html": {
       "sha256": "12ea29f6afc3f1a72cf04506995cf3782fcb9a090847a670850b85eb171b48b6",
@@ -16,13 +16,17 @@
       "sha256": "206902516532e34317f23f59a2cafee1b6884fd0b8c09198aad7fb1190554889",
       "size": 1424
     },
+    "tests/fixtures/visual-acceptance/commander.json": {
+      "sha256": "e04e96977d90f7d05a3ef196bd4d44b28f2401d406a3d3376601b16fe785e41c",
+      "size": 1491
+    },
     "tests/fixtures/visual-acceptance/decision.json": {
       "sha256": "e00f51bf2a03378abf8350f7ba59f511f26a2628274d4920c0a4e25cbad7dd42",
       "size": 7621
     },
     "tests/fixtures/visual-acceptance/ops.json": {
-      "sha256": "132b412162271214fe189d60327293238e996cd5a8e3ed32c92c44b1798242b6",
-      "size": 2032
+      "sha256": "c9e9a7d0b332b667dd0ecd97a215b983e88355d5cb81c97cdaccccbea0e3dd76",
+      "size": 2981
     },
     "tests/fixtures/visual-acceptance/overview.json": {
       "sha256": "8bfc3425404f21a12e515d3c5afbd280ff26160b57ff7570bc4e560af370282b",
@@ -64,8 +68,8 @@
       "selector": "button.tab-btn[data-tab=\"decision\"]",
       "clicked": true,
       "screenshot": "screenshots/01-decision.png",
-      "sha256": "c40534247237faddf23136b7b097645483266bc2f52befdd0102995252d3f20a",
-      "bytes": 411271,
+      "sha256": "da47e84c1d41d97e3eddf06940999be50f0301204e9ff78813ba662515510efe",
+      "bytes": 440403,
       "actual": {
         "activeTab": "decision",
         "hash": "#decision",
@@ -235,8 +239,8 @@
       "selector": "button.tab-btn[data-tab=\"tasks\"]",
       "clicked": true,
       "screenshot": "screenshots/02-tasks.png",
-      "sha256": "92cb43b7f0d003800eb816cc844b651cc7ae5ce965a18fa1fecaf72d602764fb",
-      "bytes": 181523,
+      "sha256": "b1a24c68fbd210ff639bdadb68cf2ff15efa31f8158df70c34e9a82075441e3c",
+      "bytes": 195820,
       "actual": {
         "activeTab": "tasks",
         "hash": "#tasks",
@@ -346,8 +350,8 @@
       "selector": "button.tab-btn[data-tab=\"architecture\"]",
       "clicked": true,
       "screenshot": "screenshots/03-architecture.png",
-      "sha256": "75a19dbe1bc1a7f1e0b83d74383b4c96545691f93417ec80d11d80682e9d0757",
-      "bytes": 113094,
+      "sha256": "0a9464f999b55458ff2de92526698b5fd7c18a9705200ab6caffbdbbd715818b",
+      "bytes": 121717,
       "actual": {
         "activeTab": "architecture",
         "hash": "#architecture",
@@ -362,7 +366,7 @@
           "height": 129,
           "yAfterScroll": 0
         },
-        "panelExcerpt": "分层架构图 数据时间：12-04 10:00 系统操作地图 （只含路径、入口和禁止项，详细步骤仍在手册与脚本中） 第 1 层 · 用户入口 VISACCEPT-ARCH-SENTINEL 第 2 层 · 展示与接口 只读接口（样例） 已上线 运行中 规划中 异常/过期 历史档案"
+        "panelExcerpt": "分层架构图 数据时间：12-04 10:00 系统操作地图 （只含路径、入口和禁止项，详细步骤仍在手册与脚本中） 第 1 层 · 用户入口 VISACCEPT-ARCH-SENTINEL 第 2 层 · 展示与接口 只读接口（样例） VISACCEPT-ARCH-SENTINEL 运行中 它是干什么的 样例驾驶舱节点：四个页签汇总脱敏数据 数据从哪来 样例夹具 多久更新一次 验收时打开 当前真实状态 + 依据 可视化验收样例 已上线 运行中 规划中 异常/过期 历史档案"
       },
       "checks": [
         {
@@ -439,8 +443,8 @@
       "selector": "button.tab-btn[data-tab=\"ops\"]",
       "clicked": true,
       "screenshot": "screenshots/04-ops.png",
-      "sha256": "57f112dedd3b1e1870767f0f9f1412a1102b4778725aa15ab582ec78e899f72c",
-      "bytes": 167192,
+      "sha256": "13bf2ff444e7a1a51b7c815b66f41c72f5f2196adeb8546c6116bca3c45b37dd",
+      "bytes": 251673,
       "actual": {
         "activeTab": "ops",
         "hash": "#ops",
@@ -455,7 +459,7 @@
           "height": 129,
           "yAfterScroll": 0
         },
-        "panelExcerpt": "主机资源 数据时间：12-04 10:00 10% CPU 负载 50% 内存使用 40% 磁盘使用 Load 1/5/15 0.2 / 0.2 / 0.2 CPU 核数 2 可用内存 1.0 GB / 2.0 GB 磁盘剩余 20 GB 运行时长 24.0 小时 主机状态 ok 核心服务状态灯 数据时间：12-04 10:00 VISACCEPT-SERVICE-SENTINEL 运行中 样例环境，非生产主机 产物新鲜度 数据时间：12-04 10:00 阈值：日更 > 36 小时、周更 > 8 天 即判过期 名称 周期 状态 更新时间 已过时长 量化信号 日更 正常 12-04 09:30 30 分钟 安全与证书 数据时间：12-04 10:00 Muse 访问日志 仅记时间/方法/路径/状态码/来源哈希，不记令牌 最近请求时间 -- 最近状态 -- 启动以来次数 0 错误数 0 HT"
+        "panelExcerpt": "运维页面入口 数据时间：12-04 10:00 只读展示日备、周归档、硬锁告警和额度观测。读不到的时间或次数记为缺测，不编造。目录列举或接口返回不能代替人工登录核看。硬锁告警不是已经阻断。额度只显示已核到、缺测或观测时点；已核到只表示观测证据，不是正式验收。 日备最近成功时间 时间 12-03 04:25 周归档最近时间 时间 缺测 硬锁告警摘要 模式 只读告警（不拦住合并） 发现项 1 外发 1 边界 0 产品范围 0 告警摘要不等于已经阻断合并，也不能代替页面核看。 额度观测 证据状态 已核到 观测时点 12-02 08:00 已核到只表示观测证据已记录，不是正式验收通过。本块不展示余量。 主机资源 数据时间：12-04 10:00 10% CPU 负载 50% 内存使用 40% 磁盘使用 Load 1/5/15 0.2 / 0.2 / 0.2 CPU 核数 2 可用内存 1.0 GB"
       },
       "checks": [
         {
@@ -513,6 +517,48 @@
           "actual": "present"
         },
         {
+          "kind": "text",
+          "expected": "日备最近成功时间",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "12-03 04:25",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "周归档最近时间",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "硬锁告警摘要",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "只读告警（不拦住合并）",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "额度观测",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "已核到",
+          "ok": true,
+          "actual": "present"
+        },
+        {
           "kind": "sticky_after_scroll",
           "expected": "滚动后吸顶栏仍贴在顶部",
           "ok": true,
@@ -532,8 +578,8 @@
       "selector": "button.tab-btn[data-tab=\"panorama\"]",
       "clicked": true,
       "screenshot": "screenshots/05-panorama.png",
-      "sha256": "5938b71d07e2d101cc879fcda2a189be9e4fb4f78d772049bb663b85d2dfda75",
-      "bytes": 137694,
+      "sha256": "6d118f83a211db2e593277628f7acdea490a620ce6a4d9bc8e13b89eef5d2877",
+      "bytes": 149177,
       "actual": {
         "activeTab": "panorama",
         "hash": "#panorama",
@@ -602,6 +648,123 @@
         {
           "kind": "text",
           "expected": "VISACCEPT-PANORAMA-SENTINEL",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "sticky_after_scroll",
+          "expected": "滚动后吸顶栏仍贴在顶部",
+          "ok": true,
+          "actual": {
+            "y": 0,
+            "position": "sticky"
+          }
+        }
+      ],
+      "failures": [],
+      "result": "pass"
+    },
+    {
+      "id": "commander",
+      "label": "指挥官简报",
+      "action": "点击页签",
+      "selector": "button.tab-btn[data-tab=\"commander\"]",
+      "clicked": true,
+      "screenshot": "screenshots/06-commander.png",
+      "sha256": "ec5cabd2caea978b406392f1b62320394dd0e9962d1357d364945020cd22f8ad",
+      "bytes": 180289,
+      "actual": {
+        "activeTab": "commander",
+        "hash": "#commander",
+        "tabAriaSelected": "true",
+        "panelActive": true,
+        "sticky": {
+          "exists": true,
+          "position": "sticky",
+          "cssTop": "0px",
+          "visible": true,
+          "y": 0,
+          "height": 129,
+          "yAfterScroll": 0
+        },
+        "panelExcerpt": "指挥官简报 复制 Markdown 数据源仅限本地工单登记（outputs/ticket_register.json）与脱敏简报（outputs/redacted_briefings.json）。操作地图、升级计划、队列统计、报错摘要只在这两类材料里已经纳入且经审定时显示，否则为缺测；本页不直接读取那些原始来源。简报须先过脚本脱敏，再过人工复核。本页上线后仍须人工登录核看，接口返回不等于已核看。 生成时点 12-04 10:00 状态截点 12-04 09:00 人工登录核看 未完成 脚本脱敏 已执行 人工复核 已通过 各来源观察时点 工单登记 / 生成时点：12-04 09:00 证据索引 VISACCEPT-COMMANDER-SENTINEL（outputs/ticket_register.json） 待批与禁区 待人工登录核看 下一步及缺口 缺测项保持缺测 工单状态 T-1 ope"
+      },
+      "checks": [
+        {
+          "kind": "click",
+          "expected": "关键点击已发生",
+          "ok": true,
+          "actual": "clicked"
+        },
+        {
+          "kind": "screenshot",
+          "expected": "当次运行产生真实截图",
+          "ok": true,
+          "actual": "written"
+        },
+        {
+          "kind": "sticky_chrome",
+          "expected": "吸顶容器可见且贴在顶部",
+          "ok": true,
+          "actual": {
+            "exists": true,
+            "position": "sticky",
+            "cssTop": "0px",
+            "visible": true,
+            "y": 0,
+            "height": 129,
+            "yAfterScroll": 0
+          }
+        },
+        {
+          "kind": "topbar",
+          "expected": "顶部状态栏可见",
+          "ok": true,
+          "actual": true
+        },
+        {
+          "kind": "active_tab",
+          "expected": "当前页签为 commander",
+          "ok": true,
+          "actual": {
+            "activeTab": "commander",
+            "aria": "true",
+            "panelActive": true
+          }
+        },
+        {
+          "kind": "text",
+          "expected": "指挥官简报",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "本地工单登记",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "脱敏简报",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "VISACCEPT-COMMANDER-SENTINEL",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "缺测",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "人工登录核看",
           "ok": true,
           "actual": "present"
         },

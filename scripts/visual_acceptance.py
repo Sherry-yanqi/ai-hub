@@ -104,6 +104,13 @@ CORE_STEPS = (
         "expected_texts": (
             "服务器与运维",
             "VISACCEPT-SERVICE-SENTINEL",
+            "日备最近成功时间",
+            "12-03 04:25",
+            "周归档最近时间",
+            "硬锁告警摘要",
+            "只读告警（不拦住合并）",
+            "额度观测",
+            "已核到",
         ),
     },
     {
@@ -115,6 +122,21 @@ CORE_STEPS = (
         "expected_texts": (
             "全景规划",
             "VISACCEPT-PANORAMA-SENTINEL",
+        ),
+    },
+    {
+        "id": "commander",
+        "label": "指挥官简报",
+        "selector": 'button.tab-btn[data-tab="commander"]',
+        "panel": "#tab-commander",
+        "screenshot": "screenshots/06-commander.png",
+        "expected_texts": (
+            "指挥官简报",
+            "本地工单登记",
+            "脱敏简报",
+            "VISACCEPT-COMMANDER-SENTINEL",
+            "缺测",
+            "人工登录核看",
         ),
     },
 )
@@ -911,7 +933,7 @@ def run_acceptance(
         "schema": "visual_acceptance_v1",
         "generated_at": now_cn().isoformat(),
         "generated_at_cn": iso_cn(),
-        "page_scope": "新版驾驶舱 dashboard.html 五个顶层页签切换（业务决策、任务与进展、系统架构、服务器与运维、全景规划），以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。",
+        "page_scope": "新版驾驶舱 dashboard.html 六个顶层页签切换（业务决策、任务与进展、系统架构、服务器与运维、全景规划、指挥官简报），运维页的日备/周归档/硬锁告警/额度观测入口，以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。",
         "html_files": list_watched_hashes(root),
         "fixture_dir": "tests/fixtures/visual-acceptance",
         "viewport": {"width": width, "height": height},

@@ -1,7 +1,7 @@
 # 可视化验收记录
 
-- 生成时间：2026-12-06 14:48 (UTC+8)
-- 页面范围：新版驾驶舱 dashboard.html 五个顶层页签切换（业务决策、任务与进展、系统架构、服务器与运维、全景规划），以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。
+- 生成时间：2026-12-07 14:36 (UTC+8)
+- 页面范围：新版驾驶舱 dashboard.html 六个顶层页签切换（业务决策、任务与进展、系统架构、服务器与运维、全景规划、指挥官简报），运维页的日备/周归档/硬锁告警/额度观测入口，以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。
 - 机器检查：通过
 - 人工抽检：pending（没有人看过的截图，不单独当作已验收）
 - 展示改动已验收：否
@@ -98,6 +98,13 @@
 | active_tab | 当前页签为 ops | {"activeTab": "ops", "aria": "true", "panelActive": true} | 通过 |
 | text | 服务器与运维 | "present" | 通过 |
 | text | VISACCEPT-SERVICE-SENTINEL | "present" | 通过 |
+| text | 日备最近成功时间 | "present" | 通过 |
+| text | 12-03 04:25 | "present" | 通过 |
+| text | 周归档最近时间 | "present" | 通过 |
+| text | 硬锁告警摘要 | "present" | 通过 |
+| text | 只读告警（不拦住合并） | "present" | 通过 |
+| text | 额度观测 | "present" | 通过 |
+| text | 已核到 | "present" | 通过 |
 | sticky_after_scroll | 滚动后吸顶栏仍贴在顶部 | {"y": 0, "position": "sticky"} | 通过 |
 
 ### 全景规划
@@ -115,6 +122,27 @@
 | active_tab | 当前页签为 panorama | {"activeTab": "panorama", "aria": "true", "panelActive": true} | 通过 |
 | text | 全景规划 | "present" | 通过 |
 | text | VISACCEPT-PANORAMA-SENTINEL | "present" | 通过 |
+| sticky_after_scroll | 滚动后吸顶栏仍贴在顶部 | {"y": 0, "position": "sticky"} | 通过 |
+
+### 指挥官简报
+
+- 动作：点击页签
+- 截图：`screenshots/06-commander.png`
+- 步骤结果：通过
+
+| 检查 | 预期 | 实际 | 结果 |
+| --- | --- | --- | --- |
+| click | 关键点击已发生 | "clicked" | 通过 |
+| screenshot | 当次运行产生真实截图 | "written" | 通过 |
+| sticky_chrome | 吸顶容器可见且贴在顶部 | {"exists": true, "position": "sticky", "cssTop": "0px", "visible": true, "y": 0, "height": 129, "yAfterScroll": 0} | 通过 |
+| topbar | 顶部状态栏可见 | true | 通过 |
+| active_tab | 当前页签为 commander | {"activeTab": "commander", "aria": "true", "panelActive": true} | 通过 |
+| text | 指挥官简报 | "present" | 通过 |
+| text | 本地工单登记 | "present" | 通过 |
+| text | 脱敏简报 | "present" | 通过 |
+| text | VISACCEPT-COMMANDER-SENTINEL | "present" | 通过 |
+| text | 缺测 | "present" | 通过 |
+| text | 人工登录核看 | "present" | 通过 |
 | sticky_after_scroll | 滚动后吸顶栏仍贴在顶部 | {"y": 0, "position": "sticky"} | 通过 |
 
 单测结果不写在本文件里，由 `python3 -m unittest` 单独记录。
