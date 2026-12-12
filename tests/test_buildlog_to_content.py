@@ -178,6 +178,19 @@ class BuildlogContentTests(unittest.TestCase):
         self.transport.assert_not_called()
         self.assertFalse(self.output.exists())
 
+    def test_yes_generates_drafts_without_interaction(self):
+        self.terminal.return_value = False
+        self.write_note("idea.md", "海外一手笔记")
+        status, stdout = self.invoke("--yes")
+        self.assertEqual(status, 0)
+        self.terminal.assert_not_called()
+        self.confirm.assert_not_called()
+        self.gate.assert_called_once()
+        self.transport.assert_called_once()
+        for path in (self.weekly, self.latest):
+            self.assertTrue(path.is_file())
+            self.assertIn(str(path), stdout.splitlines())
+
     def test_missing_key_or_no_material_skips_generation(self):
         with patch.dict(os.environ, {}, clear=True):
             self.assertEqual(self.invoke()[0], 0)

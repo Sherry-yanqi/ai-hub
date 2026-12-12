@@ -291,6 +291,7 @@ def main(argv=None):
     parser.add_argument("--days", type=positive_days, default=7, help="回溯本地日历天数（含今天），默认 7")
     parser.add_argument("--frontier-dir", type=Path, default=DEFAULT_FRONTIER, help="海外素材 Markdown 目录")
     parser.add_argument("--dry-run", action="store_true", help="只打印脱敏素材摘要，不调用 API 或写文件")
+    parser.add_argument("--yes", action="store_true", help="显式确认素材和调用预算，跳过交互确认")
     args = parser.parse_args(argv)
 
     today = date.today()
@@ -311,17 +312,18 @@ def main(argv=None):
     if not key or not any(materials.values()):
         print("缺少 API Key 或可用素材，跳过草稿生成。")
         return 0
-    if not sys.stdin.isatty():
-        print("仅支持手动交互运行；请在终端确认素材，不得无人值守调度。")
-        return 1
-    print(json.dumps(materials, ensure_ascii=False, indent=2))
-    try:
-        confirmed = input("确认素材仅含公开或彻底脱敏内容、不含雇主资料，并已核对调用预算？输入 YES 继续：")
-    except (EOFError, KeyboardInterrupt):
-        confirmed = ""
-    if confirmed != "YES":
-        print("未确认，不调用 API。")
-        return 0
+    if not args.yes:
+        if not sys.stdin.isatty():
+            print("仅支持手动交互运行；请在终端确认素材，不得无人值守调度。")
+            return 1
+        print(json.dumps(materials, ensure_ascii=False, indent=2))
+        try:
+            confirmed = input("确认素材仅含公开或彻底脱敏内容、不含雇主资料，并已核对调用预算？输入 YES 继续：")
+        except (EOFError, KeyboardInterrupt):
+            confirmed = ""
+        if confirmed != "YES":
+            print("未确认，不调用 API。")
+            return 0
     try:
         markdown = render_drafts(request_drafts(materials, key), materials, key)
         guard_outbound(markdown, channel="content_export")
@@ -334,13 +336,18 @@ def main(argv=None):
     except (OSError, HTTPException, ValueError, KeyError, IndexError, TypeError, AttributeError):
         print("千问请求失败或返回格式不符，已保留原有草稿。")
         return 1
+    weekly = OUTPUT_DIR / f"weekly_xhs_topics_{today.isoformat()}.md"
+    latest = OUTPUT_DIR / "latest_drafts.md"
     try:
-        write_drafts(OUTPUT_DIR / f"weekly_xhs_topics_{today.isoformat()}.md", markdown)
-        write_drafts(OUTPUT_DIR / "latest_drafts.md", markdown)
+        write_drafts(weekly, markdown)
+        write_drafts(latest, markdown)
     except OSError:
         print("无法写入全部草稿，请检查目标目录权限或磁盘空间。")
         return 1
     print("已生成周稿与最新草稿，发布前请核对出处和配图。")
+    if args.yes:
+        print(weekly)
+        print(latest)
     return 0
 
 
