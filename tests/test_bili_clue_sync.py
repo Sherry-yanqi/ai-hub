@@ -67,6 +67,46 @@ class BiliClueSyncTests(unittest.TestCase):
             self.assertTrue(content.endswith(body + "\n"))
             self.assertEqual(json.loads(state.read_text()), [BVS[0]])
 
+    def test_sync_skips_video_without_subtitles_and_processes_next(self):
+        with TemporaryDirectory() as tmp:
+            state = Path(tmp) / "seen.json"
+            directory = Path(tmp) / "clues"
+
+            def download_subtitles(*args):
+                if args[-1] == sync.video_url(BVS[0]):
+                    return json.dumps({"title": "无字幕\n样例", "upload_date": "20261212"})
+                workdir = Path(args[args.index("-o") + 1]).parent
+                (workdir / "caption.ai-zh.json").write_text(
+                    json.dumps({"body": [{"content": "稿件"}]}), encoding="utf-8",
+                )
+                return json.dumps({"title": "有字幕", "upload_date": "20261213"})
+
+            with (
+                patch.dict("os.environ", {
+                    "BILI_SEEN_FILE": str(state),
+                    "BILI_CLUE_OUTPUT_DIR": str(directory),
+                    "CLUE_LLM_API_KEY": "mock-key",
+                }, clear=True),
+                patch.object(sync, "discover", return_value=[{"id": bv} for bv in BVS[:2]]),
+                patch.object(sync, "yt_dlp", side_effect=download_subtitles),
+                patch.object(sync, "run_command") as run_command,
+                patch.object(sync, "summarize", return_value="摘要") as summarize,
+                contextlib.redirect_stdout(io.StringIO()) as stdout,
+            ):
+                self.assertEqual(sync.main([]), 0)
+
+            run_command.assert_not_called()
+            summarize.assert_called_once_with("有字幕", "稿件", "mock-key")
+            self.assertEqual(stdout.getvalue().splitlines(), [
+                f"SKIP 2026-12-12 {BVS[0]} 无字幕 样例（无字幕）",
+                f"已保存 {BVS[1]}",
+            ])
+            self.assertEqual(json.loads(state.read_text()), [BVS[1]])
+            self.assertEqual(
+                [path.name for path in directory.iterdir()],
+                [f"2026-12-13-{BVS[1]}-有字幕.md"],
+            )
+
     def test_dry_run_never_calls_external_tools_or_writes(self):
         with TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)

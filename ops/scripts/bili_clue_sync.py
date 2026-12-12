@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
 # 依赖（在专用虚拟环境中安装）: python3 -m pip install yt-dlp
-# ECS Debian/Ubuntu: sudo apt-get install ffmpeg util-linux
-# 在仓库外安装转写工具: git clone https://github.com/lanbinleo/bili2text.git
-# 在该工具目录运行 uv sync --extra whisper，再运行 uv run bili2text init。
-# 将安装后的 bili2text 放入 PATH，配置本地轻量模型。可用 BILI2TEXT_CMD
-# 指定绝对路径命令及参数（末尾追加视频链接），在临时工作目录输出 UTF-8
-# .txt 文字稿，或由自定义命令将纯文字稿写到 stdout。
 # 在 vault/.env 配置凭证、PATH 与已获授权且有剩余额度的模型出口。
 # ECS crontab（每 12 小时，路径按部署位置调整）:
 # 0 */12 * * * /usr/bin/flock -n /home/lixianrui/vault/bili_clue.lock /bin/bash -c 'set -a; source /home/lixianrui/vault/.env; set +a; exec python3 /home/lixianrui/repos/ai-hub/ops/scripts/bili_clue_sync.py' >> /home/lixianrui/vault/bili_clue.log 2>&1
@@ -17,7 +11,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import sys
 import tempfile
@@ -126,24 +119,7 @@ def transcript_and_metadata(bv, workdir):
             if transcript:
                 return transcript, info
 
-    custom_command = os.environ.get("BILI2TEXT_CMD")
-    command = shlex.split(custom_command) if custom_command else [
-        "bili2text", "tx", "--provider", "whisper", "--model", "tiny",
-        "--workspace", str(workdir),
-    ]
-    if not command:
-        raise ValueError("BILI2TEXT_CMD 为空")
-    env = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", B2T_KEEP_VIDEO="0")
-    env.pop("CLUE_LLM_API_KEY", None)
-    if cookies := os.environ.get("BILI_COOKIES_FILE"):
-        env["B2T_COOKIE_FILE"] = str(Path(cookies).resolve())
-    output = run_command([*command, video_url(bv)], 900, cwd=workdir, env=env)
-    for path in sorted(workdir.rglob("*.txt")):
-        if path.name != "cookies.txt" and (transcript := path.read_text(encoding="utf-8-sig").strip()):
-            return transcript, info
-    if custom_command and output.strip():
-        return output.strip(), info
-    raise ValueError("转写未生成文字稿")
+    return "", info
 
 
 def summarize(title, transcript, api_key):
@@ -247,6 +223,9 @@ def main(argv=None):
                 title = info.get("title") or entry["title"]
                 published = publication_date(info if info.get("timestamp") is not None
                                              or info.get("upload_date") else entry)
+                if not transcript:
+                    print(f"SKIP {published} {bv} {' '.join(title.split())}（无字幕）")
+                    continue
                 body = summarize(title, transcript, api_key)
                 save_clue(directory, bv, title, published, body)
             seen.add(bv)
