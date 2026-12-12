@@ -778,27 +778,55 @@ summary{cursor:pointer}
 #system-navigation{margin-bottom:12px}
 #system-navigation summary{cursor:pointer;font-weight:600}
 #system-navigation .tabs{flex-wrap:wrap;padding-inline:0}
-.report-toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px}
-.report-toolbar label{margin-inline-start:auto}
-.report-toolbar select{font:inherit;color:var(--text);background:var(--panel);padding:5px}
-.report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 290px),1fr));gap:12px}
-.report-card{display:block;width:100%;min-width:0;text-align:start;color:var(--text);font:inherit;
-  padding:14px;background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow-wrap:anywhere}
-button.report-card{cursor:pointer;touch-action:manipulation}
-.report-card strong,.report-card span:not(.report-status){display:block}
-.report-card strong{font-size:1.13rem;margin-block:6px}
-.report-card span + span{margin-top:4px}
-.report-status{display:inline-block;border-radius:6px;padding:2px 8px;background:#253348}
-.report-status[data-status="齐全"]{background:#145343;color:#e4fff5}
-.report-status[data-status="过期"]{background:#674318;color:#fff0d3}
-.report-status[data-status="空窗"]{color:#d7e1ef}
-#report-drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(100%,620px);height:100%;max-width:100%;
-  max-height:100%;overflow:auto;padding:20px;background:var(--panel);color:var(--text);
-  border:1px solid var(--border);overflow-wrap:anywhere}
-#report-drawer::backdrop{background:#000a}
+.report-mode{
+  color-scheme:light; background:#fafaf9;
+  --panel:#fff; --border:#e7e5e4; --text:#292524; --muted:#57534e;
+}
+.report-mode .sticky-chrome,.report-mode .topbar,.report-mode #tabs{background:#fff;box-shadow:none}
+.report-mode #tabs .tab-btn{color:#57534e}
+.report-mode #tabs .tab-btn.active{color:#292524;background:#f0efed;border-color:#e7e5e4}
+#tab-sector_reports{max-width:920px;margin-inline:auto}
+.report-toolbar{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-bottom:20px;font-size:.875rem}
+.report-grid{display:grid;gap:20px}
+.report-grid h2{font-size:1rem;margin:0 0 8px}
+.report-focus-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.report-card,.report-list,.report-pending{background:#fff;border:1px solid #e7e5e4;border-radius:10px}
+.report-card,.report-row{width:100%;min-width:0;text-align:start;font:inherit;overflow-wrap:anywhere}
+button.report-card,button.report-row,.report-pending summary{cursor:pointer;touch-action:manipulation}
+button.report-card:hover,button.report-row:hover,.report-pending summary:hover{background:#f7f7f6}
+.report-card{display:grid;align-content:start;gap:8px;padding:14px}
+.report-card strong{font-size:1.1rem}
+.report-meta{font-size:.875rem;color:#57534e}
+.report-status,.report-new{display:inline-block;padding:1px 6px;border-radius:4px;font-size:.75rem;background:#f0efed}
+.report-status[data-status="齐全"]{background:#e6f3e9;color:#285838}
+.report-status[data-status="过期"]{background:#fbefda;color:#784d14}
+.report-new{background:#e9effb;color:#274e8f}
+.report-red-line{display:block;padding:8px 10px;border-radius:5px;background:#fff0ec;color:#862e25}
+.report-row{display:grid;grid-template-columns:max-content max-content minmax(0,1fr);align-items:center;
+  gap:8px;min-height:44px;padding:8px 10px;background:none;border:0;color:inherit}
+.report-row + .report-row{border-top:1px solid #eeedeb}
+.report-row .report-meta{font-size:.75rem}
+.report-conclusion{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.875rem}
+.report-pending summary{padding:11px 12px;font-weight:600}
+.report-pending .report-row:first-of-type{border-top:1px solid #eeedeb}
+#report-drawer{color-scheme:light;position:fixed;inset:0 0 0 auto;margin:0;width:min(100%,620px);
+  height:100%;max-width:100%;max-height:100%;padding:0;background:#fff;color:#292524;
+  border:0;border-inline-start:1px solid #e7e5e4;overflow-wrap:anywhere}
+#report-drawer[open]{display:flex;flex-direction:column}
+#report-drawer::backdrop{background:#29252460}
+.report-drawer-head,.report-drawer-content,.report-drawer-footer{padding:14px 18px}
+.report-drawer-head{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid #e7e5e4}
+.report-drawer-head h2{margin:0;font-size:1.15rem}
+.report-drawer-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
 #report-drawer pre{white-space:pre-wrap;font:inherit}
+#report-drawer-sources a{color:#28518e}
+.report-drawer-footer{border-top:1px solid #e7e5e4;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+.report-drawer-close,.report-source{border:1px solid #e7e5e4;border-radius:7px;min-height:44px;padding:9px 12px}
+.report-drawer-close{background:#fff;white-space:nowrap;cursor:pointer}
+.report-source{display:block;width:100%;text-align:center;color:#fff;background:#292524}
+.report-source:disabled{color:#57534e;background:#f0efed}
 @media(max-width:600px){
-  .report-toolbar label{margin-inline-start:0}
+  .report-focus-grid{grid-template-columns:minmax(0,1fr)}
   #system-navigation .tab-btn{white-space:normal}
 }
 </style>
@@ -844,22 +872,20 @@ button.report-card{cursor:pointer;touch-action:manipulation}
     <div class="report-toolbar">
       <strong id="report-counts" role="status">加载研报中…</strong>
       <span id="report-latest" class="muted"></span>
-      <label>状态
-        <select id="report-filter">
-          <option value="">全部</option>
-          <option>齐全</option>
-          <option>过期</option>
-          <option>空窗</option>
-        </select>
-      </label>
     </div>
     <div id="report-grid" class="report-grid"></div>
   </section>
   <dialog id="report-drawer" aria-labelledby="report-drawer-title">
-    <form method="dialog"><button class="pill-button">关闭</button></form>
-    <h2 id="report-drawer-title"></h2>
-    <pre id="report-drawer-body"></pre>
-    <div id="report-drawer-sources"></div>
+    <header class="report-drawer-head">
+      <h2 id="report-drawer-title"></h2>
+      <form method="dialog"><button class="report-drawer-close" autofocus>关闭</button></form>
+    </header>
+    <div class="report-drawer-content">
+      <div id="report-drawer-red-line"></div>
+      <pre id="report-drawer-body"></pre>
+      <div id="report-drawer-sources"></div>
+    </div>
+    <footer id="report-drawer-footer" class="report-drawer-footer"></footer>
   </dialog>
 
   <section id="system-panel" role="tabpanel" aria-labelledby="system-tab" hidden>
@@ -3361,58 +3387,104 @@ function bindCommanderCopy(){
   if(btn) btn.addEventListener('click', copyCommanderMarkdown);
 }
 
+function reportRedLine(report){
+  return el('span', {class:'report-red-line', text:'失效红线：' + (report.red_line || '—')});
+}
+
 function openReport(report){
   byId('report-drawer-title').textContent = report.title;
+  byId('report-drawer-red-line').replaceChildren(reportRedLine(report));
   byId('report-drawer-body').textContent = report.body || '暂无正文';
+  const links = (report.sources || []).filter(source => /^https?:\/\//i.test(source.url));
+  const [primary, ...additional] = links;
   const sources = byId('report-drawer-sources');
-  sources.replaceChildren(el('h3', {text:'一手来源链接'}));
-  const links = el('ul');
-  report.sources.forEach(function(source){
-    if(!/^https?:\/\//i.test(source.url)) return;
-    links.append(el('li', null, [
-      el('a', {href:source.url, target:'_blank', rel:'noopener noreferrer', text:source.label})
-    ]));
-  });
-  sources.append(links.childElementCount ? links : el('p', {text:'暂无来源链接'}));
+  sources.replaceChildren();
+  if(additional.length){
+    sources.append(el('h3', {text:'其他一手来源'}), el('ul', null, additional.map(source =>
+      el('li', null, [el('a', {href:source.url, target:'_blank', rel:'noopener noreferrer', text:source.label})])
+    )));
+  }
+  byId('report-drawer-footer').replaceChildren(primary
+    ? el('a', {class:'report-source', href:primary.url, target:'_blank', rel:'noopener noreferrer', text:'查看一手来源 ↗'})
+    : el('button', {class:'report-source', type:'button', disabled:true, text:'无一手链接'}));
   byId('report-drawer').showModal();
+}
+
+function reportStatus(item){
+  return el('span', {class:'report-status', dataset:{status:item.status}, text:item.status});
+}
+
+function reportSector(item, now){
+  const name = el('span', null, [el('b', {text:item.sector})]);
+  // The directory-wide latest_file_at cannot identify the synced report.
+  const age = now - Date.parse(item.synced_at);
+  if(item.report && age >= 0 && age < 86400000){
+    name.append(' ', el('span', {class:'report-new', text:'新'}));
+  }
+  return name;
+}
+
+function reportButton(report, className, children){
+  return el('button', {class:className, type:'button', 'aria-haspopup':'dialog',
+    onclick:() => openReport(report)}, children);
+}
+
+function reportFocus(item, now){
+  const report = item.report;
+  return reportButton(report, 'report-card', [
+    el('span', null, [reportSector(item, now), ' ', reportStatus(item)]),
+    el('strong', {text:report.title}),
+    el('span', {class:'report-meta', text:'发布日期 ' + (report.published_on || '—') + ' · 评分 ' + (report.score || '—')}),
+    el('span', {text:report.conclusion || '—'}),
+    reportRedLine(report)
+  ]);
+}
+
+function reportRow(item, now){
+  const report = item.report;
+  const sector = reportSector(item, now);
+  if(!report) return el('div', {class:'report-row'}, [sector, reportStatus(item)]);
+  return reportButton(report, 'report-row', [
+    sector,
+    el('time', {class:'report-meta', datetime:report.published_on, text:report.published_on || '—'}),
+    item.status === '齐全'
+      ? el('span', {class:'report-conclusion', text:report.conclusion || '—'})
+      : el('span', null, [reportStatus(item)])
+  ]);
 }
 
 function renderReports(data, error){
   const grid = byId('report-grid');
-  const filter = byId('report-filter').value;
   const counts = byId('report-counts');
   const latest = byId('report-latest');
+  const pendingOpen = grid.querySelector('.report-pending')?.open || false;
   grid.replaceChildren();
   if(!data){
     counts.textContent = error ? '研报加载失败' : '加载研报中…';
     latest.textContent = '';
     return;
   }
-  counts.textContent = ['齐全', '过期', '空窗'].map(function(status){
-    return status + ' ' + data.counts[status];
-  }).join(' · ');
+  counts.textContent = ['齐全', '过期', '空窗'].map(status => status + ' ' + data.counts[status]).join(' · ');
   latest.textContent = '目录最新文件时间 ' +
     (data.latest_file_at ? data.latest_file_at.slice(0, 19).replace('T', ' ') + ' (UTC+8)' : '—');
-  data.items.filter(function(item){ return !filter || item.status === filter; }).forEach(function(item){
-    const report = item.report;
-    const card = el(report ? 'button' : 'article', {class:'report-card'}, [
-      el('span', {class:'report-status', dataset:{status:item.status}, text:item.status}),
-      el('strong', {text:report ? report.title : item.sector})
-    ]);
-    if(report){
-      card.type = 'button';
-      card.setAttribute('aria-haspopup', 'dialog');
-      [
-        ['发布日期', report.published_on], ['评分', report.score],
-        ['核心结论', report.conclusion], ['失效红线', report.red_line]
-      ].forEach(function(field){
-        card.append(el('span', {text:field[0] + '：' + (field[1] || '—')}));
-      });
-      card.addEventListener('click', function(){ openReport(report); });
-    }
-    grid.append(card);
-  });
-  if(!grid.childElementCount) grid.append(el('p', {text:'当前状态没有研报'}));
+  const now = Date.now();
+  const complete = data.items.filter(item => item.status === '齐全');
+  const focusSectors = ['机器人', '恒生科技'];
+  const focus = focusSectors.map(sector => complete.find(item => item.sector === sector)).filter(Boolean);
+  const other = complete.filter(item => !focusSectors.includes(item.sector));
+  const pending = data.items.filter(item => item.status === '过期' || item.status === '空窗');
+  if(focus.length) grid.append(el('section', null, [
+    el('h2', {text:'重点跟踪'}),
+    el('div', {class:'report-focus-grid'}, focus.map(item => reportFocus(item, now)))
+  ]));
+  if(other.length) grid.append(el('section', null, [
+    el('h2', {text:'其他齐全板块'}),
+    el('div', {class:'report-list'}, other.map(item => reportRow(item, now)))
+  ]));
+  if(pending.length) grid.append(el('details', {class:'report-pending', open:pendingOpen}, [
+    el('summary', {text:'待补齐：过期 ' + data.counts['过期'] + ' · 空窗 ' + data.counts['空窗']}),
+    ...pending.map(item => reportRow(item, now))
+  ]));
 }
 
 /* ---------- 启动 ---------- */
@@ -3453,10 +3525,6 @@ function activateTab(tab, pushHash){
 function bindTabs(){
   byId('reports-tab').addEventListener('click', function(){ activateTab('sector_reports', true); });
   byId('system-tab').addEventListener('click', function(){ activateTab(state.systemTab, true); });
-  byId('report-filter').addEventListener('change', function(){
-    const cached = state.cache.sector_reports;
-    if(cached) renderReports(cached.data, cached.error);
-  });
   document.querySelectorAll('.tab-btn[data-tab]').forEach(function(btn){
     btn.addEventListener('click', function(){ activateTab(btn.dataset.tab, true); });
   });

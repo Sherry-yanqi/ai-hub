@@ -1,6 +1,6 @@
 # 可视化验收记录
 
-- 生成时间：2026-12-12 15:51 (UTC+8)
+- 生成时间：2026-12-12 20:32 (UTC+8)
 - 页面范围：驾驶舱研报首页、筛选、正文抽屉与系统运维收纳页切换。使用本机 127.0.0.1 脱敏样例数据渲染。
 - 机器检查：通过
 - 人工抽检：pending（没有人看过的截图，不单独当作已验收）
@@ -158,13 +158,14 @@
 | sticky_chrome | 吸顶容器可见且贴在顶部 | {"exists": true, "position": "sticky", "cssTop": "0px", "visible": true, "y": 0, "height": 98, "yAfterScroll": 0} | 通过 |
 | topbar | 顶部状态栏可见 | true | 通过 |
 | active_tab | 当前页签为 sector_reports | {"activeTab": "sector_reports", "aria": "true", "panelActive": true} | 通过 |
-| text | 齐全 1 · 过期 1 · 空窗 9 | "present" | 通过 |
-| text | 目录最新文件时间 | "present" | 通过 |
-| text | A股宽基研报样例 | "present" | 通过 |
-| text | 银发经济 | "present" | 通过 |
-| default_home | 默认显示 11 张研报卡和两个顶层页签 | true | 通过 |
+| text | 重点跟踪 | "present" | 通过 |
+| text | 机器人研报样例 | "present" | 通过 |
+| text | 恒生科技研报样例 | "present" | 通过 |
+| text | 其他齐全板块 | "present" | 通过 |
+| text | 待补齐：过期 1 · 空窗 7 | "present" | 通过 |
+| default_home | 默认展开两张重点研报，仅近期同步显示新角标，待补齐折叠 | true | 通过 |
 | system_navigation | 点击系统运维后可展开旧页面导航 | true | 通过 |
-| report_filter | 过期筛选只显示过期样例 | true | 通过 |
+| report_pending | 展开待补齐可见过期和空窗，过期详情无来源时按钮置灰 | true | 通过 |
 | report_drawer | 点击打开正文和来源链接，关闭后返回首页 | true | 通过 |
 | viewport_width | 研报首页无横向溢出 | true | 通过 |
 | sticky_after_scroll | 滚动后吸顶栏仍贴在顶部 | {"y": 0, "position": "sticky"} | 通过 |
