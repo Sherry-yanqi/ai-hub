@@ -1,4 +1,5 @@
 import contextlib
+from datetime import datetime, timedelta, timezone
 import io
 import json
 from pathlib import Path
@@ -13,11 +14,13 @@ BVS = [f"BV123456789{i}" for i in range(5)]
 
 
 class BiliClueSyncTests(unittest.TestCase):
-    def test_pending_skips_seen_and_duplicates_and_caps_at_two(self):
+    def test_pending_skips_seen_and_duplicates(self):
         entries = [{"id": bv} for bv in [BVS[0], BVS[1], BVS[1], *BVS[2:]]]
         self.assertEqual(
-            [item["id"] for item in sync.pending_videos(entries, {BVS[0]})],
-            BVS[1:3],
+            [item["id"] for item in sync.pending_videos(
+                entries, {BVS[0]: {"status": "processed"}}, datetime.now(timezone.utc)
+            )],
+            BVS[1:],
         )
 
     def test_subtitles_strip_timing_tags_and_adjacent_duplicates(self):
@@ -65,21 +68,27 @@ class BiliClueSyncTests(unittest.TestCase):
             self.assertIn("性质：二手视频线索（待核实）", content)
             self.assertIn(f"原视频：<{sync.video_url(BVS[0])}>", content)
             self.assertTrue(content.endswith(body + "\n"))
-            self.assertEqual(json.loads(state.read_text()), [BVS[0]])
+            self.assertEqual(json.loads(state.read_text()), {BVS[0]: {"status": "processed"}})
 
-    def test_sync_skips_video_without_subtitles_and_processes_next(self):
+    def test_no_subtitles_do_not_consume_summary_slots_and_are_rechecked_once(self):
         with TemporaryDirectory() as tmp:
             state = Path(tmp) / "seen.json"
             directory = Path(tmp) / "clues"
+            queue = directory / "NO_SUBTITLE_QUEUE.md"
+            state.write_text(json.dumps([BVS[4]]))
+            first_seen = datetime(2026, 12, 13, tzinfo=timezone.utc)
+            checked = []
 
             def download_subtitles(*args):
-                if args[-1] == sync.video_url(BVS[0]):
-                    return json.dumps({"title": "无字幕\n样例", "upload_date": "20261212"})
-                workdir = Path(args[args.index("-o") + 1]).parent
-                (workdir / "caption.ai-zh.json").write_text(
-                    json.dumps({"body": [{"content": "稿件"}]}), encoding="utf-8",
-                )
-                return json.dumps({"title": "有字幕", "upload_date": "20261213"})
+                bv = args[-1].rsplit("/", 1)[-1]
+                languages = args[args.index("--sub-langs") + 1]
+                checked.append((bv, languages))
+                if bv in BVS[2:4] or (bv == BVS[1] and languages == "ai-zh"):
+                    workdir = Path(args[args.index("-o") + 1]).parent
+                    (workdir / "caption.ai-zh.json").write_text(
+                        json.dumps({"body": [{"content": "稿件"}]}), encoding="utf-8",
+                    )
+                return json.dumps({"title": f"样例 {bv}", "upload_date": "20261212"})
 
             with (
                 patch.dict("os.environ", {
@@ -87,25 +96,71 @@ class BiliClueSyncTests(unittest.TestCase):
                     "BILI_CLUE_OUTPUT_DIR": str(directory),
                     "CLUE_LLM_API_KEY": "mock-key",
                 }, clear=True),
-                patch.object(sync, "discover", return_value=[{"id": bv} for bv in BVS[:2]]),
+                patch.object(sync, "discover", return_value=[{"id": bv} for bv in BVS]) as discover,
+                patch.object(sync, "datetime", wraps=datetime) as clock,
                 patch.object(sync, "yt_dlp", side_effect=download_subtitles),
                 patch.object(sync, "run_command") as run_command,
                 patch.object(sync, "summarize", return_value="摘要") as summarize,
-                contextlib.redirect_stdout(io.StringIO()) as stdout,
+                contextlib.redirect_stdout(io.StringIO()),
             ):
+                clock.now.return_value = first_seen
                 self.assertEqual(sync.main([]), 0)
+                self.assertEqual(summarize.call_count, 2)
+                self.assertEqual([bv for bv, _ in checked], BVS[:4])
+                pending = json.loads(state.read_text())
+                for bv in BVS[:2]:
+                    self.assertEqual(pending[bv]["status"], "pending_subtitle")
+                    self.assertEqual(pending[bv]["first_seen"], first_seen.isoformat())
+                    self.assertIn(f"2026-12-12 · <{sync.video_url(bv)}> · pending_subtitle · 样例 {bv}",
+                                  queue.read_text())
 
-            run_command.assert_not_called()
-            summarize.assert_called_once_with("有字幕", "稿件", "mock-key")
-            self.assertEqual(stdout.getvalue().splitlines(), [
-                f"SKIP 2026-12-12 {BVS[0]} 无字幕 样例（无字幕）",
-                f"已保存 {BVS[1]}",
-            ])
-            self.assertEqual(json.loads(state.read_text()), [BVS[1]])
-            self.assertEqual(
-                [path.name for path in directory.iterdir()],
-                [f"2026-12-13-{BVS[1]}-有字幕.md"],
-            )
+                clock.now.return_value += timedelta(hours=23, minutes=59)
+                self.assertEqual(sync.main([]), 0)
+                self.assertEqual(len(checked), 4)
+
+                clock.now.return_value += timedelta(minutes=1)
+                discover.return_value = []
+                self.assertEqual(sync.main([]), 0)
+                self.assertCountEqual(checked[4:], [(bv, "ai-zh") for bv in BVS[:2]])
+                self.assertEqual(summarize.call_count, 3)
+                self.assertEqual(json.loads(state.read_text())[BVS[0]]["status"], "no_subtitle")
+                self.assertEqual(json.loads(state.read_text())[BVS[1]]["status"], "processed")
+                self.assertIn(f"<{sync.video_url(BVS[0])}> · no_subtitle", queue.read_text())
+                self.assertIn(f"<{sync.video_url(BVS[1])}> · processed", queue.read_text())
+                for bv in BVS[:2]:
+                    self.assertEqual(queue.read_text().count(sync.video_url(bv)), 1)
+
+                discover.return_value = [{"id": bv} for bv in BVS]
+                self.assertEqual(sync.main([]), 0)
+                self.assertEqual(len(checked), 6)
+                self.assertEqual(summarize.call_count, 3)
+                run_command.assert_not_called()
+
+    def test_local_transcription_hook_accepts_custom_command_output(self):
+        with (
+            TemporaryDirectory() as tmp,
+            patch.dict("os.environ", {"BILI2TEXT_CMD": "/mock/transcribe --local"}, clear=True),
+            patch.object(sync, "run_command", return_value="  本地稿件\n") as run_command,
+        ):
+            workdir = Path(tmp)
+            self.assertEqual(sync.transcribe_fallback(BVS[0], workdir), "本地稿件")
+            self.assertEqual(run_command.call_args.args,
+                             (["/mock/transcribe", "--local", sync.video_url(BVS[0])], 900))
+            self.assertEqual(run_command.call_args.kwargs["cwd"], workdir)
+
+    def test_summary_prompt_preserves_suspect_words_and_numbers(self):
+        body = "\n\n".join(f"## {heading}\n- 样例" for heading in sync.HEADINGS)
+        response = {"choices": [{"message": {"content": body}, "finish_reason": "stop"}]}
+        transcript = "二零二…年，眼矿能源，三…亿美元"
+        with patch.object(sync, "urlopen", return_value=io.StringIO(json.dumps(response))) as urlopen:
+            self.assertEqual(sync.summarize("样例", transcript, "mock-key"), body)
+        payload = json.loads(urlopen.call_args.args[0].data)
+        self.assertEqual(payload["max_tokens"], 4096)
+        prompt = payload["messages"][0]["content"]
+        self.assertIn("禁止擅自修改或推测任何年份、数字、金额或量级（如万、亿、美元）", prompt)
+        self.assertIn("遇到疑似同音错字或残缺数字，必须原样保留并标注「[原文存疑]」", prompt)
+        self.assertNotIn("按上下文纠正", prompt)
+        self.assertEqual(json.loads(payload["messages"][1]["content"])["文字稿"], transcript)
 
     def test_dry_run_never_calls_external_tools_or_writes(self):
         with TemporaryDirectory() as tmp:

@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,9 @@ from urllib.request import Request, urlopen
 
 
 VAULT = Path("/home/lixianrui/vault")
+SCAN_LIMIT = 10
+SUMMARY_LIMIT = 2
+SUBTITLE_RECHECK = timedelta(hours=24)
 DEFAULT_UID = "3690971281754188"
 DEFAULT_OUTPUT = "/home/lixianrui/repos/investment-research-system/clues/bilibili/"
 BV_PATTERN = re.compile(r"BV[a-zA-Z0-9]{10}")
@@ -54,23 +58,23 @@ def yt_dlp(*args):
 
 def discover(uid):
     payload = json.loads(yt_dlp(
-        "--flat-playlist", "--playlist-end", "5", "--dump-single-json",
+        "--flat-playlist", "--playlist-end", str(SCAN_LIMIT), "--dump-single-json",
         f"https://space.bilibili.com/{uid}/video",
     ))
-    return payload["entries"][:5]
+    return payload["entries"][:SCAN_LIMIT]
 
 
-def pending_videos(entries, seen):
-    selected = []
+def pending_videos(entries, seen, now):
     known = set(seen)
+    for bv, record in tuple(seen.items()):
+        if (record["status"] == "pending_subtitle"
+                and now - datetime.fromisoformat(record["first_seen"]) >= SUBTITLE_RECHECK):
+            yield {"id": bv, **record}
     for entry in entries:
         bv = entry.get("id", "") if entry else ""
         if isinstance(bv, str) and BV_PATTERN.fullmatch(bv) and bv not in known:
-            selected.append(entry)
             known.add(bv)
-            if len(selected) == 2:
-                break
-    return selected
+            yield entry
 
 
 def publication_date(info):
@@ -103,14 +107,14 @@ def parse_subtitles(path):
     return "\n".join(result)
 
 
-def transcript_and_metadata(bv, workdir):
+def transcript_and_metadata(bv, workdir, languages=("ai-zh", "zh-CN")):
     info = json.loads(yt_dlp(
         "--no-playlist", "--skip-download", "--dump-single-json", "--no-simulate",
-        "--write-subs", "--write-auto-subs", "--sub-langs", "ai-zh,zh-CN",
+        "--write-subs", "--write-auto-subs", "--sub-langs", ",".join(languages),
         "--sub-format", "srt/vtt/json/best", "-o", str(workdir / "caption.%(ext)s"),
         video_url(bv),
     ))
-    for language in ("ai-zh", "zh-CN"):
+    for language in languages:
         for path in sorted(workdir.glob(f"caption.{language}.*")):
             try:
                 transcript = parse_subtitles(path)
@@ -122,6 +126,28 @@ def transcript_and_metadata(bv, workdir):
     return "", info
 
 
+def transcribe_fallback(bv, workdir):
+    """保留手动调用的本地转写钩子。"""
+    custom_command = os.environ.get("BILI2TEXT_CMD")
+    command = shlex.split(custom_command) if custom_command else [
+        "bili2text", "tx", "--provider", "whisper", "--model", "tiny",
+        "--workspace", str(workdir),
+    ]
+    if not command:
+        raise ValueError("BILI2TEXT_CMD 为空")
+    env = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", B2T_KEEP_VIDEO="0")
+    env.pop("CLUE_LLM_API_KEY", None)
+    if cookies := os.environ.get("BILI_COOKIES_FILE"):
+        env["B2T_COOKIE_FILE"] = str(Path(cookies).resolve())
+    output = run_command([*command, video_url(bv)], 900, cwd=workdir, env=env)
+    for path in sorted(workdir.rglob("*.txt")):
+        if path.name != "cookies.txt" and (transcript := path.read_text(encoding="utf-8-sig").strip()):
+            return transcript
+    if custom_command and output.strip():
+        return output.strip()
+    raise ValueError("转写未生成文字稿")
+
+
 def summarize(title, transcript, api_key):
     base = os.environ.get("CLUE_LLM_BASE_URL", "https://api.deepseek.com").rstrip("/")
     headings = "\n".join(f"## {heading}" for heading in HEADINGS)
@@ -130,9 +156,9 @@ def summarize(title, transcript, api_key):
         "严格使用下列四个二级标题，顺序固定，每项都要有内容，标题之外只写条目。"
         "全篇精简控制在 1200 字以内。"
         "核心逻辑用大白话，区分讲述者预期、市场预期与实际证据。"
-        "针对 B 站 AI 字幕常见的上市公司同音错别字（如眼矿能源→兖矿能源、华能猛电→华能蒙电），"
-        "按上下文纠正为规范简称并在括号中注明原字幕词。"
-        "硬数字保留口径、单位和条件。缺项写「视频未提及」，不得补造。"
+        "严格忠实原文，禁止擅自修改或推测任何年份、数字、金额或量级（如万、亿、美元）。"
+        "保留原文的数字、口径、单位和条件。遇到疑似同音错字或残缺数字，"
+        "必须原样保留并标注「[原文存疑]」，不得自行脑补替换。缺项写「视频未提及」。"
         "红旗逐条标注「口述未附原件」的论据及需核查的原件。\n" + headings
     )
     payload = {
@@ -188,6 +214,41 @@ def save_clue(directory, bv, title, published, body):
     return path
 
 
+def load_seen(path):
+    try:
+        history = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    if isinstance(history, list):
+        history = {bv: {"status": "processed"} for bv in history}
+    if not isinstance(history, dict) or any(
+        not BV_PATTERN.fullmatch(bv) or not isinstance(record, dict)
+        or record.get("status") not in ("processed", "pending_subtitle", "no_subtitle")
+        for bv, record in history.items()
+    ):
+        raise ValueError("状态文件格式错误")
+    return history
+
+
+def update_subtitle_queue(directory, bv, record):
+    path = directory / "NO_SUBTITLE_QUEUE.md"
+    try:
+        content = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        content = "# B 站无字幕视频队列\n\n"
+    link = f"<{video_url(bv)}>"
+    row = f'- {record["published"]} · {link} · {record["status"]} · {record["title"]}'
+    lines = content.splitlines()
+    prefix = f'- {record["published"]} · {link} · '
+    for index, line in enumerate(lines):
+        if line.startswith(prefix):
+            lines[index] = row
+            break
+    else:
+        lines.append(row)
+    atomic_write(path, "\n".join(lines) + "\n")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="同步 B 站二手投研线索")
     parser.add_argument("--dry-run", action="store_true", help="离线打印运行计划")
@@ -198,39 +259,50 @@ def main(argv=None):
     state = Path(os.environ.get("BILI_SEEN_FILE", VAULT / "data/bili_seen.json"))
     directory = Path(os.environ.get("BILI_CLUE_OUTPUT_DIR", DEFAULT_OUTPUT))
     if args.dry_run:
-        print(f"dry-run: UID={uid}，检查最新 5 条，最多处理 2 条")
+        print(f"dry-run: UID={uid}，检查最新 {SCAN_LIMIT} 条，最多总结 {SUMMARY_LIMIT} 条")
         print(f"状态文件 {state}\n线索目录 {directory}")
         return 0
     api_key = os.environ.get("CLUE_LLM_API_KEY")
     if not api_key:
         parser.error("请配置已授权且有剩余额度的 CLUE_LLM_API_KEY")
     try:
-        try:
-            history = json.loads(state.read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            history = []
-        if not isinstance(history, list) or any(
-            not isinstance(bv, str) or not BV_PATTERN.fullmatch(bv) for bv in history
-        ):
-            raise ValueError("状态文件格式错误")
-        seen = set(history)
-        for entry in pending_videos(discover(uid), seen):
+        seen = load_seen(state)
+        now = datetime.now(timezone.utc)
+        summarized = 0
+        for entry in pending_videos(discover(uid), seen, now):
             bv = entry["id"]
+            previous = seen.get(bv)
             # Recover when the previous run saved the clue before updating state.
-            if not any(path.is_file() for path in directory.glob(f"????-??-??-{bv}-*.md")):
+            if any(path.is_file() for path in directory.glob(f"????-??-??-{bv}-*.md")):
+                record = {"status": "processed"}
+            else:
                 with tempfile.TemporaryDirectory(prefix="bili-clue-") as tmp:
-                    transcript, info = transcript_and_metadata(bv, Path(tmp))
-                title = info.get("title") or entry["title"]
-                published = publication_date(info if info.get("timestamp") is not None
-                                             or info.get("upload_date") else entry)
-                if not transcript:
-                    print(f"SKIP {published} {bv} {' '.join(title.split())}（无字幕）")
-                    continue
-                body = summarize(title, transcript, api_key)
-                save_clue(directory, bv, title, published, body)
-            seen.add(bv)
-            atomic_write(state, json.dumps(sorted(seen), indent=2) + "\n")
-            print(f"已保存 {bv}")
+                    languages = ("ai-zh",) if previous else ("ai-zh", "zh-CN")
+                    transcript, info = transcript_and_metadata(bv, Path(tmp), languages)
+                title = " ".join((info.get("title") or entry["title"]).split())
+                if info.get("timestamp") is not None or info.get("upload_date"):
+                    published = publication_date(info)
+                else:
+                    published = entry.get("published") or publication_date(entry)
+                if transcript:
+                    summarized += 1
+                    body = summarize(title, transcript, api_key)
+                    save_clue(directory, bv, title, published, body)
+                    record = {"status": "processed"}
+                else:
+                    record = {
+                        "status": "no_subtitle" if previous else "pending_subtitle",
+                        "first_seen": previous["first_seen"] if previous else now.isoformat(),
+                        "title": title,
+                        "published": published,
+                    }
+            if previous or record["status"] != "processed":
+                update_subtitle_queue(directory, bv, {**(previous or record), "status": record["status"]})
+            seen[bv] = record
+            atomic_write(state, json.dumps(seen, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+            print(f"{bv} {record['status']}")
+            if summarized == SUMMARY_LIMIT:
+                break
     except HTTPError as exc:
         print(f"线索同步停止（HTTP {exc.code}）", file=sys.stderr)
         return 1
