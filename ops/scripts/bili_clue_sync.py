@@ -279,6 +279,8 @@ def main(argv=None):
                 with tempfile.TemporaryDirectory(prefix="bili-clue-") as tmp:
                     languages = ("ai-zh",) if previous else ("ai-zh", "zh-CN")
                     transcript, info = transcript_and_metadata(bv, Path(tmp), languages)
+                if transcript and summarized >= SUMMARY_LIMIT:
+                    continue
                 title = " ".join((info.get("title") or entry["title"]).split())
                 if info.get("timestamp") is not None or info.get("upload_date"):
                     published = publication_date(info)
@@ -301,8 +303,6 @@ def main(argv=None):
             seen[bv] = record
             atomic_write(state, json.dumps(seen, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
             print(f"{bv} {record['status']}")
-            if summarized == SUMMARY_LIMIT:
-                break
     except HTTPError as exc:
         print(f"线索同步停止（HTTP {exc.code}）", file=sys.stderr)
         return 1

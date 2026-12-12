@@ -136,6 +136,51 @@ class BiliClueSyncTests(unittest.TestCase):
                 self.assertEqual(summarize.call_count, 3)
                 run_command.assert_not_called()
 
+    def test_subtitle_checks_continue_after_summary_quota_is_reached(self):
+        with TemporaryDirectory() as tmp:
+            state = Path(tmp) / "seen.json"
+            directory = Path(tmp) / "clues"
+            results = [
+                ("稿件" if index < 3 else "", {
+                    "title": f"样例 {bv}", "upload_date": "20261212",
+                })
+                for index, bv in enumerate(BVS)
+            ]
+            with (
+                patch.dict("os.environ", {
+                    "BILI_SEEN_FILE": str(state),
+                    "BILI_CLUE_OUTPUT_DIR": str(directory),
+                    "CLUE_LLM_API_KEY": "mock-key",
+                }, clear=True),
+                patch.object(sync, "discover", return_value=[{"id": bv} for bv in BVS]),
+                patch.object(sync, "transcript_and_metadata", side_effect=results) as check,
+                patch.object(sync, "summarize", return_value="摘要") as summarize,
+                patch.object(sync, "transcribe_fallback") as fallback,
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                self.assertEqual(sync.main([]), 0)
+                self.assertEqual([call.args[0] for call in check.call_args_list], BVS)
+                self.assertEqual(
+                    [call.args[0] for call in summarize.call_args_list],
+                    [f"样例 {bv}" for bv in BVS[:2]],
+                )
+                fallback.assert_not_called()
+
+            seen = json.loads(state.read_text())
+            self.assertEqual({bv: record["status"] for bv, record in seen.items()}, {
+                BVS[0]: "processed",
+                BVS[1]: "processed",
+                BVS[3]: "pending_subtitle",
+                BVS[4]: "pending_subtitle",
+            })
+            queue = (directory / "NO_SUBTITLE_QUEUE.md").read_text(encoding="utf-8")
+            for bv in BVS[3:]:
+                self.assertIn(
+                    f"2026-12-12 · <{sync.video_url(bv)}> · pending_subtitle · 样例 {bv}",
+                    queue,
+                )
+            self.assertNotIn(sync.video_url(BVS[2]), queue)
+
     def test_local_transcription_hook_accepts_custom_command_output(self):
         with (
             TemporaryDirectory() as tmp,
