@@ -774,9 +774,36 @@ summary{cursor:pointer}
     transition:none !important;
   }
 }
+.report-mode .topbar-items,.report-mode .legacy-entry{display:none}
+#system-navigation{margin-bottom:12px}
+#system-navigation summary{cursor:pointer;font-weight:600}
+#system-navigation .tabs{flex-wrap:wrap;padding-inline:0}
+.report-toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:16px}
+.report-toolbar label{margin-inline-start:auto}
+.report-toolbar select{font:inherit;color:var(--text);background:var(--panel);padding:5px}
+.report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%, 290px),1fr));gap:12px}
+.report-card{display:block;width:100%;min-width:0;text-align:start;color:var(--text);font:inherit;
+  padding:14px;background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow-wrap:anywhere}
+button.report-card{cursor:pointer;touch-action:manipulation}
+.report-card strong,.report-card span:not(.report-status){display:block}
+.report-card strong{font-size:1.13rem;margin-block:6px}
+.report-card span + span{margin-top:4px}
+.report-status{display:inline-block;border-radius:6px;padding:2px 8px;background:#253348}
+.report-status[data-status="齐全"]{background:#145343;color:#e4fff5}
+.report-status[data-status="过期"]{background:#674318;color:#fff0d3}
+.report-status[data-status="空窗"]{color:#d7e1ef}
+#report-drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(100%,620px);height:100%;max-width:100%;
+  max-height:100%;overflow:auto;padding:20px;background:var(--panel);color:var(--text);
+  border:1px solid var(--border);overflow-wrap:anywhere}
+#report-drawer::backdrop{background:#000a}
+#report-drawer pre{white-space:pre-wrap;font:inherit}
+@media(max-width:600px){
+  .report-toolbar label{margin-inline-start:0}
+  #system-navigation .tab-btn{white-space:normal}
+}
 </style>
 </head>
-<body>
+<body class="report-mode">
 <a class="skip-link" href="#main">跳到主内容</a>
 
 <div class="sticky-chrome">
@@ -807,17 +834,47 @@ summary{cursor:pointer}
 </header>
 
 <nav class="tabs" id="tabs" role="tablist" aria-label="驾驶舱页签">
-  <button class="tab-btn" data-tab="decision" role="tab" aria-selected="false" aria-controls="tab-decision">业务决策 <small>看结论、定行动</small></button>
-  <button class="tab-btn" data-tab="tasks" role="tab" aria-selected="false" aria-controls="tab-tasks">任务与进展 <small>单一真值，实时对账</small></button>
-  <button class="tab-btn" data-tab="architecture" role="tab" aria-selected="false" aria-controls="tab-architecture">系统架构 <small>四层结构，一眼看懂</small></button>
-  <button class="tab-btn" data-tab="ops" role="tab" aria-selected="false" aria-controls="tab-ops">服务器与运维 <small>状态单一，异常置顶</small></button>
-  <button class="tab-btn" data-tab="panorama" role="tab" aria-selected="false" aria-controls="tab-panorama">全景规划 <small>目标、验收、功能全览</small></button>
-  <button class="tab-btn" data-tab="commander" role="tab" aria-selected="false" aria-controls="tab-commander">指挥官简报 <small>工单与脱敏简报</small></button>
+  <button class="main-tab tab-btn active" id="reports-tab" data-main-tab="sector_reports" role="tab" aria-selected="true" aria-controls="tab-sector_reports">11 板块研报</button>
+  <button class="main-tab tab-btn" id="system-tab" data-main-tab="system" role="tab" aria-selected="false" aria-controls="system-panel">系统运维</button>
 </nav>
 </div>
 
 <main id="main">
-  <section id="tab-decision" class="tab-panel active" role="tabpanel" aria-label="业务决策">
+  <section id="tab-sector_reports" class="tab-panel active" role="tabpanel" aria-labelledby="reports-tab">
+    <div class="report-toolbar">
+      <strong id="report-counts" role="status">加载研报中…</strong>
+      <span id="report-latest" class="muted"></span>
+      <label>状态
+        <select id="report-filter">
+          <option value="">全部</option>
+          <option>齐全</option>
+          <option>过期</option>
+          <option>空窗</option>
+        </select>
+      </label>
+    </div>
+    <div id="report-grid" class="report-grid"></div>
+  </section>
+  <dialog id="report-drawer" aria-labelledby="report-drawer-title">
+    <form method="dialog"><button class="pill-button">关闭</button></form>
+    <h2 id="report-drawer-title"></h2>
+    <pre id="report-drawer-body"></pre>
+    <div id="report-drawer-sources"></div>
+  </dialog>
+
+  <section id="system-panel" role="tabpanel" aria-labelledby="system-tab" hidden>
+    <details id="system-navigation">
+      <summary>运维页面</summary>
+      <nav class="tabs" role="tablist" aria-label="运维页面">
+        <button class="tab-btn" data-tab="decision" role="tab" aria-selected="false" aria-controls="tab-decision">业务决策 <small>看结论、定行动</small></button>
+        <button class="tab-btn" data-tab="tasks" role="tab" aria-selected="false" aria-controls="tab-tasks">任务与进展 <small>单一真值，实时对账</small></button>
+        <button class="tab-btn" data-tab="architecture" role="tab" aria-selected="false" aria-controls="tab-architecture">系统架构 <small>四层结构，一眼看懂</small></button>
+        <button class="tab-btn" data-tab="ops" role="tab" aria-selected="false" aria-controls="tab-ops">服务器与运维 <small>状态单一，异常置顶</small></button>
+        <button class="tab-btn" data-tab="panorama" role="tab" aria-selected="false" aria-controls="tab-panorama">全景规划 <small>目标、验收、功能全览</small></button>
+        <button class="tab-btn" data-tab="commander" role="tab" aria-selected="false" aria-controls="tab-commander">指挥官简报 <small>工单与脱敏简报</small></button>
+      </nav>
+    </details>
+  <section id="tab-decision" class="tab-panel" role="tabpanel" aria-label="业务决策">
     <section class="panel" id="decision-conclusions">
       <div class="panel-head">
         <h2>行动清单</h2>
@@ -983,11 +1040,12 @@ summary{cursor:pointer}
       <div class="panel-body" id="commander-card-body"></div>
     </section>
   </section>
+  </section>
 </main>
 
 <footer class="footer">
   <span id="footer-version"></span>
-  <a href="./dashboard-legacy.html">旧版驾驶舱（只读回退）</a>
+  <a class="legacy-entry" href="./dashboard-legacy.html">旧版驾驶舱（只读回退）</a>
 </footer>
 
 <script>
@@ -995,12 +1053,13 @@ summary{cursor:pointer}
 'use strict';
 
 const SECTIONS = ['overview','decision','tasks','architecture','ops','panorama','commander'];
-const TABS = ['decision','tasks','architecture','ops','panorama','commander'];
+const TABS = ['sector_reports','decision','tasks','architecture','ops','panorama','commander'];
 const SVG_NS = 'http:' + '//www.w3.org/2000/svg';
 
 const state = {
   cache: {},
-  currentTab: 'decision',
+  currentTab: 'sector_reports',
+  systemTab: 'ops',
   countdown: 60,
   autoRefreshSeconds: 60,
   autoRefreshNote: '自动轮询本地实时接口',
@@ -1562,6 +1621,7 @@ async function renderSectionFromLoad(section, force){
   }
 }
 function renderSection(section, data, error){
+  if(section === 'sector_reports') renderReports(data, error);
   if(section === 'overview') renderOverview(data, error);
   if(section === 'decision') renderDecision(data, error);
   if(section === 'tasks') renderTasks(data, error);
@@ -3301,17 +3361,81 @@ function bindCommanderCopy(){
   if(btn) btn.addEventListener('click', copyCommanderMarkdown);
 }
 
+function openReport(report){
+  byId('report-drawer-title').textContent = report.title;
+  byId('report-drawer-body').textContent = report.body || '暂无正文';
+  const sources = byId('report-drawer-sources');
+  sources.replaceChildren(el('h3', {text:'一手来源链接'}));
+  const links = el('ul');
+  report.sources.forEach(function(source){
+    if(!/^https?:\/\//i.test(source.url)) return;
+    links.append(el('li', null, [
+      el('a', {href:source.url, target:'_blank', rel:'noopener noreferrer', text:source.label})
+    ]));
+  });
+  sources.append(links.childElementCount ? links : el('p', {text:'暂无来源链接'}));
+  byId('report-drawer').showModal();
+}
+
+function renderReports(data, error){
+  const grid = byId('report-grid');
+  const filter = byId('report-filter').value;
+  const counts = byId('report-counts');
+  const latest = byId('report-latest');
+  grid.replaceChildren();
+  if(!data){
+    counts.textContent = error ? '研报加载失败' : '加载研报中…';
+    latest.textContent = '';
+    return;
+  }
+  counts.textContent = ['齐全', '过期', '空窗'].map(function(status){
+    return status + ' ' + data.counts[status];
+  }).join(' · ');
+  latest.textContent = '目录最新文件时间 ' +
+    (data.latest_file_at ? data.latest_file_at.slice(0, 19).replace('T', ' ') + ' (UTC+8)' : '—');
+  data.items.filter(function(item){ return !filter || item.status === filter; }).forEach(function(item){
+    const report = item.report;
+    const card = el(report ? 'button' : 'article', {class:'report-card'}, [
+      el('span', {class:'report-status', dataset:{status:item.status}, text:item.status}),
+      el('strong', {text:report ? report.title : item.sector})
+    ]);
+    if(report){
+      card.type = 'button';
+      card.setAttribute('aria-haspopup', 'dialog');
+      [
+        ['发布日期', report.published_on], ['评分', report.score],
+        ['核心结论', report.conclusion], ['失效红线', report.red_line]
+      ].forEach(function(field){
+        card.append(el('span', {text:field[0] + '：' + (field[1] || '—')}));
+      });
+      card.addEventListener('click', function(){ openReport(report); });
+    }
+    grid.append(card);
+  });
+  if(!grid.childElementCount) grid.append(el('p', {text:'当前状态没有研报'}));
+}
+
 /* ---------- 启动 ---------- */
 function tabFromHash(){
   const h = (location.hash || '').replace('#','');
-  return TABS.indexOf(h) !== -1 ? h : 'decision';
+  return TABS.includes(h) ? h : 'sector_reports';
 }
 function activateTab(tab, pushHash){
   state.currentTab = tab;
+  const reports = tab === 'sector_reports';
+  if(!reports) state.systemTab = tab;
+  document.body.classList.toggle('report-mode', reports);
+  byId('system-panel').hidden = reports;
+  document.querySelectorAll('[data-main-tab]').forEach(function(btn){
+    const active = btn.dataset.mainTab === (reports ? 'sector_reports' : 'system');
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  if(!reports && !state.cache.overview) renderSectionFromLoad('overview', false);
   if(pushHash){
     try{ history.replaceState(null, '', '#' + tab); }catch(e){ location.hash = tab; }
   }
-  document.querySelectorAll('.tab-btn').forEach(function(btn){
+  document.querySelectorAll('.tab-btn[data-tab]').forEach(function(btn){
     const active = btn.dataset.tab === tab;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-selected', String(active));
@@ -3327,7 +3451,13 @@ function activateTab(tab, pushHash){
   if(tab === 'architecture') requestAnimationFrame(drawArchEdges);
 }
 function bindTabs(){
-  document.querySelectorAll('.tab-btn').forEach(function(btn){
+  byId('reports-tab').addEventListener('click', function(){ activateTab('sector_reports', true); });
+  byId('system-tab').addEventListener('click', function(){ activateTab(state.systemTab, true); });
+  byId('report-filter').addEventListener('change', function(){
+    const cached = state.cache.sector_reports;
+    if(cached) renderReports(cached.data, cached.error);
+  });
+  document.querySelectorAll('.tab-btn[data-tab]').forEach(function(btn){
     btn.addEventListener('click', function(){ activateTab(btn.dataset.tab, true); });
   });
   window.addEventListener('hashchange', function(){ activateTab(tabFromHash(), false); });
@@ -3337,8 +3467,9 @@ async function manualRefresh(){
   if(btn) btn.disabled = true;
   state.countdown = state.autoRefreshSeconds;
   updateRefreshNote();
-  await Promise.allSettled(SECTIONS.map(function(s){ return loadSection(s, true); }));
-  SECTIONS.forEach(function(s){
+  const sections = [...SECTIONS, 'sector_reports'];
+  await Promise.allSettled(sections.map(function(s){ return loadSection(s, true); }));
+  sections.forEach(function(s){
     const c = state.cache[s];
     renderSection(s, c ? c.data : null, c ? c.error : null);
   });
@@ -3346,11 +3477,9 @@ async function manualRefresh(){
   if(btn) btn.disabled = false;
 }
 async function autoRefresh(){
-  await Promise.allSettled([
-    loadSection('overview', true),
-    loadSection(state.currentTab, true)
-  ]);
-  ['overview', state.currentTab].forEach(function(s){
+  const sections = state.currentTab === 'sector_reports' ? ['sector_reports'] : ['overview', state.currentTab];
+  await Promise.allSettled(sections.map(function(s){ return loadSection(s, true); }));
+  sections.forEach(function(s){
     const c = state.cache[s];
     renderSection(s, c ? c.data : null, c ? c.error : null);
   });
@@ -3378,9 +3507,8 @@ function init(){
   bindTabs();
   bindCommanderCopy();
   state.currentTab = tabFromHash();
-  try{ if(!location.hash) history.replaceState(null, '', '#decision'); }catch(e){}
+  try{ if(!location.hash) history.replaceState(null, '', '#sector_reports'); }catch(e){}
   activateTab(state.currentTab, false);
-  renderSectionFromLoad('overview', false);
   updateRefreshNote();
   startTicker();
 }

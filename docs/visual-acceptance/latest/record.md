@@ -1,7 +1,7 @@
 # 可视化验收记录
 
-- 生成时间：2026-12-07 17:19 (UTC+8)
-- 页面范围：新版驾驶舱 dashboard.html 六个顶层页签切换（业务决策、任务与进展、系统架构、服务器与运维、全景规划、指挥官简报），运维页的日备/周归档/硬锁告警/额度观测入口，以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。
+- 生成时间：2026-12-12 15:51 (UTC+8)
+- 页面范围：驾驶舱研报首页、筛选、正文抽屉与系统运维收纳页切换。使用本机 127.0.0.1 脱敏样例数据渲染。
 - 机器检查：通过
 - 人工抽检：pending（没有人看过的截图，不单独当作已验收）
 - 展示改动已验收：否
@@ -26,7 +26,7 @@
 | --- | --- | --- | --- |
 | click | 关键点击已发生 | "clicked" | 通过 |
 | screenshot | 当次运行产生真实截图 | "written" | 通过 |
-| sticky_chrome | 吸顶容器可见且贴在顶部 | {"exists": true, "position": "sticky", "cssTop": "0px", "visible": true, "y": 0, "height": 129, "yAfterScroll": 0} | 通过 |
+| sticky_chrome | 吸顶容器可见且贴在顶部 | {"exists": true, "position": "sticky", "cssTop": "0px", "visible": true, "y": 0, "height": 112, "yAfterScroll": 0} | 通过 |
 | topbar | 顶部状态栏可见 | true | 通过 |
 | active_tab | 当前页签为 decision | {"activeTab": "decision", "aria": "true", "panelActive": true} | 通过 |
 | text | 业务决策 | "present" | 通过 |
@@ -56,7 +56,7 @@
 | --- | --- | --- | --- |
 | click | 关键点击已发生 | "clicked" | 通过 |
 | screenshot | 当次运行产生真实截图 | "written" | 通过 |
-| sticky_chrome | 吸顶容器可见且贴在顶部 | {"exists": true, "position": "sticky", "cssTop": "0px", "visible": true, "y": 0, "height": 129, "yAfterScroll": 0} | 通过 |
+| sticky_chrome | 吸顶容器可见且贴在顶部 | {"exists": true, "position": "sticky", "cssTop": "0px", "visible": true, "y": 0, "height": 112, "yAfterScroll": 0} | 通过 |
 | topbar | 顶部状态栏可见 | true | 通过 |
 | active_tab | 当前页签为 tasks | {"activeTab": "tasks", "aria": "true", "panelActive": true} | 通过 |
 | text | 任务与进展 | "present" | 通过 |
@@ -76,7 +76,7 @@
 | --- | --- | --- | --- |
 | click | 关键点击已发生 | "clicked" | 通过 |
 | screenshot | 当次运行产生真实截图 | "written" | 通过 |
-| sticky_chrome | 吸顶容器可见且贴在顶部 | {"exists": true, "position": "sticky", "cssTop": "0px", "visible": true, "y": 0, "height": 129, "yAfterScroll": 0} | 通过 |
+| sticky_chrome | 吸顶容器可见且贴在顶部 | {"exists": true, "position": "sticky", "cssTop": "0px", "visible": true, "y": 0, "height": 112, "yAfterScroll": 0} | 通过 |
 | topbar | 顶部状态栏可见 | true | 通过 |
 | active_tab | 当前页签为 architecture | {"activeTab": "architecture", "aria": "true", "panelActive": true} | 通过 |
 | text | 系统架构 | "present" | 通过 |
@@ -93,7 +93,7 @@
 | --- | --- | --- | --- |
 | click | 关键点击已发生 | "clicked" | 通过 |
 | screenshot | 当次运行产生真实截图 | "written" | 通过 |
-| sticky_chrome | 吸顶容器可见且贴在顶部 | {"exists": true, "position": "sticky", "cssTop": "0px", "visible": true, "y": 0, "height": 129, "yAfterScroll": 0} | 通过 |
+| sticky_chrome | 吸顶容器可见且贴在顶部 | {"exists": true, "position": "sticky", "cssTop": "0px", "visible": true, "y": 0, "height": 112, "yAfterScroll": 0} | 通过 |
 | topbar | 顶部状态栏可见 | true | 通过 |
 | active_tab | 当前页签为 ops | {"activeTab": "ops", "aria": "true", "panelActive": true} | 通过 |
 | text | 服务器与运维 | "present" | 通过 |
@@ -117,7 +117,7 @@
 | --- | --- | --- | --- |
 | click | 关键点击已发生 | "clicked" | 通过 |
 | screenshot | 当次运行产生真实截图 | "written" | 通过 |
-| sticky_chrome | 吸顶容器可见且贴在顶部 | {"exists": true, "position": "sticky", "cssTop": "0px", "visible": true, "y": 0, "height": 129, "yAfterScroll": 0} | 通过 |
+| sticky_chrome | 吸顶容器可见且贴在顶部 | {"exists": true, "position": "sticky", "cssTop": "0px", "visible": true, "y": 0, "height": 112, "yAfterScroll": 0} | 通过 |
 | topbar | 顶部状态栏可见 | true | 通过 |
 | active_tab | 当前页签为 panorama | {"activeTab": "panorama", "aria": "true", "panelActive": true} | 通过 |
 | text | 全景规划 | "present" | 通过 |
@@ -134,7 +134,7 @@
 | --- | --- | --- | --- |
 | click | 关键点击已发生 | "clicked" | 通过 |
 | screenshot | 当次运行产生真实截图 | "written" | 通过 |
-| sticky_chrome | 吸顶容器可见且贴在顶部 | {"exists": true, "position": "sticky", "cssTop": "0px", "visible": true, "y": 0, "height": 129, "yAfterScroll": 0} | 通过 |
+| sticky_chrome | 吸顶容器可见且贴在顶部 | {"exists": true, "position": "sticky", "cssTop": "0px", "visible": true, "y": 0, "height": 112, "yAfterScroll": 0} | 通过 |
 | topbar | 顶部状态栏可见 | true | 通过 |
 | active_tab | 当前页签为 commander | {"activeTab": "commander", "aria": "true", "panelActive": true} | 通过 |
 | text | 指挥官简报 | "present" | 通过 |
@@ -143,6 +143,30 @@
 | text | VISACCEPT-COMMANDER-SENTINEL | "present" | 通过 |
 | text | 缺测 | "present" | 通过 |
 | text | 人工登录核看 | "present" | 通过 |
+| sticky_after_scroll | 滚动后吸顶栏仍贴在顶部 | {"y": 0, "position": "sticky"} | 通过 |
+
+### 11 板块研报
+
+- 动作：点击页签
+- 截图：`screenshots/07-sector-reports.png`
+- 步骤结果：通过
+
+| 检查 | 预期 | 实际 | 结果 |
+| --- | --- | --- | --- |
+| click | 关键点击已发生 | "clicked" | 通过 |
+| screenshot | 当次运行产生真实截图 | "written" | 通过 |
+| sticky_chrome | 吸顶容器可见且贴在顶部 | {"exists": true, "position": "sticky", "cssTop": "0px", "visible": true, "y": 0, "height": 98, "yAfterScroll": 0} | 通过 |
+| topbar | 顶部状态栏可见 | true | 通过 |
+| active_tab | 当前页签为 sector_reports | {"activeTab": "sector_reports", "aria": "true", "panelActive": true} | 通过 |
+| text | 齐全 1 · 过期 1 · 空窗 9 | "present" | 通过 |
+| text | 目录最新文件时间 | "present" | 通过 |
+| text | A股宽基研报样例 | "present" | 通过 |
+| text | 银发经济 | "present" | 通过 |
+| default_home | 默认显示 11 张研报卡和两个顶层页签 | true | 通过 |
+| system_navigation | 点击系统运维后可展开旧页面导航 | true | 通过 |
+| report_filter | 过期筛选只显示过期样例 | true | 通过 |
+| report_drawer | 点击打开正文和来源链接，关闭后返回首页 | true | 通过 |
+| viewport_width | 研报首页无横向溢出 | true | 通过 |
 | sticky_after_scroll | 滚动后吸顶栏仍贴在顶部 | {"y": 0, "position": "sticky"} | 通过 |
 
 单测结果不写在本文件里，由 `python3 -m unittest` 单独记录。

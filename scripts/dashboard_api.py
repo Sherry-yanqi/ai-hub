@@ -37,11 +37,12 @@ else:
 if __package__:
     from . import muse_outbox
     from . import muse_inbox
-    from . import cockpit_v2
+    from . import cockpit_v2, incoming_sector_reports
 else:
     import muse_outbox
     import muse_inbox
     import cockpit_v2
+    import incoming_sector_reports
 
 ROOT = Path(__file__).resolve().parents[1]
 VAULT = Path("/home/lixianrui/vault")
@@ -772,6 +773,8 @@ class DashboardData:
             return empty
 
     def read(self, source):
+        if source == "cockpit:sector_reports":
+            return incoming_sector_reports.scan_reports()
         if isinstance(source, str) and source.startswith("cockpit:"):
             section = source.split(":", 1)[1]
             if section not in COCKPIT_SECTIONS:

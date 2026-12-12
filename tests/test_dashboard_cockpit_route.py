@@ -45,6 +45,20 @@ class CockpitRouteTests(unittest.TestCase):
             self.assertNotIn(str(self.dash.vault), text)
             self.assertNotIn("/home/", text)
 
+    def test_missing_sector_reports_directory_is_empty(self):
+        missing = Path(self.tmp.name) / "incoming"
+        handler = mock.Mock(path="/api/dashboard?source=cockpit:sector_reports")
+        handler.server.dashboard = self.dash
+        with mock.patch.dict("os.environ", {"IRS_INCOMING_DIR": str(missing)}):
+            dashboard_api.Handler.do_GET(handler)
+        handler.reply.assert_called_once()
+        status, envelope = handler.reply.call_args.args
+        self.assertEqual(status, 200)
+        payload = envelope["data"]
+        self.assertEqual(len(payload["items"]), 11)
+        self.assertEqual(payload["counts"]["空窗"], 11)
+        self.assertIsNone(payload["latest_file_at"])
+
     def test_review_queue_not_unavailable(self):
         review = self.dash.read("cockpit:decision")["review_queue"]
         self.assertNotEqual(review.get("error"), "source_unavailable")

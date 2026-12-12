@@ -139,6 +139,14 @@ CORE_STEPS = (
             "人工登录核看",
         ),
     },
+    {
+        "id": "sector_reports",
+        "label": "11 板块研报",
+        "selector": "#reports-tab",
+        "panel": "#tab-sector_reports",
+        "screenshot": "screenshots/07-sector-reports.png",
+        "expected_texts": ("齐全 1 · 过期 1 · 空窗 9", "目录最新文件时间", "A股宽基研报样例", "银发经济"),
+    },
 )
 
 SECRET_RE = re.compile(
@@ -558,7 +566,7 @@ class ChromeSession:
         js = f"""
         (function() {{
           const el = document.querySelector({json.dumps(selector)});
-          if (!el) return {{ok: false, reason: 'missing'}};
+          if (!el || !el.getClientRects().length) return {{ok: false, reason: 'missing'}};
           el.click();
           return {{ok: true, reason: 'clicked'}};
         }})()
@@ -656,16 +664,16 @@ PROBE_JS = r"""
   const sticky = document.querySelector('.sticky-chrome');
   const stickyCs = sticky ? getComputedStyle(sticky) : null;
   const stickyRect = sticky ? sticky.getBoundingClientRect() : null;
-  const btn = document.querySelector('button.tab-btn[data-tab="' + tabId + '"]');
+  const btn = document.querySelector('button.tab-btn[data-tab="' + tabId + '"], #tabs [data-main-tab="' + tabId + '"]');
+  const active = document.querySelector('#system-panel:not([hidden]) button[data-tab][aria-selected="true"]')
+    || document.querySelector('#tabs [aria-selected="true"]');
   const panel = document.getElementById('tab-' + tabId);
   const topbar = document.querySelector('.sticky-chrome .topbar, header.topbar');
   const textOf = (node) => (node && (node.innerText || node.textContent) || '').replace(/\s+/g, ' ').trim();
   return {
     title: document.title || '',
     hash: location.hash || '',
-    activeTab: (document.querySelector('button.tab-btn[aria-selected="true"]') || {}).dataset
-      ? document.querySelector('button.tab-btn[aria-selected="true"]').dataset.tab
-      : null,
+    activeTab: active ? active.dataset.tab || active.dataset.mainTab : null,
     tabLabelPresent: !!(btn && textOf(btn)),
     tabAriaSelected: btn ? btn.getAttribute('aria-selected') : null,
     tabActiveClass: !!(btn && btn.classList.contains('active')),
@@ -863,9 +871,16 @@ def run_acceptance(
     failures: list[str] = []
     try:
         session.start()
-        session.navigate(base + "/dashboard.html#decision")
-        # 等首屏样例数据渲染出来
-        wait_for_text(session, "decision", "VISACCEPT-QUANT-SENTINEL", timeout=10)
+        session.navigate(base + "/dashboard.html")
+        wait_for_text(session, "sector_reports", "A股宽基研报样例", timeout=10)
+        default_home = session.evaluate("""(
+          document.querySelector('#tabs [aria-selected="true"]').id === 'reports-tab' &&
+          document.querySelector('#tabs').querySelectorAll('[role="tab"]').length === 2 &&
+          document.querySelectorAll('#report-grid .report-card').length === 11 &&
+          document.querySelector('#system-panel').hidden
+        )""")
+        opened_system = session.click_selector("#system-tab")
+        opened_navigation = session.click_selector("#system-navigation summary")
 
         for index, step in enumerate(CORE_STEPS):
             clicked = session.click_selector(step["selector"])
@@ -899,6 +914,41 @@ def run_acceptance(
             shot_path.write_bytes(png)
             screenshot_ok = shot_path.is_file() and len(png) > 8000 and png[:8] == b"\x89PNG\r\n\x1a\n"
             compared = compare_step(step, actual, clicked, screenshot_ok)
+            if step["id"] == "sector_reports":
+                session.evaluate("""(() => {
+                  const filter = document.querySelector('#report-filter');
+                  filter.value = '过期';
+                  filter.dispatchEvent(new Event('change'));
+                })()""")
+                filtered = session.evaluate("""(
+                  document.querySelectorAll('#report-grid .report-card').length === 1 &&
+                  document.querySelector('#report-grid .report-status').textContent === '过期'
+                )""")
+                session.evaluate("""(() => {
+                  const filter = document.querySelector('#report-filter');
+                  filter.value = '';
+                  filter.dispatchEvent(new Event('change'));
+                })()""")
+                opened_report = session.click_selector("#report-grid button.report-card")
+                drawer = session.evaluate("""(
+                  document.querySelector('#report-drawer').open &&
+                  document.querySelector('#report-drawer-body').textContent === '研报正文样例' &&
+                  document.querySelector('#report-drawer-sources a')?.hostname === 'example.org'
+                )""")
+                closed_report = session.click_selector("#report-drawer button")
+                drawer_closed = session.evaluate("!document.querySelector('#report-drawer').open")
+                fits = session.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                for kind, expected, ok in (
+                    ("default_home", "默认显示 11 张研报卡和两个顶层页签", default_home),
+                    ("system_navigation", "点击系统运维后可展开旧页面导航", opened_system and opened_navigation),
+                    ("report_filter", "过期筛选只显示过期样例", filtered),
+                    ("report_drawer", "点击打开正文和来源链接，关闭后返回首页", opened_report and drawer and closed_report and drawer_closed),
+                    ("viewport_width", "研报首页无横向溢出", fits),
+                ):
+                    compared["checks"].append({"kind": kind, "expected": expected, "ok": bool(ok), "actual": bool(ok)})
+                    if not ok:
+                        compared["failures"].append(f"{kind}: {expected}")
+                        compared["result"] = "fail"
             if sticky_after.get("position") != "sticky" or sticky_offset(sticky_after.get("y")) is None or abs(sticky_offset(sticky_after.get("y"))) > 2:
                 compared["checks"].append({
                     "kind": "sticky_after_scroll",
@@ -948,7 +998,7 @@ def run_acceptance(
         "schema": "visual_acceptance_v1",
         "generated_at": now_cn().isoformat(),
         "generated_at_cn": iso_cn(),
-        "page_scope": "新版驾驶舱 dashboard.html 六个顶层页签切换（业务决策、任务与进展、系统架构、服务器与运维、全景规划、指挥官简报），运维页的日备/周归档/硬锁告警/额度观测入口，以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。",
+        "page_scope": "驾驶舱研报首页、筛选、正文抽屉与系统运维收纳页切换。使用本机 127.0.0.1 脱敏样例数据渲染。",
         "html_files": list_watched_hashes(root),
         "fixture_dir": "tests/fixtures/visual-acceptance",
         "viewport": {"width": width, "height": height},
