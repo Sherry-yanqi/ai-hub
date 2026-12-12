@@ -1,12 +1,12 @@
 {
   "schema": "visual_acceptance_v1",
-  "generated_at": "2026-12-07T17:19:48.632183+08:00",
-  "generated_at_cn": "2026-12-07 17:19 (UTC+8)",
-  "page_scope": "新版驾驶舱 dashboard.html 六个顶层页签切换（业务决策、任务与进展、系统架构、服务器与运维、全景规划、指挥官简报），运维页的日备/周归档/硬锁告警/额度观测入口，以及顶部状态栏 / 吸顶页签可见性；使用本机 127.0.0.1 脱敏样例数据渲染。",
+  "generated_at": "2026-12-12T15:51:10.812701+08:00",
+  "generated_at_cn": "2026-12-12 15:51 (UTC+8)",
+  "page_scope": "驾驶舱研报首页、筛选、正文抽屉与系统运维收纳页切换。使用本机 127.0.0.1 脱敏样例数据渲染。",
   "html_files": {
     "dashboard.html": {
-      "sha256": "f0afecbf51cf98372ad4eb01e6aedbf90f75006981cbfef0bca6cef4683484f7",
-      "size": 117778
+      "sha256": "514e08cf85b24ac9b90ae875ec2a7e8fa150ef1349de96b12d09b9022212fc7b",
+      "size": 124450
     },
     "dashboard-legacy.html": {
       "sha256": "12ea29f6afc3f1a72cf04506995cf3782fcb9a090847a670850b85eb171b48b6",
@@ -35,6 +35,10 @@
     "tests/fixtures/visual-acceptance/panorama.json": {
       "sha256": "5582cd3a36456dfb80abfe3e96fdc3ee285ee1d71419c1897241d56ee5390b0c",
       "size": 2705
+    },
+    "tests/fixtures/visual-acceptance/sector_reports.json": {
+      "sha256": "ca348fb3f7751374348e12b9c76ba8dd8c8bac9b892bd06862ee443edbb5df20",
+      "size": 1823
     },
     "tests/fixtures/visual-acceptance/tasks.json": {
       "sha256": "9873dc534f034ff4a51e178664ea9bbefa0b100b457768b0841ed6f2da6da308",
@@ -68,8 +72,8 @@
       "selector": "button.tab-btn[data-tab=\"decision\"]",
       "clicked": true,
       "screenshot": "screenshots/01-decision.png",
-      "sha256": "6568dcf683f769ad6606d1ee2a9641b33b6751169543654d2765f13dfd051d1d",
-      "bytes": 466293,
+      "sha256": "67a5f461832ead9009e2622de2395be05f54f50be908d1dcd893ebe11e8977ef",
+      "bytes": 447483,
       "actual": {
         "activeTab": "decision",
         "hash": "#decision",
@@ -81,7 +85,7 @@
           "cssTop": "0px",
           "visible": true,
           "y": 0,
-          "height": 129,
+          "height": 112,
           "yAfterScroll": 0
         },
         "panelExcerpt": "行动清单 数据时间：12-04 10:00 方法回测：不能证明有效（估值+动量：不支持；仅动量：弱；景气：未回测）· 以下是规则信号，不是投资建议 · 数据截至 2026-10 月末 回避（规则信号）：样例主题 配置（规则信号）：样例宽基 补研报：空窗 1 个（样例主题） 补数据：估值分位缺 1 个、量化信号缺 1 个 海外前沿最近交卷 2 条 量化信号总览 数据时间：12-04 09:30 正常 框架 MA10趋势 + 动量 + 估值护栏 市场状态 VISACCEPT-QUANT-SENTINEL：样例市场中性 日期 12-04 09:30 资产 趋势 护栏 动量排名 估值分位 操作提示 样例指数 MA10多头 正常 50 50% VISACCEPT-QUANT-SENTINEL：样例观察，无需动作 11 板块状态 数据时间：12/04 09:50 全部 2 齐全 1 过期 0 空窗 1"
@@ -109,7 +113,7 @@
             "cssTop": "0px",
             "visible": true,
             "y": 0,
-            "height": 129,
+            "height": 112,
             "yAfterScroll": 0
           }
         },
@@ -239,8 +243,8 @@
       "selector": "button.tab-btn[data-tab=\"tasks\"]",
       "clicked": true,
       "screenshot": "screenshots/02-tasks.png",
-      "sha256": "b1a24c68fbd210ff639bdadb68cf2ff15efa31f8158df70c34e9a82075441e3c",
-      "bytes": 195820,
+      "sha256": "e01c60342e7a872b0f7c50dbb041d9ccf68c1456913ddb45ca4578c0ea282e80",
+      "bytes": 191803,
       "actual": {
         "activeTab": "tasks",
         "hash": "#tasks",
@@ -252,7 +256,7 @@
           "cssTop": "0px",
           "visible": true,
           "y": 0,
-          "height": 129,
+          "height": 112,
           "yAfterScroll": 0
         },
         "panelExcerpt": "升级路线真值 数据时间：12/04 09:00 已完成 1 进行中 1 待实施 0 未知 0 数据源：docs/system-upgrade-plan.md（后端实时解析） 实施路线与优先级 P0 前置硬锁 已完成 已完成（样例） 已纳入更新计划（待实施） P1 VISACCEPT-ROADMAP-SENTINEL 进行中 进行中 近期交付 数据时间：12-04 10:00 已合并 PR #1 VISACCEPT-DELIVERY-SENTINEL：样例已合并改动 合并时间：12-04 09:10 进行中 PR 暂无进行中 PR validate CI 最近状态 success abc1234 12-04 09:10 部署流水 数据时间：12-04 10:00 近 7 天 1 次 / 失败 0 次 / 最近成功 12-04 09:12 时间 SHA 仓库 结果 耗时 12-04 09:12"
@@ -280,7 +284,7 @@
             "cssTop": "0px",
             "visible": true,
             "y": 0,
-            "height": 129,
+            "height": 112,
             "yAfterScroll": 0
           }
         },
@@ -350,8 +354,8 @@
       "selector": "button.tab-btn[data-tab=\"architecture\"]",
       "clicked": true,
       "screenshot": "screenshots/03-architecture.png",
-      "sha256": "0a9464f999b55458ff2de92526698b5fd7c18a9705200ab6caffbdbbd715818b",
-      "bytes": 121717,
+      "sha256": "9990b44688ce9ea9f235a672cbc46266dcc2b166a1c7865121535b702607ca3e",
+      "bytes": 124853,
       "actual": {
         "activeTab": "architecture",
         "hash": "#architecture",
@@ -363,10 +367,10 @@
           "cssTop": "0px",
           "visible": true,
           "y": 0,
-          "height": 129,
+          "height": 112,
           "yAfterScroll": 0
         },
-        "panelExcerpt": "分层架构图 数据时间：12-04 10:00 系统操作地图 （只含路径、入口和禁止项，详细步骤仍在手册与脚本中） 第 1 层 · 用户入口 VISACCEPT-ARCH-SENTINEL 第 2 层 · 展示与接口 只读接口（样例） VISACCEPT-ARCH-SENTINEL 运行中 它是干什么的 样例驾驶舱节点：四个页签汇总脱敏数据 数据从哪来 样例夹具 多久更新一次 验收时打开 当前真实状态 + 依据 可视化验收样例 已上线 运行中 规划中 异常/过期 历史档案"
+        "panelExcerpt": "分层架构图 数据时间：12-04 10:00 系统操作地图 （只含路径、入口和禁止项，详细步骤仍在手册与脚本中） 第 1 层 · 用户入口 VISACCEPT-ARCH-SENTINEL 第 2 层 · 展示与接口 只读接口（样例） 已上线 运行中 规划中 异常/过期 历史档案"
       },
       "checks": [
         {
@@ -391,7 +395,7 @@
             "cssTop": "0px",
             "visible": true,
             "y": 0,
-            "height": 129,
+            "height": 112,
             "yAfterScroll": 0
           }
         },
@@ -443,8 +447,8 @@
       "selector": "button.tab-btn[data-tab=\"ops\"]",
       "clicked": true,
       "screenshot": "screenshots/04-ops.png",
-      "sha256": "13bf2ff444e7a1a51b7c815b66f41c72f5f2196adeb8546c6116bca3c45b37dd",
-      "bytes": 251673,
+      "sha256": "b89aa6804c7267750b73acad6eebdcd9d7fad1657ffb369a04db4eeb93e21ca0",
+      "bytes": 244124,
       "actual": {
         "activeTab": "ops",
         "hash": "#ops",
@@ -456,7 +460,7 @@
           "cssTop": "0px",
           "visible": true,
           "y": 0,
-          "height": 129,
+          "height": 112,
           "yAfterScroll": 0
         },
         "panelExcerpt": "运维页面入口 数据时间：12-04 10:00 只读展示日备、周归档、硬锁告警和额度观测。读不到的时间或次数记为缺测，不编造。目录列举或接口返回不能代替人工登录核看。硬锁告警不是已经阻断。额度只显示已核到、缺测或观测时点；已核到只表示观测证据，不是正式验收。 日备最近成功时间 时间 12-03 04:25 周归档最近时间 时间 缺测 硬锁告警摘要 模式 只读告警（不拦住合并） 发现项 1 外发 1 边界 0 产品范围 0 告警摘要不等于已经阻断合并，也不能代替页面核看。 额度观测 证据状态 已核到 观测时点 12-02 08:00 已核到只表示观测证据已记录，不是正式验收通过。本块不展示余量。 主机资源 数据时间：12-04 10:00 10% CPU 负载 50% 内存使用 40% 磁盘使用 Load 1/5/15 0.2 / 0.2 / 0.2 CPU 核数 2 可用内存 1.0 GB"
@@ -484,7 +488,7 @@
             "cssTop": "0px",
             "visible": true,
             "y": 0,
-            "height": 129,
+            "height": 112,
             "yAfterScroll": 0
           }
         },
@@ -578,8 +582,8 @@
       "selector": "button.tab-btn[data-tab=\"panorama\"]",
       "clicked": true,
       "screenshot": "screenshots/05-panorama.png",
-      "sha256": "6d118f83a211db2e593277628f7acdea490a620ce6a4d9bc8e13b89eef5d2877",
-      "bytes": 149177,
+      "sha256": "acdf32f96333f254ded76fe10502928ce90bf8e8c27e1c13d5b059d491474761",
+      "bytes": 148150,
       "actual": {
         "activeTab": "panorama",
         "hash": "#panorama",
@@ -591,7 +595,7 @@
           "cssTop": "0px",
           "visible": true,
           "y": 0,
-          "height": 129,
+          "height": 112,
           "yAfterScroll": 0
         },
         "panelExcerpt": "全景规划 数据时间：12-04 10:00 内容来自私有数据目录里的单个 Markdown 文件，更新该文件即可刷新本页 目标与验收 功能与里程碑 风险与约束 本页面用于可视化验收，全部内容为合成样例。哨兵值：VISACCEPT-PANORAMA-SENTINEL。 验收目标：验证页签、章节导航、安全渲染与表格滚动。 围绕 dashboard.html 的第五个页签做验收，链接示例：example。 页签可切换 章节导航保持选中 表格不撑破移动端 项目 状态 负责域 验收方式 备注 页签渲染 完成 前端 人工检查 包含粗体 示例 与代码 code 章节导航 完成 前端 点击验证 长单元格：这是一段足够长的文字，用来验证在窄屏下只会在表格容器内横向滚动，而不会导致整个页面出现横向滚动。 私有数据 就绪 数据目录 文件更新 仅读取单个 Markdown 文件"
@@ -619,7 +623,7 @@
             "cssTop": "0px",
             "visible": true,
             "y": 0,
-            "height": 129,
+            "height": 112,
             "yAfterScroll": 0
           }
         },
@@ -671,8 +675,8 @@
       "selector": "button.tab-btn[data-tab=\"commander\"]",
       "clicked": true,
       "screenshot": "screenshots/06-commander.png",
-      "sha256": "db625d4685a9619241f1f6bbc92086755749ec54e267692d1427310cf4cf1483",
-      "bytes": 185571,
+      "sha256": "10310e24b7ef6fd6c44b045c87ac0efcad778f9de63884512b0d0c84b5417a3d",
+      "bytes": 181994,
       "actual": {
         "activeTab": "commander",
         "hash": "#commander",
@@ -684,7 +688,7 @@
           "cssTop": "0px",
           "visible": true,
           "y": 0,
-          "height": 129,
+          "height": 112,
           "yAfterScroll": 0
         },
         "panelExcerpt": "指挥官简报 复制 Markdown 数据源优先本地工单登记（outputs/ticket_register.json）与脱敏简报（outputs/redacted_briefings.json）。操作地图、升级计划、队列统计、报错摘要只在这两类材料里已经纳入且经审定时显示，否则为缺测；本页不直接读取那些原始来源。简报须先过脚本脱敏，再过人工复核。本页上线后仍须人工登录核看，接口返回不等于已核看。登记缺失时可回退指挥官底座相对路径；human_check 仍为未完成。 生成时点 12-04 10:00 状态截点 12-04 09:00 人工登录核看 未完成 脚本脱敏 已执行 人工复核 已通过 各来源观察时点 工单登记 / 生成时点：12-04 09:00 证据索引 VISACCEPT-COMMANDER-SENTINEL（outputs/ticket_register.json） 待批与禁区"
@@ -712,7 +716,7 @@
             "cssTop": "0px",
             "visible": true,
             "y": 0,
-            "height": 129,
+            "height": 112,
             "yAfterScroll": 0
           }
         },
@@ -767,6 +771,141 @@
           "expected": "人工登录核看",
           "ok": true,
           "actual": "present"
+        },
+        {
+          "kind": "sticky_after_scroll",
+          "expected": "滚动后吸顶栏仍贴在顶部",
+          "ok": true,
+          "actual": {
+            "y": 0,
+            "position": "sticky"
+          }
+        }
+      ],
+      "failures": [],
+      "result": "pass"
+    },
+    {
+      "id": "sector_reports",
+      "label": "11 板块研报",
+      "action": "点击页签",
+      "selector": "#reports-tab",
+      "clicked": true,
+      "screenshot": "screenshots/07-sector-reports.png",
+      "sha256": "82825ac3d29eb75ce484fc36503650881d278484dc4d68dac3e4fd374359103a",
+      "bytes": 90422,
+      "actual": {
+        "activeTab": "sector_reports",
+        "hash": "#sector_reports",
+        "tabAriaSelected": "true",
+        "panelActive": true,
+        "sticky": {
+          "exists": true,
+          "position": "sticky",
+          "cssTop": "0px",
+          "visible": true,
+          "y": 0,
+          "height": 98,
+          "yAfterScroll": 0
+        },
+        "panelExcerpt": "齐全 1 · 过期 1 · 空窗 9 目录最新文件时间 2026-12-12 08:30:00 (UTC+8) 状态 全部 齐全 过期 空窗 齐全 A股宽基研报样例 发布日期：2026-12-12 评分：8/10 核心结论：用样例数据核查趋势 失效红线：样例指标跌破阈值 过期 创业板50研报样例 发布日期：2026-11-20 评分：5/10 核心结论：等待样例数据更新 失效红线：样例指标继续转弱 空窗 恒生科技 空窗 纳指100 空窗 红利低波 空窗 黄金 空窗 机器人 空窗 券商 空窗 半导体 空窗 低空经济 空窗 银发经济"
+      },
+      "checks": [
+        {
+          "kind": "click",
+          "expected": "关键点击已发生",
+          "ok": true,
+          "actual": "clicked"
+        },
+        {
+          "kind": "screenshot",
+          "expected": "当次运行产生真实截图",
+          "ok": true,
+          "actual": "written"
+        },
+        {
+          "kind": "sticky_chrome",
+          "expected": "吸顶容器可见且贴在顶部",
+          "ok": true,
+          "actual": {
+            "exists": true,
+            "position": "sticky",
+            "cssTop": "0px",
+            "visible": true,
+            "y": 0,
+            "height": 98,
+            "yAfterScroll": 0
+          }
+        },
+        {
+          "kind": "topbar",
+          "expected": "顶部状态栏可见",
+          "ok": true,
+          "actual": true
+        },
+        {
+          "kind": "active_tab",
+          "expected": "当前页签为 sector_reports",
+          "ok": true,
+          "actual": {
+            "activeTab": "sector_reports",
+            "aria": "true",
+            "panelActive": true
+          }
+        },
+        {
+          "kind": "text",
+          "expected": "齐全 1 · 过期 1 · 空窗 9",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "目录最新文件时间",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "A股宽基研报样例",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "银发经济",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "default_home",
+          "expected": "默认显示 11 张研报卡和两个顶层页签",
+          "ok": true,
+          "actual": true
+        },
+        {
+          "kind": "system_navigation",
+          "expected": "点击系统运维后可展开旧页面导航",
+          "ok": true,
+          "actual": true
+        },
+        {
+          "kind": "report_filter",
+          "expected": "过期筛选只显示过期样例",
+          "ok": true,
+          "actual": true
+        },
+        {
+          "kind": "report_drawer",
+          "expected": "点击打开正文和来源链接，关闭后返回首页",
+          "ok": true,
+          "actual": true
+        },
+        {
+          "kind": "viewport_width",
+          "expected": "研报首页无横向溢出",
+          "ok": true,
+          "actual": true
         },
         {
           "kind": "sticky_after_scroll",

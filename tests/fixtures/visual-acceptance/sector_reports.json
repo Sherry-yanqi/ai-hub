@@ -1,0 +1,87 @@
+{
+  "section": "sector_reports",
+  "counts": {
+    "齐全": 1,
+    "过期": 1,
+    "空窗": 9
+  },
+  "latest_file_at": "2026-12-12T08:30:00+08:00",
+  "items": [
+    {
+      "sector": "A股宽基",
+      "status": "齐全",
+      "report": {
+        "title": "A股宽基研报样例",
+        "published_on": "2026-12-12",
+        "score": "8/10",
+        "conclusion": "用样例数据核查趋势",
+        "red_line": "样例指标跌破阈值",
+        "body": "研报正文样例",
+        "sources": [
+          {
+            "label": "来源样例",
+            "url": "https://example.org/report"
+          }
+        ]
+      }
+    },
+    {
+      "sector": "创业板50",
+      "status": "过期",
+      "report": {
+        "title": "创业板50研报样例",
+        "published_on": "2026-11-20",
+        "score": "5/10",
+        "conclusion": "等待样例数据更新",
+        "red_line": "样例指标继续转弱",
+        "body": "过期研报正文样例",
+        "sources": []
+      }
+    },
+    {
+      "sector": "恒生科技",
+      "status": "空窗",
+      "report": null
+    },
+    {
+      "sector": "纳指100",
+      "status": "空窗",
+      "report": null
+    },
+    {
+      "sector": "红利低波",
+      "status": "空窗",
+      "report": null
+    },
+    {
+      "sector": "黄金",
+      "status": "空窗",
+      "report": null
+    },
+    {
+      "sector": "机器人",
+      "status": "空窗",
+      "report": null
+    },
+    {
+      "sector": "券商",
+      "status": "空窗",
+      "report": null
+    },
+    {
+      "sector": "半导体",
+      "status": "空窗",
+      "report": null
+    },
+    {
+      "sector": "低空经济",
+      "status": "空窗",
+      "report": null
+    },
+    {
+      "sector": "银发经济",
+      "status": "空窗",
+      "report": null
+    }
+  ]
+}
