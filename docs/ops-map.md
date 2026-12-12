@@ -153,11 +153,13 @@
 - 入口：`python3 ops/scripts/fetch_arxiv.py`（支持 `--categories`、`--days`、`--max-results`、`--dry-run`）
 - 调度状态：本次只读 crontab 未见该脚本的执行行。
 
-### 构建日志转内容（buildlog_to_content）
+### 海外 AI × 个人实战选题（buildlog_to_content）
 
 - 仓库路径：`ops/scripts/buildlog_to_content.py`
-- 入口：`python3 ops/scripts/buildlog_to_content.py`
-- 调度状态：文件在，本次只读 crontab 未见对应行。
+- 预览：`python3 ops/scripts/buildlog_to_content.py --dry-run`（支持 `--days`、`--frontier-dir`；默认过去 7 个本地日历日，含今天）。素材为近期修改的 frontier Markdown、两库 Git 提交摘要和按日期筛选的 `docs/build-log.md`；可选目录缺失时继续。
+- 正式运行：`python3 ops/scripts/buildlog_to_content.py`。仅终端手动运行，核对屏幕上的脱敏素材和预算后输入 `YES`；禁止挂 crontab。基础脱敏不替代人工核对，只允许公开或彻底脱敏的素材，不得外发雇主资料。
+- 千问凭据优先读环境中的 `DASHSCOPE_API_KEY`，否则读 Vault 的 `.env`；可用 `QWEN_BASE_URL`、`QWEN_MODEL` 覆盖兼容端点和模型。保留现有出站检查和模型门禁。
+- 草稿：`outputs/content_drafts/weekly_xhs_topics_YYYY-MM-DD.md` 和 `outputs/content_drafts/latest_drafts.md`；不自动发布，原文和截图需人工核对。
 
 ### 余量账本（quota_ledger）
 
