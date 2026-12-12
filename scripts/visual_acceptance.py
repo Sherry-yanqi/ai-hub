@@ -145,7 +145,7 @@ CORE_STEPS = (
         "selector": "#reports-tab",
         "panel": "#tab-sector_reports",
         "screenshot": "screenshots/07-sector-reports.png",
-        "expected_texts": ("齐全 1 · 过期 1 · 空窗 9", "目录最新文件时间", "A股宽基研报样例", "银发经济"),
+        "expected_texts": ("重点跟踪", "机器人研报样例", "恒生科技研报样例", "其他齐全板块", "待补齐：过期 1 · 空窗 7"),
     },
 )
 
@@ -273,6 +273,12 @@ class FixtureHandler(http.server.BaseHTTPRequestHandler):
                 self._send(404, "application/json", body)
                 return
             data = json.loads(payload_path.read_text(encoding="utf-8"))
+            if section == "sector_reports":
+                now = datetime.now(timezone.utc)
+                for item in data["items"]:
+                    age = item.pop("fixture_sync_age_hours", None)
+                    if age is not None:
+                        item["synced_at"] = (now - timedelta(hours=age)).isoformat()
             body = json.dumps({"data": data}, ensure_ascii=False).encode("utf-8")
             self._send(200, "application/json; charset=utf-8", body)
             return
@@ -872,11 +878,17 @@ def run_acceptance(
     try:
         session.start()
         session.navigate(base + "/dashboard.html")
-        wait_for_text(session, "sector_reports", "A股宽基研报样例", timeout=10)
+        wait_for_text(session, "sector_reports", "机器人研报样例", timeout=10)
         default_home = session.evaluate("""(
           document.querySelector('#tabs [aria-selected="true"]').id === 'reports-tab' &&
           document.querySelector('#tabs').querySelectorAll('[role="tab"]').length === 2 &&
-          document.querySelectorAll('#report-grid .report-card').length === 11 &&
+          Array.from(document.querySelectorAll('.report-focus-grid .report-card strong'), el => el.textContent)
+            .join(',') === '机器人研报样例,恒生科技研报样例' &&
+          document.querySelectorAll('.report-focus-grid .report-red-line').length === 2 &&
+          document.querySelectorAll('.report-list button.report-row').length === 1 &&
+          document.querySelectorAll('#report-grid .report-new').length === 1 &&
+          document.querySelector('.report-card .report-new')?.textContent === '新' &&
+          !document.querySelector('.report-pending').open &&
           document.querySelector('#system-panel').hidden
         )""")
         opened_system = session.click_selector("#system-tab")
@@ -915,33 +927,36 @@ def run_acceptance(
             screenshot_ok = shot_path.is_file() and len(png) > 8000 and png[:8] == b"\x89PNG\r\n\x1a\n"
             compared = compare_step(step, actual, clicked, screenshot_ok)
             if step["id"] == "sector_reports":
-                session.evaluate("""(() => {
-                  const filter = document.querySelector('#report-filter');
-                  filter.value = '过期';
-                  filter.dispatchEvent(new Event('change'));
-                })()""")
-                filtered = session.evaluate("""(
-                  document.querySelectorAll('#report-grid .report-card').length === 1 &&
-                  document.querySelector('#report-grid .report-status').textContent === '过期'
-                )""")
-                session.evaluate("""(() => {
-                  const filter = document.querySelector('#report-filter');
-                  filter.value = '';
-                  filter.dispatchEvent(new Event('change'));
-                })()""")
-                opened_report = session.click_selector("#report-grid button.report-card")
+                opened_report = session.click_selector(".report-list button.report-row")
                 drawer = session.evaluate("""(
                   document.querySelector('#report-drawer').open &&
                   document.querySelector('#report-drawer-body').textContent === '研报正文样例' &&
-                  document.querySelector('#report-drawer-sources a')?.hostname === 'example.org'
+                  document.querySelector('#report-drawer-red-line .report-red-line').textContent.includes('样例指标跌破阈值') &&
+                  document.querySelector('#report-drawer-footer a')?.href === 'https://example.org/report' &&
+                  document.querySelector('#report-drawer-footer a')?.target === '_blank' &&
+                  document.querySelector('#report-drawer-footer').getBoundingClientRect().bottom <= innerHeight
                 )""")
-                closed_report = session.click_selector("#report-drawer button")
+                (shot_dir / "08-report-drawer.png").write_bytes(session.screenshot())
+                closed_report = session.click_selector(".report-drawer-close")
                 drawer_closed = session.evaluate("!document.querySelector('#report-drawer').open")
+                opened_pending = session.click_selector(".report-pending summary")
+                pending = session.evaluate("""(
+                  document.querySelector('.report-pending').open &&
+                  document.querySelectorAll('.report-pending [data-status="过期"]').length === 1 &&
+                  document.querySelectorAll('.report-pending [data-status="空窗"]').length === 7
+                )""")
+                (shot_dir / "09-report-pending.png").write_bytes(session.screenshot())
+                opened_expired = session.click_selector(".report-pending button.report-row")
+                no_source = session.evaluate("""(
+                  document.querySelector('#report-drawer').open &&
+                  document.querySelector('#report-drawer-footer button:disabled')?.textContent === '无一手链接'
+                )""")
+                session.click_selector(".report-drawer-close")
                 fits = session.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 for kind, expected, ok in (
-                    ("default_home", "默认显示 11 张研报卡和两个顶层页签", default_home),
+                    ("default_home", "默认展开两张重点研报，仅近期同步显示新角标，待补齐折叠", default_home),
                     ("system_navigation", "点击系统运维后可展开旧页面导航", opened_system and opened_navigation),
-                    ("report_filter", "过期筛选只显示过期样例", filtered),
+                    ("report_pending", "展开待补齐可见过期和空窗，过期详情无来源时按钮置灰", opened_pending and pending and opened_expired and no_source),
                     ("report_drawer", "点击打开正文和来源链接，关闭后返回首页", opened_report and drawer and closed_report and drawer_closed),
                     ("viewport_width", "研报首页无横向溢出", fits),
                 ):
