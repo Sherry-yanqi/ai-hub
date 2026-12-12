@@ -1,9 +1,9 @@
 {
   "section": "sector_reports",
   "counts": {
-    "齐全": 1,
+    "齐全": 3,
     "过期": 1,
-    "空窗": 9
+    "空窗": 7
   },
   "latest_file_at": "2026-12-12T08:30:00+08:00",
   "items": [
@@ -14,7 +14,7 @@
         "title": "A股宽基研报样例",
         "published_on": "2026-12-12",
         "score": "8/10",
-        "conclusion": "用样例数据核查趋势",
+        "conclusion": "用样例数据核查趋势，结合月度变化与多项样例指标交叉验证，等待下一期数据确认。",
         "red_line": "样例指标跌破阈值",
         "body": "研报正文样例",
         "sources": [
@@ -36,12 +36,22 @@
         "red_line": "样例指标继续转弱",
         "body": "过期研报正文样例",
         "sources": []
-      }
+      },
+      "fixture_sync_age_hours": -1
     },
     {
       "sector": "恒生科技",
-      "status": "空窗",
-      "report": null
+      "status": "齐全",
+      "report": {
+        "title": "恒生科技研报样例",
+        "published_on": "2026-12-12",
+        "score": "8/10",
+        "conclusion": "样例结论，继续观察行业数据。",
+        "red_line": "样例指标跌破阈值",
+        "body": "重点研报正文样例",
+        "sources": []
+      },
+      "fixture_sync_age_hours": 24
     },
     {
       "sector": "纳指100",
@@ -60,8 +70,17 @@
     },
     {
       "sector": "机器人",
-      "status": "空窗",
-      "report": null
+      "status": "齐全",
+      "report": {
+        "title": "机器人研报样例",
+        "published_on": "2026-12-12",
+        "score": "8/10",
+        "conclusion": "样例结论，继续观察行业数据。",
+        "red_line": "样例指标跌破阈值",
+        "body": "重点研报正文样例",
+        "sources": []
+      },
+      "fixture_sync_age_hours": 1
     },
     {
       "sector": "券商",

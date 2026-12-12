@@ -1,12 +1,12 @@
 {
   "schema": "visual_acceptance_v1",
-  "generated_at": "2026-12-12T15:51:10.812701+08:00",
-  "generated_at_cn": "2026-12-12 15:51 (UTC+8)",
+  "generated_at": "2026-12-12T20:32:18.304885+08:00",
+  "generated_at_cn": "2026-12-12 20:32 (UTC+8)",
   "page_scope": "驾驶舱研报首页、筛选、正文抽屉与系统运维收纳页切换。使用本机 127.0.0.1 脱敏样例数据渲染。",
   "html_files": {
     "dashboard.html": {
-      "sha256": "514e08cf85b24ac9b90ae875ec2a7e8fa150ef1349de96b12d09b9022212fc7b",
-      "size": 124450
+      "sha256": "fdd1462c309011ae71dc76cdbfad6fc615a48bd21933efb850a891d8dfb0ae8c",
+      "size": 128555
     },
     "dashboard-legacy.html": {
       "sha256": "12ea29f6afc3f1a72cf04506995cf3782fcb9a090847a670850b85eb171b48b6",
@@ -37,8 +37,8 @@
       "size": 2705
     },
     "tests/fixtures/visual-acceptance/sector_reports.json": {
-      "sha256": "ca348fb3f7751374348e12b9c76ba8dd8c8bac9b892bd06862ee443edbb5df20",
-      "size": 1823
+      "sha256": "f1d91fc3aee11686d46b3912bfcf8b7dd3bcd8350f55d5c338c1437b678013d7",
+      "size": 2604
     },
     "tests/fixtures/visual-acceptance/tasks.json": {
       "sha256": "9873dc534f034ff4a51e178664ea9bbefa0b100b457768b0841ed6f2da6da308",
@@ -370,7 +370,7 @@
           "height": 112,
           "yAfterScroll": 0
         },
-        "panelExcerpt": "分层架构图 数据时间：12-04 10:00 系统操作地图 （只含路径、入口和禁止项，详细步骤仍在手册与脚本中） 第 1 层 · 用户入口 VISACCEPT-ARCH-SENTINEL 第 2 层 · 展示与接口 只读接口（样例） 已上线 运行中 规划中 异常/过期 历史档案"
+        "panelExcerpt": "分层架构图 数据时间：12-04 10:00 系统操作地图 （只含路径、入口和禁止项，详细步骤仍在手册与脚本中） 第 1 层 · 用户入口 VISACCEPT-ARCH-SENTINEL 第 2 层 · 展示与接口 只读接口（样例） VISACCEPT-ARCH-SENTINEL 运行中 它是干什么的 样例驾驶舱节点：四个页签汇总脱敏数据 数据从哪来 样例夹具 多久更新一次 验收时打开 当前真实状态 + 依据 可视化验收样例 已上线 运行中 规划中 异常/过期 历史档案"
       },
       "checks": [
         {
@@ -792,8 +792,8 @@
       "selector": "#reports-tab",
       "clicked": true,
       "screenshot": "screenshots/07-sector-reports.png",
-      "sha256": "82825ac3d29eb75ce484fc36503650881d278484dc4d68dac3e4fd374359103a",
-      "bytes": 90422,
+      "sha256": "700d5b341c0deb31b3c298c3db9d900c491def7778b991e9fc1fb671ba68c77f",
+      "bytes": 69324,
       "actual": {
         "activeTab": "sector_reports",
         "hash": "#sector_reports",
@@ -808,7 +808,7 @@
           "height": 98,
           "yAfterScroll": 0
         },
-        "panelExcerpt": "齐全 1 · 过期 1 · 空窗 9 目录最新文件时间 2026-12-12 08:30:00 (UTC+8) 状态 全部 齐全 过期 空窗 齐全 A股宽基研报样例 发布日期：2026-12-12 评分：8/10 核心结论：用样例数据核查趋势 失效红线：样例指标跌破阈值 过期 创业板50研报样例 发布日期：2026-11-20 评分：5/10 核心结论：等待样例数据更新 失效红线：样例指标继续转弱 空窗 恒生科技 空窗 纳指100 空窗 红利低波 空窗 黄金 空窗 机器人 空窗 券商 空窗 半导体 空窗 低空经济 空窗 银发经济"
+        "panelExcerpt": "齐全 3 · 过期 1 · 空窗 7 目录最新文件时间 2026-12-12 08:30:00 (UTC+8) 重点跟踪 机器人 新 齐全 机器人研报样例 发布日期 2026-12-12 · 评分 8/10 样例结论，继续观察行业数据。 失效红线：样例指标跌破阈值 恒生科技 齐全 恒生科技研报样例 发布日期 2026-12-12 · 评分 8/10 样例结论，继续观察行业数据。 失效红线：样例指标跌破阈值 其他齐全板块 A股宽基 2026-12-12 用样例数据核查趋势，结合月度变化与多项样例指标交叉验证，等待下一期数据确认。 待补齐：过期 1 · 空窗 7"
       },
       "checks": [
         {
@@ -855,31 +855,37 @@
         },
         {
           "kind": "text",
-          "expected": "齐全 1 · 过期 1 · 空窗 9",
+          "expected": "重点跟踪",
           "ok": true,
           "actual": "present"
         },
         {
           "kind": "text",
-          "expected": "目录最新文件时间",
+          "expected": "机器人研报样例",
           "ok": true,
           "actual": "present"
         },
         {
           "kind": "text",
-          "expected": "A股宽基研报样例",
+          "expected": "恒生科技研报样例",
           "ok": true,
           "actual": "present"
         },
         {
           "kind": "text",
-          "expected": "银发经济",
+          "expected": "其他齐全板块",
+          "ok": true,
+          "actual": "present"
+        },
+        {
+          "kind": "text",
+          "expected": "待补齐：过期 1 · 空窗 7",
           "ok": true,
           "actual": "present"
         },
         {
           "kind": "default_home",
-          "expected": "默认显示 11 张研报卡和两个顶层页签",
+          "expected": "默认展开两张重点研报，仅近期同步显示新角标，待补齐折叠",
           "ok": true,
           "actual": true
         },
@@ -890,8 +896,8 @@
           "actual": true
         },
         {
-          "kind": "report_filter",
-          "expected": "过期筛选只显示过期样例",
+          "kind": "report_pending",
+          "expected": "展开待补齐可见过期和空窗，过期详情无来源时按钮置灰",
           "ok": true,
           "actual": true
         },
