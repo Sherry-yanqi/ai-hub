@@ -10,7 +10,8 @@ import ssl
 
 RESEARCH_ROOT = Path("/home/lixianrui/repos/investment-research-system")
 ENV_FILE = Path("/home/lixianrui/vault/.env")
-MAX_FILE_CHARS = 1200
+MAX_FILE_CHARS = 15000
+MAX_MAIL_CHARS = 120000
 SECTIONS = (
     ("海外前沿", ("frontier",)),
     ("投研与线索", ("reports/incoming", "clues/bilibili")),
@@ -35,7 +36,10 @@ def build_digest(now):
                 entries.append(f"{path.relative_to(RESEARCH_ROOT)}\n{excerpt.strip()}")
         has_updates = has_updates or bool(entries)
         sections.append("\n\n".join([heading, *entries]))
-    return "\n\n".join(sections) if has_updates else ""
+    body = "\n\n".join(sections) if has_updates else ""
+    if len(body) > MAX_MAIL_CHARS:
+        return body[:MAX_MAIL_CHARS - 1].rstrip() + "…"
+    return body
 
 
 def send_digest(subject, body):
