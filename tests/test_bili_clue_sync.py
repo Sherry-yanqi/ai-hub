@@ -3,7 +3,10 @@ from datetime import datetime, timedelta, timezone
 import io
 import json
 from pathlib import Path
+import runpy
+import subprocess
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -14,6 +17,117 @@ BVS = [f"BV123456789{i}" for i in range(5)]
 
 
 class BiliClueSyncTests(unittest.TestCase):
+    def setUp(self):
+        cloud_asr = patch.object(sync, "CLOUD_ASR", Path("/nonexistent-bili-asr"))
+        cloud_asr.start()
+        self.addCleanup(cloud_asr.stop)
+
+    def test_paid_video_is_skipped_and_free_videos_use_subtitles_or_local_asr(self):
+        with TemporaryDirectory() as tmp:
+            state = Path(tmp) / "seen.json"
+            directory = Path(tmp) / "clues"
+            cached = {"status": "no_subtitle", "title": "旧记录", "published": "2026-12-12"}
+            state.write_text(json.dumps({BVS[0]: cached}))
+            free = {"title": "免费视频", "upload_date": "20261212"}
+            with (
+                patch.dict("os.environ", {
+                    "BILI_SEEN_FILE": str(state),
+                    "BILI_CLUE_OUTPUT_DIR": str(directory),
+                    "CLUE_LLM_API_KEY": "mock-key",
+                    "BILI2TEXT_CMD": "local-asr",
+                }, clear=True),
+                patch.object(sync, "discover", return_value=[{"id": bv} for bv in BVS[:3]]),
+                patch.object(sync, "transcript_and_metadata", side_effect=[
+                    ("", free), sync.PaidVideo(), ("字幕稿", free),
+                ]) as check,
+                patch.object(sync, "transcribe_fallback", return_value="本地稿") as fallback,
+                patch.object(sync, "summarize", return_value="摘要") as summarize,
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                self.assertEqual(sync.main([]), 0)
+                self.assertEqual(sync.main([]), 0)
+                self.assertEqual(check.call_count, 3)
+                fallback.assert_called_once()
+                self.assertEqual(fallback.call_args.args[0], BVS[0])
+                self.assertEqual([call.args[1] for call in summarize.call_args_list], ["本地稿", "字幕稿"])
+
+            self.assertEqual(sync.load_seen(state), {
+                BVS[0]: {"status": "processed"}, BVS[1]: {"status": "skipped_paid"},
+                BVS[2]: {"status": "processed"},
+            })
+            self.assertEqual(len(list(directory.glob("2026-12-12-*.md"))), 2)
+
+    def test_extractor_upgrades_subtitle_urls_and_blocks_paid_metadata(self):
+        class ExtractorError(Exception):
+            def __init__(self, message, *, expected):
+                super().__init__(message)
+                self.expected = expected
+
+        class BiliBiliIE:
+            def __init_subclass__(cls, *, plugin_name):
+                pass
+
+            def _download_json(self, url):
+                return url
+
+            def _search_json(self, start_pattern, string, name):
+                return string
+
+        plugin = Path(sync.__file__).parent / "yt_dlp_plugins/extractor/bili_clue.py"
+        with patch.dict("sys.modules", {
+            "yt_dlp.extractor.bilibili": SimpleNamespace(BiliBiliIE=BiliBiliIE),
+            "yt_dlp.utils": SimpleNamespace(ExtractorError=ExtractorError),
+        }):
+            extractor = runpy.run_path(str(plugin))["BiliClueIE"]()
+
+        for prefix in ("//", "http://", "https://"):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(
+                    extractor._download_json(prefix + "aisubtitle.hdslb.com/sample.json"),
+                    "https://aisubtitle.hdslb.com/sample.json",
+                )
+        free = {"videoData": {"is_upower_exclusive": False}}
+        self.assertIs(extractor._search_json("", free, "initial state"), free)
+        for paid in ({"is_upower_exclusive": True}, {"rights": {"ugc_pay": 1}}):
+            with self.subTest(paid=paid), self.assertRaisesRegex(ExtractorError, "BILI_CLUE_PAID_VIDEO"):
+                extractor._search_json("", {"videoData": paid}, "initial state")
+
+    def test_paid_extractor_error_is_distinct_from_other_failures(self):
+        for stderr, expected in [
+            ("ERROR: [BiliBili+BiliClue] 123: BILI_CLUE_PAID_VIDEO\n", sync.PaidVideo),
+            ("ERROR: Unable to download JSON metadata", RuntimeError),
+        ]:
+            with (
+                self.subTest(stderr=stderr),
+                patch.object(sync.subprocess, "run", side_effect=subprocess.CalledProcessError(
+                    1, ["yt-dlp"], stderr=stderr,
+                )),
+                self.assertRaises(expected),
+            ):
+                sync.yt_dlp(sync.video_url(BVS[0]))
+
+    def test_cloud_fallback_downloads_audio_and_uses_the_local_model(self):
+        with TemporaryDirectory() as tmp:
+            cloud = Path(tmp)
+            workdir = cloud / "work"
+            model = cloud / "models/large-v3-turbo"
+            model.mkdir(parents=True)
+            with (
+                patch.dict("os.environ", {}, clear=True),
+                patch.object(sync, "CLOUD_ASR", cloud),
+                patch.object(sync, "yt_dlp") as download,
+                patch.object(sync, "run_command", return_value="本地稿\n") as command,
+            ):
+                self.assertEqual(sync.transcribe_fallback(BVS[0], workdir), "本地稿")
+            download.assert_called_once_with(
+                "--no-playlist", "-f", "bestaudio", "-o", str(workdir / "audio"),
+                sync.video_url(BVS[0]), timeout=900,
+            )
+            argv = command.call_args.args[0]
+            self.assertEqual(argv[0], str(cloud / ".venv/bin/python"))
+            self.assertEqual(argv[-2:], [str(model), str(workdir / "audio")])
+            self.assertIn("local_files_only=True", argv[2])
+
     def test_pending_skips_seen_and_duplicates(self):
         entries = [{"id": bv} for bv in [BVS[0], BVS[1], BVS[1], *BVS[2:]]]
         self.assertEqual(
