@@ -19,6 +19,8 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 
+# 云电脑现有的本地模型和虚拟环境。
+CLOUD_ASR = Path("/workspace/reports/bili-nosub-trial-20261214")
 VAULT = Path("/home/lixianrui/vault")
 SCAN_LIMIT = 10
 SUMMARY_LIMIT = 2
@@ -38,6 +40,10 @@ def video_url(bv):
     return f"https://www.bilibili.com/video/{bv}"
 
 
+class PaidVideo(Exception):
+    pass
+
+
 def run_command(command, timeout, **kwargs):
     try:
         return subprocess.run(
@@ -45,15 +51,25 @@ def run_command(command, timeout, **kwargs):
             text=True, encoding="utf-8", check=True, timeout=timeout, **kwargs,
         ).stdout
     except (OSError, subprocess.SubprocessError) as exc:
+        if (isinstance(exc, subprocess.CalledProcessError)
+                and Path(command[0]).name == "yt-dlp"
+                and re.search(r"(?m)^ERROR: .*: BILI_CLUE_PAID_VIDEO$", exc.stderr or "")):
+            raise PaidVideo from None
         raise RuntimeError(f"{Path(command[0]).name} 执行失败（{type(exc).__name__}）") from None
 
 
-def yt_dlp(*args):
-    command = ["yt-dlp", "--ignore-config", "--no-cache-dir", "--socket-timeout", "15",
-               "--retries", "0", "--extractor-retries", "0"]
+def yt_dlp(*args, timeout=90):
+    cloud_yt_dlp = CLOUD_ASR / ".venv/bin/yt-dlp"
+    executable = str(cloud_yt_dlp) if cloud_yt_dlp.is_file() else "yt-dlp"
+    plugin_root = Path(__file__).resolve().parent.parent
+    command = [
+        executable, "--no-plugin-dirs", "--plugin-dirs", str(plugin_root),
+        "--ignore-config", "--no-cache-dir", "--socket-timeout", "15",
+        "--retries", "0", "--extractor-retries", "0",
+    ]
     if cookies := os.environ.get("BILI_COOKIES_FILE"):
         command.extend(["--cookies", cookies])
-    return run_command([*command, *args], timeout=90)
+    return run_command([*command, *args], timeout=timeout)
 
 
 def discover(uid):
@@ -64,10 +80,11 @@ def discover(uid):
     return payload["entries"][:SCAN_LIMIT]
 
 
-def pending_videos(entries, seen, now):
+def pending_videos(entries, seen, now, local_asr=False):
     known = set(seen)
     for bv, record in tuple(seen.items()):
-        if (record["status"] == "pending_subtitle"
+        if (local_asr and record["status"] in ("pending_subtitle", "no_subtitle")) or (
+                record["status"] == "pending_subtitle"
                 and now - datetime.fromisoformat(record["first_seen"]) >= SUBTITLE_RECHECK):
             yield {"id": bv, **record}
     for entry in entries:
@@ -127,12 +144,31 @@ def transcript_and_metadata(bv, workdir, languages=("ai-zh", "zh-CN")):
 
 
 def transcribe_fallback(bv, workdir):
-    """保留手动调用的本地转写钩子。"""
+    """用本地模型转写音频，或调用已有的自定义转写命令。"""
     custom_command = os.environ.get("BILI2TEXT_CMD")
     command = shlex.split(custom_command) if custom_command else [
         "bili2text", "tx", "--provider", "whisper", "--model", "tiny",
         "--workspace", str(workdir),
     ]
+    model = CLOUD_ASR / "models/large-v3-turbo"
+    if not custom_command and model.is_dir():
+        yt_dlp("--no-playlist", "-f", "bestaudio", "-o", str(workdir / "audio"),
+               video_url(bv), timeout=900)
+        command = [
+            str(CLOUD_ASR / ".venv/bin/python"), "-c",
+            "import sys\n"
+            "from faster_whisper import WhisperModel\n"
+            "model = WhisperModel(sys.argv[1], device='cpu', compute_type='int8', "
+            "cpu_threads=2, local_files_only=True)\n"
+            "segments, _ = model.transcribe(sys.argv[2], language='zh', vad_filter=True)\n"
+            "for segment in segments:\n"
+            "    print(segment.text.strip())\n",
+            str(model), str(workdir / "audio"),
+        ]
+        transcript = run_command(command, 1800, cwd=workdir).strip()
+        if not transcript:
+            raise ValueError("转写未生成文字稿")
+        return transcript
     if not command:
         raise ValueError("BILI2TEXT_CMD 为空")
     env = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", B2T_KEEP_VIDEO="0")
@@ -223,7 +259,7 @@ def load_seen(path):
         history = {bv: {"status": "processed"} for bv in history}
     if not isinstance(history, dict) or any(
         not BV_PATTERN.fullmatch(bv) or not isinstance(record, dict)
-        or record.get("status") not in ("processed", "pending_subtitle", "no_subtitle")
+        or record.get("status") not in ("processed", "pending_subtitle", "no_subtitle", "skipped_paid")
         for bv, record in history.items()
     ):
         raise ValueError("状态文件格式错误")
@@ -269,17 +305,32 @@ def main(argv=None):
         seen = load_seen(state)
         now = datetime.now(timezone.utc)
         summarized = 0
-        for entry in pending_videos(discover(uid), seen, now):
+        local_asr = bool(os.environ.get("BILI2TEXT_CMD")) or (
+            (CLOUD_ASR / ".venv/bin/python").is_file()
+            and (CLOUD_ASR / "models/large-v3-turbo").is_dir()
+        )
+        for entry in pending_videos(discover(uid), seen, now, local_asr):
             bv = entry["id"]
             previous = seen.get(bv)
             # Recover when the previous run saved the clue before updating state.
             if any(path.is_file() for path in directory.glob(f"????-??-??-{bv}-*.md")):
                 record = {"status": "processed"}
             else:
-                with tempfile.TemporaryDirectory(prefix="bili-clue-") as tmp:
-                    languages = ("ai-zh",) if previous else ("ai-zh", "zh-CN")
-                    transcript, info = transcript_and_metadata(bv, Path(tmp), languages)
-                if transcript and summarized >= SUMMARY_LIMIT:
+                try:
+                    with tempfile.TemporaryDirectory(prefix="bili-clue-") as tmp:
+                        languages = ("ai-zh",) if previous and not local_asr else ("ai-zh", "zh-CN")
+                        transcript, info = transcript_and_metadata(bv, Path(tmp), languages)
+                        if transcript or local_asr:
+                            if summarized >= SUMMARY_LIMIT:
+                                continue
+                            if not transcript:
+                                transcript = transcribe_fallback(bv, Path(tmp))
+                except PaidVideo:
+                    seen[bv] = {"status": "skipped_paid"}
+                    if previous:
+                        update_subtitle_queue(directory, bv, {**previous, "status": "skipped_paid"})
+                    atomic_write(state, json.dumps(seen, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+                    print(f"{bv} skipped_paid")
                     continue
                 title = " ".join((info.get("title") or entry["title"]).split())
                 if info.get("timestamp") is not None or info.get("upload_date"):
@@ -298,7 +349,7 @@ def main(argv=None):
                         "title": title,
                         "published": published,
                     }
-            if previous or record["status"] != "processed":
+            if previous or record["status"] in ("pending_subtitle", "no_subtitle"):
                 update_subtitle_queue(directory, bv, {**(previous or record), "status": record["status"]})
             seen[bv] = record
             atomic_write(state, json.dumps(seen, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
