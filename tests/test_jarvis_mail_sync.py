@@ -29,7 +29,7 @@ class JarvisMailSyncTests(unittest.TestCase):
         os.utime(path, (timestamp, timestamp))
 
     def test_dry_run_groups_recent_markdown_and_limits_each_file(self):
-        self.write_file("frontier/recent.md", "前" * sync.MAX_FILE_CHARS + "尾")
+        self.write_file("frontier/recent.md", "前" * 15000 + "尾")
         self.write_file("reports/incoming/report.md", "投研摘要", age_seconds=86400)
         self.write_file("clues/bilibili/NO_SUBTITLE_QUEUE.md", "待补字幕")
         self.write_file("frontier/old.md", "旧记录", age_seconds=86401)
@@ -43,11 +43,23 @@ class JarvisMailSyncTests(unittest.TestCase):
         self.assertEqual(
             output.getvalue(),
             "[Jarvis-Sync] 2026-12-13\n\n海外前沿\n\nfrontier/recent.md\n"
-            + "前" * sync.MAX_FILE_CHARS
+            + "前" * 15000
             + "…\n\n投研与线索\n\nreports/incoming/report.md\n投研摘要"
             "\n\nclues/bilibili/NO_SUBTITLE_QUEUE.md\n待补字幕\n",
         )
         self.smtp.assert_not_called()
+
+    def test_digest_limits_total_body_including_headings_and_paths(self):
+        for index in range(8):
+            self.write_file(f"frontier/{index}.md", "前" * 15000)
+        self.write_file("clues/bilibili/late.md", "待补字幕")
+
+        body = sync.build_digest(self.now)
+
+        self.assertEqual(len(body), 120000)
+        self.assertTrue(body.startswith("海外前沿\n\nfrontier/0.md\n"))
+        self.assertTrue(body.endswith("…"))
+        self.assertNotIn("clues/bilibili/late.md", body)
 
     def test_no_updates_exits_without_credentials_or_smtp(self):
         self.write_file("frontier/old.md", "旧记录", age_seconds=86401)
