@@ -42,10 +42,12 @@ def build_digest(now):
     return body
 
 
-def send_digest(subject, body):
-    required = ("JARVIS_SMTP_HOST", "JARVIS_SMTP_USER", "JARVIS_SMTP_PASS", "JARVIS_MAIL_TO")
+def send_digest(subject, body, *, recipient=None, env_file=None):
+    required = ("JARVIS_SMTP_HOST", "JARVIS_SMTP_USER", "JARVIS_SMTP_PASS")
+    if recipient is None:
+        required += ("JARVIS_MAIL_TO",)
     settings = {}
-    for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+    for line in (env_file or ENV_FILE).read_text(encoding="utf-8").splitlines():
         key, _, value = line.strip().removeprefix("export ").partition("=")
         key = key.strip()
         if key in (*required, "JARVIS_SMTP_PORT"):
@@ -65,7 +67,7 @@ def send_digest(subject, body):
     message = EmailMessage()
     message["Subject"] = subject
     message["From"] = settings["JARVIS_SMTP_USER"]
-    message["To"] = settings["JARVIS_MAIL_TO"]
+    message["To"] = recipient or settings["JARVIS_MAIL_TO"]
     message.set_content(body)
     with smtplib.SMTP_SSL(
         settings["JARVIS_SMTP_HOST"], port, timeout=30, context=ssl.create_default_context()
