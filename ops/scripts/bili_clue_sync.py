@@ -20,7 +20,12 @@ from urllib.request import Request, urlopen
 
 
 # 云电脑现有的本地模型和虚拟环境。
-CLOUD_ASR = Path("/workspace/reports/bili-nosub-trial-20261214")
+CLOUD_ASR = Path("/workspace/reports/funasr-trial-20261214")
+PARAFORMER_MODELS = (
+    "iic--speech_paraformer-large-vad-punc_asr_nat-zh-cn-16k-common-vocab8404-pytorch",
+    "iic--speech_fsmn_vad_zh-cn-16k-common-pytorch",
+    "iic--punc_ct-transformer_cn-en-common-vocab471067-large",
+)
 VAULT = Path("/home/lixianrui/vault")
 SCAN_LIMIT = 10
 SUMMARY_LIMIT = 2
@@ -143,32 +148,55 @@ def transcript_and_metadata(bv, workdir, languages=("ai-zh", "zh-CN")):
     return "", info
 
 
+def paraformer_models():
+    root = CLOUD_ASR / "models/modelscope/models"
+    return [root / name / "snapshots/master" for name in PARAFORMER_MODELS]
+
+
+def paraformer_available():
+    return (CLOUD_ASR / ".venv/bin/python").is_file() and all(
+        (model / "config.yaml").is_file() and (model / "model.pt").is_file()
+        for model in paraformer_models()
+    )
+
+
 def transcribe_fallback(bv, workdir):
-    """用本地模型转写音频，或调用已有的自定义转写命令。"""
+    """用云电脑本地 Paraformer 转写音频，或调用已有的自定义转写命令。"""
     custom_command = os.environ.get("BILI2TEXT_CMD")
-    command = shlex.split(custom_command) if custom_command else [
-        "bili2text", "tx", "--provider", "whisper", "--model", "tiny",
-        "--workspace", str(workdir),
-    ]
-    model = CLOUD_ASR / "models/large-v3-turbo"
-    if not custom_command and model.is_dir():
-        yt_dlp("--no-playlist", "-f", "bestaudio", "-o", str(workdir / "audio"),
+    if not custom_command:
+        if not paraformer_available():
+            raise RuntimeError("云电脑 Paraformer 环境不可用")
+        audio = workdir / "audio"
+        wav = workdir / "audio.wav"
+        yt_dlp("--no-playlist", "-f", "bestaudio", "-o", str(audio),
                video_url(bv), timeout=900)
+        run_command([
+            "ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(audio),
+            "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(wav),
+        ], 900)
         command = [
             str(CLOUD_ASR / ".venv/bin/python"), "-c",
-            "import sys\n"
-            "from faster_whisper import WhisperModel\n"
-            "model = WhisperModel(sys.argv[1], device='cpu', compute_type='int8', "
-            "cpu_threads=2, local_files_only=True)\n"
-            "segments, _ = model.transcribe(sys.argv[2], language='zh', vad_filter=True)\n"
-            "for segment in segments:\n"
-            "    print(segment.text.strip())\n",
-            str(model), str(workdir / "audio"),
+            """
+from contextlib import redirect_stdout
+import sys
+
+with redirect_stdout(sys.stderr):
+    from funasr import AutoModel
+
+    model = AutoModel(model=sys.argv[1], vad_model=sys.argv[2],
+                      punc_model=sys.argv[3], device="cpu", disable_update=True)
+    results = model.generate(input=sys.argv[4], batch_size_s=30)
+for item in results:
+    if text := item.get("text", "").strip():
+        print(text)
+""",
+            *(str(model) for model in paraformer_models()), str(wav),
         ]
         transcript = run_command(command, 1800, cwd=workdir).strip()
         if not transcript:
             raise ValueError("转写未生成文字稿")
         return transcript
+    command = shlex.split(custom_command)
     if not command:
         raise ValueError("BILI2TEXT_CMD 为空")
     env = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", B2T_KEEP_VIDEO="0")
@@ -179,7 +207,7 @@ def transcribe_fallback(bv, workdir):
     for path in sorted(workdir.rglob("*.txt")):
         if path.name != "cookies.txt" and (transcript := path.read_text(encoding="utf-8-sig").strip()):
             return transcript
-    if custom_command and output.strip():
+    if output.strip():
         return output.strip()
     raise ValueError("转写未生成文字稿")
 
@@ -305,10 +333,7 @@ def main(argv=None):
         seen = load_seen(state)
         now = datetime.now(timezone.utc)
         summarized = 0
-        local_asr = bool(os.environ.get("BILI2TEXT_CMD")) or (
-            (CLOUD_ASR / ".venv/bin/python").is_file()
-            and (CLOUD_ASR / "models/large-v3-turbo").is_dir()
-        )
+        local_asr = bool(os.environ.get("BILI2TEXT_CMD")) or paraformer_available()
         for entry in pending_videos(discover(uid), seen, now, local_asr):
             bv = entry["id"]
             previous = seen.get(bv)

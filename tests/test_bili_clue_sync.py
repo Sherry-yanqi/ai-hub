@@ -110,23 +110,41 @@ class BiliClueSyncTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             cloud = Path(tmp)
             workdir = cloud / "work"
-            model = cloud / "models/large-v3-turbo"
-            model.mkdir(parents=True)
             with (
                 patch.dict("os.environ", {}, clear=True),
                 patch.object(sync, "CLOUD_ASR", cloud),
                 patch.object(sync, "yt_dlp") as download,
-                patch.object(sync, "run_command", return_value="本地稿\n") as command,
+                patch.object(sync, "run_command", side_effect=["", "本地稿\n"]) as command,
             ):
+                python = cloud / ".venv/bin/python"
+                python.parent.mkdir(parents=True)
+                python.touch()
+                models = sync.paraformer_models()
+                for model in models:
+                    model.mkdir(parents=True)
+                    (model / "config.yaml").touch()
+                for model in models[:-1]:
+                    (model / "model.pt").touch()
+
+                with self.assertRaisesRegex(RuntimeError, "Paraformer 环境不可用"):
+                    sync.transcribe_fallback(BVS[0], workdir)
+                download.assert_not_called()
+                command.assert_not_called()
+
+                (models[-1] / "model.pt").touch()
                 self.assertEqual(sync.transcribe_fallback(BVS[0], workdir), "本地稿")
+
             download.assert_called_once_with(
                 "--no-playlist", "-f", "bestaudio", "-o", str(workdir / "audio"),
                 sync.video_url(BVS[0]), timeout=900,
             )
-            argv = command.call_args.args[0]
-            self.assertEqual(argv[0], str(cloud / ".venv/bin/python"))
-            self.assertEqual(argv[-2:], [str(model), str(workdir / "audio")])
-            self.assertIn("local_files_only=True", argv[2])
+            conversion, inference = command.call_args_list
+            self.assertEqual(conversion.args[0][0], "ffmpeg")
+            self.assertEqual(conversion.args[0][-1], str(workdir / "audio.wav"))
+            argv = inference.args[0]
+            self.assertEqual(argv[0], str(python))
+            self.assertEqual(argv[3:], [*map(str, models), str(workdir / "audio.wav")])
+            self.assertEqual(inference.kwargs["cwd"], workdir)
 
     def test_pending_skips_seen_and_duplicates(self):
         entries = [{"id": bv} for bv in [BVS[0], BVS[1], BVS[1], *BVS[2:]]]
