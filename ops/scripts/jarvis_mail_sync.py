@@ -11,7 +11,7 @@ import ssl
 RESEARCH_ROOT = Path("/home/lixianrui/repos/investment-research-system")
 ENV_FILE = Path("/home/lixianrui/vault/.env")
 MAX_FILE_CHARS = 15000
-MAX_MAIL_CHARS = 120000
+MAX_MAIL_BYTES = 80 * 1024
 SECTIONS = (
     ("海外前沿", ("frontier",)),
     ("投研与线索", ("reports/incoming", "clues/bilibili")),
@@ -35,11 +35,25 @@ def build_digest(now):
                     excerpt = excerpt[:MAX_FILE_CHARS].rstrip() + "…"
                 entries.append(f"{path.relative_to(RESEARCH_ROOT)}\n{excerpt.strip()}")
         has_updates = has_updates or bool(entries)
-        sections.append("\n\n".join([heading, *entries]))
-    body = "\n\n".join(sections) if has_updates else ""
-    if len(body) > MAX_MAIL_CHARS:
-        return body[:MAX_MAIL_CHARS - 1].rstrip() + "…"
-    return body
+        sections.extend([heading, *entries])
+    return "\n\n".join(sections) if has_updates else ""
+
+
+def batches(body):
+    # Prefer paragraph boundaries. Reserve the final newline added by set_content.
+    data = body.encode("utf-8")
+    start = 0
+    while start < len(data):
+        end = min(start + MAX_MAIL_BYTES - 1, len(data))
+        if end < len(data):
+            boundary = data.rfind(b"\n\n", start, end)
+            if boundary > start:
+                end = boundary + 2
+            else:
+                while data[end] & 0xc0 == 0x80:
+                    end -= 1
+        yield data[start:end].decode("utf-8")
+        start = end
 
 
 def send_digest(subject, body, *, recipient=None, env_file=None):
@@ -86,10 +100,13 @@ def main(argv=None):
     if not body:
         return
     subject = f"[Jarvis-Sync] {now:%Y-%m-%d}"
-    if args.dry_run:
-        print(f"{subject}\n\n{body}")
-    else:
-        send_digest(subject, body)
+    parts = list(batches(body))
+    for index, part in enumerate(parts, 1):
+        label = subject if len(parts) == 1 else f"{subject} ({index}/{len(parts)})"
+        if args.dry_run:
+            print(f"{label}\n\n{part}")
+        else:
+            send_digest(label, part)
 
 
 if __name__ == "__main__":
