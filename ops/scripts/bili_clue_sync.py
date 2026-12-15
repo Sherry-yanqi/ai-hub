@@ -27,8 +27,6 @@ PARAFORMER_MODELS = (
     "iic--punc_ct-transformer_cn-en-common-vocab471067-large",
 )
 VAULT = Path("/home/lixianrui/vault")
-SCAN_LIMIT = 10
-SUMMARY_LIMIT = 2
 SUBTITLE_RECHECK = timedelta(hours=24)
 DEFAULT_UID = "3690971281754188"
 DEFAULT_OUTPUT = "/home/lixianrui/repos/investment-research-system/clues/bilibili/"
@@ -79,10 +77,10 @@ def yt_dlp(*args, timeout=90):
 
 def discover(uid):
     payload = json.loads(yt_dlp(
-        "--flat-playlist", "--playlist-end", str(SCAN_LIMIT), "--dump-single-json",
+        "--flat-playlist", "--dump-single-json",
         f"https://space.bilibili.com/{uid}/video",
     ))
-    return payload["entries"][:SCAN_LIMIT]
+    return payload["entries"]
 
 
 def pending_videos(entries, seen, now, local_asr=False):
@@ -323,7 +321,7 @@ def main(argv=None):
     state = Path(os.environ.get("BILI_SEEN_FILE", VAULT / "data/bili_seen.json"))
     directory = Path(os.environ.get("BILI_CLUE_OUTPUT_DIR", DEFAULT_OUTPUT))
     if args.dry_run:
-        print(f"dry-run: UID={uid}，检查最新 {SCAN_LIMIT} 条，最多总结 {SUMMARY_LIMIT} 条")
+        print(f"dry-run: UID={uid}，检查空间全部视频，总结符合条件的待处理视频")
         print(f"状态文件 {state}\n线索目录 {directory}")
         return 0
     api_key = os.environ.get("CLUE_LLM_API_KEY")
@@ -332,7 +330,6 @@ def main(argv=None):
     try:
         seen = load_seen(state)
         now = datetime.now(timezone.utc)
-        summarized = 0
         local_asr = bool(os.environ.get("BILI2TEXT_CMD")) or paraformer_available()
         for entry in pending_videos(discover(uid), seen, now, local_asr):
             bv = entry["id"]
@@ -345,11 +342,8 @@ def main(argv=None):
                     with tempfile.TemporaryDirectory(prefix="bili-clue-") as tmp:
                         languages = ("ai-zh",) if previous and not local_asr else ("ai-zh", "zh-CN")
                         transcript, info = transcript_and_metadata(bv, Path(tmp), languages)
-                        if transcript or local_asr:
-                            if summarized >= SUMMARY_LIMIT:
-                                continue
-                            if not transcript:
-                                transcript = transcribe_fallback(bv, Path(tmp))
+                        if not transcript and local_asr:
+                            transcript = transcribe_fallback(bv, Path(tmp))
                 except PaidVideo:
                     seen[bv] = {"status": "skipped_paid"}
                     if previous:
@@ -363,7 +357,6 @@ def main(argv=None):
                 else:
                     published = entry.get("published") or publication_date(entry)
                 if transcript:
-                    summarized += 1
                     body = summarize(title, transcript, api_key)
                     save_clue(directory, bv, title, published, body)
                     record = {"status": "processed"}

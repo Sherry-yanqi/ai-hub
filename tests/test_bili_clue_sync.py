@@ -146,6 +146,12 @@ class BiliClueSyncTests(unittest.TestCase):
             self.assertEqual(argv[3:], [*map(str, models), str(workdir / "audio.wav")])
             self.assertEqual(inference.kwargs["cwd"], workdir)
 
+    def test_discover_returns_all_entries_beyond_ten(self):
+        entries = [{"id": f"BV{i:010d}"} for i in range(12)]
+        with patch.object(sync, "yt_dlp", return_value=json.dumps({"entries": entries})) as fetch:
+            self.assertEqual(sync.discover("123"), entries)
+        self.assertNotIn("--playlist-end", fetch.call_args.args)
+
     def test_pending_skips_seen_and_duplicates(self):
         entries = [{"id": bv} for bv in [BVS[0], BVS[1], BVS[1], *BVS[2:]]]
         self.assertEqual(
@@ -202,7 +208,7 @@ class BiliClueSyncTests(unittest.TestCase):
             self.assertTrue(content.endswith(body + "\n"))
             self.assertEqual(json.loads(state.read_text()), {BVS[0]: {"status": "processed"}})
 
-    def test_no_subtitles_do_not_consume_summary_slots_and_are_rechecked_once(self):
+    def test_videos_without_subtitles_are_rechecked_once(self):
         with TemporaryDirectory() as tmp:
             state = Path(tmp) / "seen.json"
             directory = Path(tmp) / "clues"
@@ -268,7 +274,7 @@ class BiliClueSyncTests(unittest.TestCase):
                 self.assertEqual(summarize.call_count, 3)
                 run_command.assert_not_called()
 
-    def test_subtitle_checks_continue_after_summary_quota_is_reached(self):
+    def test_all_three_subtitled_videos_are_summarized_and_others_queued(self):
         with TemporaryDirectory() as tmp:
             state = Path(tmp) / "seen.json"
             directory = Path(tmp) / "clues"
@@ -294,7 +300,7 @@ class BiliClueSyncTests(unittest.TestCase):
                 self.assertEqual([call.args[0] for call in check.call_args_list], BVS)
                 self.assertEqual(
                     [call.args[0] for call in summarize.call_args_list],
-                    [f"样例 {bv}" for bv in BVS[:2]],
+                    [f"样例 {bv}" for bv in BVS[:3]],
                 )
                 fallback.assert_not_called()
 
@@ -302,6 +308,7 @@ class BiliClueSyncTests(unittest.TestCase):
             self.assertEqual({bv: record["status"] for bv, record in seen.items()}, {
                 BVS[0]: "processed",
                 BVS[1]: "processed",
+                BVS[2]: "processed",
                 BVS[3]: "pending_subtitle",
                 BVS[4]: "pending_subtitle",
             })
