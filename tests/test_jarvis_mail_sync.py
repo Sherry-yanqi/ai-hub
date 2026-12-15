@@ -56,10 +56,21 @@ class JarvisMailSyncTests(unittest.TestCase):
 
         body = sync.build_digest(self.now)
 
-        self.assertEqual(len(body), 120000)
-        self.assertTrue(body.startswith("海外前沿\n\nfrontier/0.md\n"))
-        self.assertTrue(body.endswith("…"))
-        self.assertNotIn("clues/bilibili/late.md", body)
+        with patch.object(sync, "send_digest") as send:
+            sync.main([])
+        parts = [call.args[1] for call in send.call_args_list]
+        self.assertGreater(len(parts), 1)
+        self.assertEqual("".join(parts), body)
+        self.assertTrue(body.endswith("待补字幕"))
+        for i, call in enumerate(send.call_args_list, 1):
+            self.assertEqual(call.args[0], f"[Jarvis-Sync] 2026-12-13 ({i}/{len(parts)})")
+            self.assertLessEqual(len(call.args[1].encode()), 80 * 1024)
+
+    def test_long_unbroken_unicode_paragraph(self):
+        body = "视频🎬" * 20000
+        parts = list(sync.batches(body))
+        self.assertEqual("".join(parts), body)
+        self.assertTrue(all(len(part.encode()) <= 80 * 1024 for part in parts))
 
     def test_no_updates_exits_without_credentials_or_smtp(self):
         self.write_file("frontier/old.md", "旧记录", age_seconds=86401)

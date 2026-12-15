@@ -6,6 +6,7 @@
 
 import argparse
 from datetime import date, datetime, timedelta, timezone
+import fcntl
 import html
 import json
 import os
@@ -27,6 +28,7 @@ PARAFORMER_MODELS = (
     "iic--punc_ct-transformer_cn-en-common-vocab471067-large",
 )
 VAULT = Path("/home/lixianrui/vault")
+WINDOW = timedelta(hours=48)
 SUBTITLE_RECHECK = timedelta(hours=24)
 DEFAULT_UID = "3690971281754188"
 DEFAULT_OUTPUT = "/home/lixianrui/repos/investment-research-system/clues/bilibili/"
@@ -83,9 +85,16 @@ def discover(uid):
     return payload["entries"]
 
 
+def recent(timestamp, now):
+    return (type(timestamp) in (float, int)
+            and (now - WINDOW).timestamp() <= timestamp <= now.timestamp())
+
+
 def pending_videos(entries, seen, now, local_asr=False):
     known = set(seen)
     for bv, record in tuple(seen.items()):
+        if record.get("timestamp") is not None and not recent(record["timestamp"], now):
+            continue
         if (local_asr and record["status"] in ("pending_subtitle", "no_subtitle")) or (
                 record["status"] == "pending_subtitle"
                 and now - datetime.fromisoformat(record["first_seen"]) >= SUBTITLE_RECHECK):
@@ -93,6 +102,8 @@ def pending_videos(entries, seen, now, local_asr=False):
     for entry in entries:
         bv = entry.get("id", "") if entry else ""
         if isinstance(bv, str) and BV_PATTERN.fullmatch(bv) and bv not in known:
+            if entry.get("timestamp") is not None and not recent(entry["timestamp"], now):
+                continue
             known.add(bv)
             yield entry
 
@@ -321,12 +332,27 @@ def main(argv=None):
     state = Path(os.environ.get("BILI_SEEN_FILE", VAULT / "data/bili_seen.json"))
     directory = Path(os.environ.get("BILI_CLUE_OUTPUT_DIR", DEFAULT_OUTPUT))
     if args.dry_run:
-        print(f"dry-run: UID={uid}，检查空间全部视频，总结符合条件的待处理视频")
+        print(f"dry-run: UID={uid}，仅处理过去 48 小时发布的待处理视频，无条数上限")
         print(f"状态文件 {state}\n线索目录 {directory}")
         return 0
     api_key = os.environ.get("CLUE_LLM_API_KEY")
     if not api_key:
         parser.error("请配置已授权且有剩余额度的 CLUE_LLM_API_KEY")
+    try:
+        state.parent.mkdir(parents=True, exist_ok=True)
+        with (state.parent / "bili_clue_sync.lock").open("a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                print("上一轮仍在运行，跳过本轮")
+                return 0
+            return sync_videos(uid, state, directory, api_key)
+    except OSError as exc:
+        print(f"同步锁不可用（{type(exc).__name__}）", file=sys.stderr)
+        return 1
+
+
+def sync_videos(uid, state, directory, api_key):
     try:
         seen = load_seen(state)
         now = datetime.now(timezone.utc)
@@ -342,6 +368,13 @@ def main(argv=None):
                     with tempfile.TemporaryDirectory(prefix="bili-clue-") as tmp:
                         languages = ("ai-zh",) if previous and not local_asr else ("ai-zh", "zh-CN")
                         transcript, info = transcript_and_metadata(bv, Path(tmp), languages)
+                        # Flat playlist entries and legacy queue records may lack a timestamp.
+                        timestamp = info.get("timestamp")
+                        if timestamp is None:
+                            timestamp = entry.get("timestamp")
+                        if not recent(timestamp, now):
+                            print(f"{bv} 跳过：发布时间缺失或超出窗口")
+                            continue
                         if not transcript and local_asr:
                             transcript = transcribe_fallback(bv, Path(tmp))
                 except PaidVideo:
@@ -352,10 +385,7 @@ def main(argv=None):
                     print(f"{bv} skipped_paid")
                     continue
                 title = " ".join((info.get("title") or entry["title"]).split())
-                if info.get("timestamp") is not None or info.get("upload_date"):
-                    published = publication_date(info)
-                else:
-                    published = entry.get("published") or publication_date(entry)
+                published = publication_date({"timestamp": timestamp})
                 if transcript:
                     body = summarize(title, transcript, api_key)
                     save_clue(directory, bv, title, published, body)
@@ -366,6 +396,7 @@ def main(argv=None):
                         "first_seen": previous["first_seen"] if previous else now.isoformat(),
                         "title": title,
                         "published": published,
+                        "timestamp": timestamp,
                     }
             if previous or record["status"] in ("pending_subtitle", "no_subtitle"):
                 update_subtitle_queue(directory, bv, {**(previous or record), "status": record["status"]})

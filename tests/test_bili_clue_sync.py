@@ -13,14 +13,58 @@ from unittest.mock import patch
 from ops.scripts import bili_clue_sync as sync
 
 
+NOW = datetime(2026, 12, 13, tzinfo=timezone.utc)
+PUBLISHED = (NOW - timedelta(hours=16)).timestamp()
 BVS = [f"BV123456789{i}" for i in range(5)]
 
 
 class BiliClueSyncTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(sync, "datetime", wraps=datetime)).now.return_value = NOW
         cloud_asr = patch.object(sync, "CLOUD_ASR", Path("/nonexistent-bili-asr"))
         cloud_asr.start()
         self.addCleanup(cloud_asr.stop)
+
+    def test_window_applies_to_playlist_queue_and_detail_before_asr(self):
+        cutoff = (NOW - timedelta(hours=48)).timestamp()
+        entries = [{"id": bv, "timestamp": ts} for bv, ts in zip(
+            BVS, [cutoff, cutoff - 1, NOW.timestamp() + 1, None, None])]
+        seen = {BVS[4]: {"status": "no_subtitle", "timestamp": cutoff - 1}}
+        self.assertEqual(list(sync.pending_videos(entries, seen, NOW, True)),
+                         [entries[0], entries[3]])
+        with TemporaryDirectory() as tmp, (
+            patch.object(sync, "discover", return_value=entries[:4])
+        ), patch.object(sync, "paraformer_available", return_value=True), patch.object(
+            sync, "transcript_and_metadata", side_effect=[
+                ("", {"timestamp": cutoff - 1}), ("", {"upload_date": "20261212"})]
+        ), patch.object(sync, "transcribe_fallback") as asr:
+            self.assertEqual(sync.sync_videos("1", Path(tmp)/"state", Path(tmp), "mock"), 0)
+            asr.assert_not_called()
+
+    def test_overlap_skips_and_failure_cleans_audio_then_releases_lock(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state = root / "seen.json"
+            def fail(bv, workdir):
+                (workdir / "audio.wav").touch()
+                raise RuntimeError("test")
+            with (
+                patch.dict("os.environ", {"BILI_SEEN_FILE": str(state),
+                    "BILI_CLUE_OUTPUT_DIR": tmp, "CLUE_LLM_API_KEY": "mock",
+                    "BILI2TEXT_CMD": "mock"}, clear=True),
+                patch.object(sync, "discover", return_value=[{"id": BVS[0]}]) as discover,
+                patch.object(sync, "transcript_and_metadata", return_value=("", {"timestamp": PUBLISHED})),
+                patch.object(sync, "transcribe_fallback", side_effect=fail) as asr,
+            ):
+                with (root / "bili_clue_sync.lock").open("a") as lock:
+                    sync.fcntl.flock(lock, sync.fcntl.LOCK_EX)
+                    self.assertEqual(sync.main([]), 0)
+                    discover.assert_not_called()
+                self.assertEqual(sync.main([]), 1)
+                self.assertFalse(asr.call_args.args[1].exists())
+                discover.return_value = []
+                self.assertEqual(sync.main([]), 0)
+                self.assertEqual(discover.call_count, 2)
 
     def test_paid_video_is_skipped_and_free_videos_use_subtitles_or_local_asr(self):
         with TemporaryDirectory() as tmp:
@@ -28,7 +72,7 @@ class BiliClueSyncTests(unittest.TestCase):
             directory = Path(tmp) / "clues"
             cached = {"status": "no_subtitle", "title": "旧记录", "published": "2026-12-12"}
             state.write_text(json.dumps({BVS[0]: cached}))
-            free = {"title": "免费视频", "upload_date": "20261212"}
+            free = {"title": "免费视频", "timestamp": PUBLISHED}
             with (
                 patch.dict("os.environ", {
                     "BILI_SEEN_FILE": str(state),
@@ -189,7 +233,7 @@ class BiliClueSyncTests(unittest.TestCase):
                 }, clear=True),
                 patch.object(sync, "discover", return_value=[{"id": BVS[0]}]),
                 patch.object(sync, "transcript_and_metadata", return_value=(
-                    "稿件", {"title": "产业 / 跟踪", "upload_date": "20261212"},
+                    "稿件", {"title": "产业 / 跟踪", "timestamp": PUBLISHED},
                 )),
                 patch.object(sync, "summarize", side_effect=[ValueError(), body]) as llm,
                 contextlib.redirect_stdout(io.StringIO()),
@@ -226,7 +270,7 @@ class BiliClueSyncTests(unittest.TestCase):
                     (workdir / "caption.ai-zh.json").write_text(
                         json.dumps({"body": [{"content": "稿件"}]}), encoding="utf-8",
                     )
-                return json.dumps({"title": f"样例 {bv}", "upload_date": "20261212"})
+                return json.dumps({"title": f"样例 {bv}", "timestamp": PUBLISHED})
 
             with (
                 patch.dict("os.environ", {
@@ -235,12 +279,13 @@ class BiliClueSyncTests(unittest.TestCase):
                     "CLUE_LLM_API_KEY": "mock-key",
                 }, clear=True),
                 patch.object(sync, "discover", return_value=[{"id": bv} for bv in BVS]) as discover,
-                patch.object(sync, "datetime", wraps=datetime) as clock,
+
                 patch.object(sync, "yt_dlp", side_effect=download_subtitles),
                 patch.object(sync, "run_command") as run_command,
                 patch.object(sync, "summarize", return_value="摘要") as summarize,
                 contextlib.redirect_stdout(io.StringIO()),
             ):
+                clock = sync.datetime
                 clock.now.return_value = first_seen
                 self.assertEqual(sync.main([]), 0)
                 self.assertEqual(summarize.call_count, 2)
@@ -280,7 +325,7 @@ class BiliClueSyncTests(unittest.TestCase):
             directory = Path(tmp) / "clues"
             results = [
                 ("稿件" if index < 3 else "", {
-                    "title": f"样例 {bv}", "upload_date": "20261212",
+                    "title": f"样例 {bv}", "timestamp": PUBLISHED,
                 })
                 for index, bv in enumerate(BVS)
             ]
