@@ -19,6 +19,10 @@ import tempfile
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.host_memory import require_host_memory
+
 
 # 云电脑现有的本地模型和虚拟环境。
 CLOUD_ASR = Path("/workspace/reports/funasr-trial-20261214")
@@ -179,6 +183,7 @@ def paraformer_models():
 
 
 def paraformer_available():
+    require_host_memory("Paraformer")
     return (CLOUD_ASR / ".venv/bin/python").is_file() and all(
         (model / "config.yaml").is_file() and (model / "model.pt").is_file()
         for model in paraformer_models()
@@ -385,6 +390,7 @@ def sync_videos(uid, state, directory, api_key):
             print(f"{bv} skipped_old")
 
         local_asr = bool(os.environ.get("BILI2TEXT_CMD")) or paraformer_available()
+        tmp_dir = os.environ.get("BILI_TMP_DIR") or None
         for entry in pending_videos(discover(uid), seen, now, local_asr, on_old=skip_old):
             bv = entry["id"]
             previous = seen.get(bv)
@@ -393,7 +399,7 @@ def sync_videos(uid, state, directory, api_key):
                 record = {"status": "processed"}
             else:
                 try:
-                    with tempfile.TemporaryDirectory(prefix="bili-clue-") as tmp:
+                    with tempfile.TemporaryDirectory(prefix="bili-clue-", dir=tmp_dir) as tmp:
                         languages = ("ai-zh",) if previous and not local_asr else ("ai-zh", "zh-CN")
                         transcript, info = transcript_and_metadata(bv, Path(tmp), languages)
                         # Flat playlist entries and legacy queue records may lack a timestamp.

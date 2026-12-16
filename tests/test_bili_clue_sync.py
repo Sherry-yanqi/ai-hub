@@ -18,8 +18,30 @@ PUBLISHED = (NOW - timedelta(hours=16)).timestamp()
 BVS = [f"BV123456789{i}" for i in range(5)]
 
 
+class ParaformerMemoryTests(unittest.TestCase):
+    def test_paraformer_rejects_small_host_before_model_lookup(self):
+        with (
+            patch.object(Path, "read_text", autospec=True, return_value="MemTotal: 1887437 kB\n") as read,
+            patch.object(Path, "is_file") as probe,
+            self.assertRaisesRegex(RuntimeError, "4 GiB.*Paraformer"),
+        ):
+            sync.paraformer_available()
+        self.assertEqual(read.call_args.args[0], Path("/proc/meminfo"))
+        probe.assert_not_called()
+
+    def test_paraformer_checks_models_at_threshold_and_without_procfs(self):
+        for info in ("MemTotal: 4194304 kB\nMemAvailable: 100 kB\n", FileNotFoundError()):
+            with (
+                self.subTest(info=info),
+                patch.object(Path, "read_text", side_effect=[info]),
+                patch.object(Path, "is_file", return_value=True),
+            ):
+                self.assertTrue(sync.paraformer_available())
+
+
 class BiliClueSyncTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(sync, "require_host_memory"))
         self.enterContext(patch.object(sync, "datetime", wraps=datetime)).now.return_value = NOW
         cloud_asr = patch.object(sync, "CLOUD_ASR", Path("/nonexistent-bili-asr"))
         cloud_asr.start()
@@ -77,13 +99,15 @@ class BiliClueSyncTests(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
             state = root / "seen.json"
+            audio_dir = root / "disk"
+            audio_dir.mkdir()
             def fail(bv, workdir):
                 (workdir / "audio.wav").touch()
                 raise RuntimeError("test")
             with (
                 patch.dict("os.environ", {"BILI_SEEN_FILE": str(state),
                     "BILI_CLUE_OUTPUT_DIR": tmp, "CLUE_LLM_API_KEY": "mock",
-                    "BILI2TEXT_CMD": "mock"}, clear=True),
+                    "BILI2TEXT_CMD": "mock", "BILI_TMP_DIR": str(audio_dir)}, clear=True),
                 patch.object(sync, "discover", return_value=[{"id": BVS[0]}]) as discover,
                 patch.object(sync, "transcript_and_metadata", return_value=("", {"timestamp": PUBLISHED})),
                 patch.object(sync, "transcribe_fallback", side_effect=fail) as asr,
@@ -93,6 +117,7 @@ class BiliClueSyncTests(unittest.TestCase):
                     self.assertEqual(sync.main([]), 0)
                     discover.assert_not_called()
                 self.assertEqual(sync.main([]), 1)
+                self.assertEqual(asr.call_args.args[1].parent, audio_dir)
                 self.assertFalse(asr.call_args.args[1].exists())
                 discover.return_value = []
                 self.assertEqual(sync.main([]), 0)

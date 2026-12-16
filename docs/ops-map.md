@@ -107,6 +107,8 @@
 - 仓库路径：`ops/scripts/pack_muse_handoff.py`、`ops/scripts/inbox_muse_pull.py`、`scripts/muse_outbox.py`、`scripts/muse_inbox.py`、`docs/muse-outbox.md`、`ops/docs/INBOX.md`、`skills/muse-last30days-research/SKILL.md`
 - 入口：`python3 ops/scripts/pack_muse_handoff.py`
 - 入口：`python3 ops/scripts/inbox_muse_pull.py`
+- 抓 X 前置检查使用云电脑私有机器路径 `/workspace/jarvis-gmail-bus/LESSONS.md`（仓外，存在性未知，复核到期日 2026-12-23）。
+- 错题本硬上限 30–50 行，严禁含密钥或个人身份信息（PII）。规则脚本化后即删除对应条目，绝不提交进公开仓。
 - 机器路径（约定，运行状态：未知，复核到期日 2026-12-11）：`/home/lixianrui/vault/inbox/muse`、`<VAULT_DIR>/muse/outbox.json`
 - 调度状态：主机 `.cache` 为空，crontab 无 `inbox_muse_pull.py` 行，主机实际在用的交接仓地址未核到。不得把公开仓 `Sherry-yanqi/muse-handoff` 写成主机已在拉取的交接仓。
 
