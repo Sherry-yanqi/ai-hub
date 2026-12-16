@@ -40,6 +40,38 @@ class BiliClueSyncTests(unittest.TestCase):
         ), patch.object(sync, "transcribe_fallback") as asr:
             self.assertEqual(sync.sync_videos("1", Path(tmp)/"state", Path(tmp), "mock"), 0)
             asr.assert_not_called()
+            self.assertEqual(sync.load_seen(Path(tmp) / "state"), {
+                bv: {"status": "skipped_old", "timestamp": cutoff - 1} for bv in BVS[:2]
+            })
+
+    def test_old_detail_is_persisted_and_not_fetched_again(self):
+        old = int((NOW - timedelta(hours=48, seconds=1)).timestamp())
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(sync, "discover", return_value=[{"id": BVS[0]}]),
+            patch.object(sync, "transcript_and_metadata", return_value=("", {"timestamp": old})) as fetch,
+        ):
+            state = Path(tmp) / "seen.json"
+            self.assertEqual(sync.sync_videos("1", state, Path(tmp), "mock"), 0)
+            fetch.assert_called_once()
+            self.assertEqual(sync.load_seen(state), {BVS[0]: {"status": "skipped_old", "timestamp": old}})
+            fetch.reset_mock()
+            self.assertEqual(sync.sync_videos("1", state, Path(tmp), "mock"), 0)
+            fetch.assert_not_called()
+
+    def test_missing_and_future_detail_remain_retryable(self):
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(sync, "discover", return_value=[{"id": bv} for bv in BVS[:2]]),
+            patch.object(sync, "transcript_and_metadata", side_effect=[
+                ("", {"timestamp": None}), ("", {"timestamp": NOW.timestamp() + 1})
+            ] * 2) as fetch,
+        ):
+            state = Path(tmp) / "seen.json"
+            for _ in range(2):
+                self.assertEqual(sync.sync_videos("1", state, Path(tmp), "mock"), 0)
+                self.assertFalse(state.exists())
+            self.assertEqual(fetch.call_count, 4)
 
     def test_overlap_skips_and_failure_cleans_audio_then_releases_lock(self):
         with TemporaryDirectory() as tmp:
@@ -190,11 +222,28 @@ class BiliClueSyncTests(unittest.TestCase):
             self.assertEqual(argv[3:], [*map(str, models), str(workdir / "audio.wav")])
             self.assertEqual(inference.kwargs["cwd"], workdir)
 
-    def test_discover_returns_all_entries_beyond_ten(self):
+    def test_discover_passes_default_and_configured_scan_limits(self):
         entries = [{"id": f"BV{i:010d}"} for i in range(12)]
-        with patch.object(sync, "yt_dlp", return_value=json.dumps({"entries": entries})) as fetch:
-            self.assertEqual(sync.discover("123"), entries)
-        self.assertNotIn("--playlist-end", fetch.call_args.args)
+        for env, expected in (({}, "50"), ({"BILI_SCAN_LIMIT": "23"}, "23")):
+            with (
+                self.subTest(limit=expected),
+                patch.dict("os.environ", env, clear=True),
+                patch.object(sync, "yt_dlp", return_value=json.dumps({"entries": entries})) as fetch,
+            ):
+                self.assertEqual(sync.discover("123"), entries)
+                args = fetch.call_args.args
+                self.assertEqual(args[args.index("--playlist-end") + 1], expected)
+
+    def test_invalid_scan_limit_does_not_start_download(self):
+        for value in ("0", "-1", "invalid"):
+            with (
+                self.subTest(value=value),
+                patch.dict("os.environ", {"BILI_SCAN_LIMIT": value}),
+                patch.object(sync, "yt_dlp") as fetch,
+            ):
+                with self.assertRaises(ValueError):
+                    sync.discover("123")
+                fetch.assert_not_called()
 
     def test_pending_skips_seen_and_duplicates(self):
         entries = [{"id": bv} for bv in [BVS[0], BVS[1], BVS[1], *BVS[2:]]]
