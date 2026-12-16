@@ -1,4 +1,5 @@
 import json
+from io import StringIO
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -6,7 +7,7 @@ import tempfile
 import time
 import unittest
 import urllib.error
-from subprocess import CompletedProcess
+from subprocess import CompletedProcess, TimeoutExpired
 from unittest.mock import MagicMock, patch
 
 import collect_status
@@ -163,6 +164,25 @@ class SyncVaultTests(unittest.TestCase):
 
 
 class ProbeTests(unittest.TestCase):
+    def test_failed_tracking_scan_is_unknown_and_only_logs_error_type(self):
+        for failure, kind in (
+            (OSError("private\ncredential"), "OSError"),
+            (TimeoutExpired("private", 2), "TimeoutExpired"),
+            (CompletedProcess(["git"], 1, "private.key", "credential"), "CalledProcessError"),
+        ):
+            with (
+                self.subTest(kind=kind),
+                patch.object(collect_status, "probe_webhook", return_value={"reason_code": "endpoint_unreachable"}),
+                patch.object(collect_status.subprocess, "run", side_effect=[CompletedProcess([], 0, ""), failure]),
+                patch("sys.stderr", new_callable=StringIO) as log,
+            ):
+                ops = collect_status.ops_status(None, root=Path("/nonexistent"))
+            self.assertIsNone(ops["security_clean"])
+            self.assertIsNone(ops["leaked_file_count"])
+            scan = next(item for item in ops["services"] if item["endpoint"] == "git-tree")
+            self.assertEqual(scan["status"], "unknown")
+            self.assertEqual(log.getvalue(), f"tracked file scan: {kind}\n")
+
     def test_http_error_crontab_line_and_container_name_are_not_accepted(self):
         def http_error(*_args, **_kwargs):
             raise urllib.error.HTTPError(

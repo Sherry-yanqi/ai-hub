@@ -5,12 +5,17 @@ import argparse, shlex, subprocess, sys, time
 from datetime import datetime, timezone
 from pathlib import Path
 
-def _run_git(repo: Path, *args: str, fallback: str) -> str:
+COMMAND_TIMEOUT = 300
+
+
+def _run_git(repo: Path, *args: str, fallback: str, empty: str | None = None) -> str:
     try:
-        result = subprocess.run(["git", *args], cwd=repo, text=True, capture_output=True, check=False)
-    except OSError:
+        result = subprocess.run(["git", *args], cwd=repo, text=True, capture_output=True, check=False, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
         return fallback
-    return result.stdout.strip() if result.returncode == 0 and result.stdout.strip() else fallback
+    if result.returncode != 0:
+        return fallback
+    return result.stdout.strip() or empty or fallback
 
 def _tail(value: str) -> str:
     lines = value.splitlines()
@@ -21,20 +26,22 @@ def _safe(value: str, repo: Path) -> str:
 
 def collect(repo: Path, command: str) -> tuple[str, int]:
     head = _run_git(repo, "rev-parse", "--short", "HEAD", fallback="NO_GIT")
-    try:
-        diff_result = subprocess.run(["git", "diff", "--stat"], cwd=repo, text=True, capture_output=True, check=False)
-        diff_summary = diff_result.stdout.strip() if diff_result.returncode == 0 and diff_result.stdout.strip() else ("CLEAN" if diff_result.returncode == 0 else "NO_GIT")
-    except OSError:
-        diff_summary = "NO_GIT"
+    diff_summary = _run_git(repo, "diff", "--stat", fallback="NO_GIT", empty="CLEAN")
     started = time.monotonic()
+    argv = []
     try:
-        result = subprocess.run(command, cwd=repo, shell=True, text=True, capture_output=True, check=False)
+        argv = shlex.split(command)
+        if not argv:
+            raise ValueError("empty command")
+        result = subprocess.run(argv, cwd=repo, text=True, capture_output=True, check=False, timeout=COMMAND_TIMEOUT)
         returncode, stdout, stderr = result.returncode, result.stdout, result.stderr
-    except OSError as exc:
+    except subprocess.TimeoutExpired:
+        returncode, stdout, stderr = 124, "", f"Command timed out after {COMMAND_TIMEOUT}s"
+    except (OSError, ValueError) as exc:
         returncode, stdout, stderr = 1, "", str(exc)
     elapsed = time.monotonic() - started
     verdict = "VERIFIED_PASS" if returncode == 0 else "FAILED"
-    lines = ["# Evidence Package", "", f"- Timestamp: {datetime.now(timezone.utc).astimezone().isoformat(timespec='seconds')}", "- Repository: <REPO_ROOT>", f"- HEAD: {head}", f"- Diff: {_safe(diff_summary, repo)}", f"- Command: {shlex.join(command.split())}", f"- Exit code: {returncode}", f"- Duration seconds: {elapsed:.3f}", f"- Verdict: {verdict}", "", "## stdout (last 40 lines)", "", "```text", _safe(_tail(stdout), repo), "```", "", "## stderr (last 40 lines)", "", "```text", _safe(_tail(stderr), repo), "```"]
+    lines = ["# Evidence Package", "", f"- Timestamp: {datetime.now(timezone.utc).astimezone().isoformat(timespec='seconds')}", "- Repository: <REPO_ROOT>", f"- HEAD: {head}", f"- Diff: {_safe(diff_summary, repo)}", f"- Command: {_safe(shlex.join(argv), repo)}", f"- Exit code: {returncode}", f"- Duration seconds: {elapsed:.3f}", f"- Verdict: {verdict}", "", "## stdout (last 40 lines)", "", "```text", _safe(_tail(stdout), repo), "```", "", "## stderr (last 40 lines)", "", "```text", _safe(_tail(stderr), repo), "```"]
     return "\n".join(lines) + "\n", returncode
 
 def main(argv: list[str] | None = None) -> int:

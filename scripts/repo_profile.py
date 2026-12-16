@@ -16,6 +16,11 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
+if __package__:
+    from .http_limits import read_http_body
+else:
+    from http_limits import read_http_body
+
 API_ROOT = "https://api.github.com/"
 USER_AGENT = "ai-hub-dashboard"
 NAME_RE = re.compile(r"[A-Za-z0-9_.-]{1,100}")
@@ -64,12 +69,13 @@ def public_github_json(url: str, headers: dict | None = None, timeout: float = 5
         request.add_unredirected_header("Authorization", "Bearer " + token)
     try:
         with opener.open(request, timeout=timeout) as response:
-            raw = response.read()
+            raw = read_http_body(response)
             status = getattr(response, "status", 200)
             header_map = {key: value for key, value in response.headers.items()}
     except HTTPError as error:
         header_map = {key: value for key, value in error.headers.items()} if error.headers else {}
-        raw = error.read() if error.fp is not None else b""
+        with error:
+            raw = read_http_body(error) if error.fp is not None else b""
         status = error.code
     if status == 304:
         return 304, header_map, None

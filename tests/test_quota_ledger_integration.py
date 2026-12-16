@@ -1,6 +1,7 @@
 """Ledger wiring into the quota API and the cockpit card. Local only, no network."""
 
 import json
+from io import StringIO
 import shutil
 import subprocess
 import tempfile
@@ -41,6 +42,28 @@ class LedgerApiTests(unittest.TestCase):
             self.assertIsNone(item["used_percent"])
             self.assertIsNone(item["balance"])
         self.opener.assert_not_called()
+
+    def test_ledger_read_errors_leave_status_and_refresh_available_without_leaks(self):
+        with (
+            patch.object(self.data, "read_quota_ledger", side_effect=ImportError("private\ncredential")),
+            patch("sys.stderr", new_callable=StringIO) as log,
+        ):
+            boards = [self.data.read_quota(), self.data.refresh_quota(quota_observer.OPERATOR_CLICK)]
+        for board in boards:
+            self.assertIn("providers", board)
+            self.assertNotIn("ledger", board)
+        self.assertEqual(log.getvalue().splitlines(), ["quota ledger read: ImportError"] * 2)
+
+    def test_ledger_write_error_is_redacted_and_refresh_continues(self):
+        self.data.deepseek_query = lambda key: {"balance_infos": [{"currency": "CNY", "total_balance": "21.50"}]}
+        with (
+            patch.dict("os.environ", {"DEEPSEEK_API_KEY": "synthetic"}),
+            patch.object(quota_ledger, "record_observation", side_effect=OSError("private\ncredential")),
+            patch("sys.stderr", new_callable=StringIO) as log,
+        ):
+            board = self.data.refresh_quota(quota_observer.OPERATOR_CLICK)
+        self.assertIn("ledger", board)
+        self.assertEqual(log.getvalue(), "quota ledger sync: OSError\n")
 
     def test_quota_status_without_snapshot_dir_still_has_ledger(self):
         shutil.rmtree(self.dir)

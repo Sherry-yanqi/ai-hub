@@ -130,7 +130,8 @@ def _compile_pattern(pattern):
     text = str(pattern)
     try:
         return re.compile(text)
-    except re.error:
+    except re.error as exc:
+        print(f"sensitive pattern compile: {type(exc).__name__}", file=sys.stderr)
         return re.compile(re.escape(text))
 
 
@@ -141,7 +142,8 @@ def _patterns_match(patterns, text):
         try:
             if _compile_pattern(pattern).search(text):
                 return True
-        except Exception:
+        except (re.error, TypeError, ValueError, OverflowError) as exc:
+            print(f"sensitive pattern match: {type(exc).__name__}", file=sys.stderr)
             continue
     return False
 
@@ -164,8 +166,8 @@ def is_sensitive_title(text):
         html_pattern = getattr(pack, "HTML_PATTERN", None)
         if html_pattern is not None:
             patterns.append(html_pattern)
-    except Exception:
-        pass
+    except (ImportError, OSError, ValueError, TypeError, KeyError, re.error) as exc:
+        print(f"sensitive title rules: {type(exc).__name__}", file=sys.stderr)
     patterns.extend(_FALLBACK_SECRET_PATTERNS)
     patterns.extend(_FALLBACK_SENSITIVE_PATTERNS)
     patterns.extend(_FALLBACK_HTML_PATTERNS)
@@ -228,8 +230,9 @@ def _param_blocked(key):
 def _get_secret_patterns():
     try:
         pack = _pack_module()
-    except Exception:
-        return []
+    except (ImportError, OSError, ValueError, KeyError, re.error) as exc:
+        print(f"secret URL rules: {type(exc).__name__}", file=sys.stderr)
+        return _FALLBACK_SECRET_PATTERNS
     val = getattr(pack, "SECRET_PATTERNS", None)
     if not val:
         return []
@@ -374,8 +377,8 @@ def _db_date_from_conn(conn):
                 match = re.search(r"(\d{4}-\d{2}-\d{2})\.db", str(file_path))
                 if match:
                     return match.group(1)
-    except Exception:
-        pass
+    except (sqlite3.Error, OSError, ValueError, IndexError, TypeError, re.error) as exc:
+        print(f"database date lookup: {type(exc).__name__}", file=sys.stderr)
     return ""
 
 
@@ -530,15 +533,18 @@ def _outbound_sensitive_hit(title, url, platform_id):
         if scripts_dir not in sys.path:
             sys.path.insert(0, scripts_dir)
         from guards.outbound_guard import scan_outbound_payload
-    except Exception:
+    except (ImportError, OSError, ValueError, re.error) as exc:
         if title or url:
             field = "title" if title else "url"
-            return f"dropped_sensitive field={field} rule=import_error platform={platform_id}"
+            return f"dropped_sensitive field={field} rule=import_error error={type(exc).__name__}"
         return None
     for field, value in (("title", title), ("url", url)):
         if not value:
             continue
-        result = scan_outbound_payload(value, channel="muse_handoff")
+        try:
+            result = scan_outbound_payload(value, channel="muse_handoff")
+        except (OSError, ValueError, KeyError, TypeError, re.error) as exc:
+            return f"dropped_sensitive field={field} rule=scan_error error={type(exc).__name__}"
         if not result.allowed and result.hits:
             hit = result.hits[0]
             return (
@@ -894,8 +900,8 @@ def main(argv=None):
 
     try:
         pack = _pack_module()
-    except Exception:
-        print("pack_missing", file=sys.stderr)
+    except (ImportError, OSError, ValueError, KeyError, re.error) as exc:
+        print(f"pack_missing: {type(exc).__name__}", file=sys.stderr)
         return 1
 
     handoff_error = getattr(pack, "HandoffError", None)

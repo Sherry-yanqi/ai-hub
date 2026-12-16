@@ -14,6 +14,11 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+if __package__:
+    from .http_limits import read_http_body
+else:
+    from http_limits import read_http_body
+
 try:
     from guards.outbound_guard import OutboundBlocked, guard_outbound
 except ImportError:  # repo-root import of scripts.qwen_curate
@@ -225,7 +230,7 @@ def call_llm_json(messages: list[dict], api_key: str, base_url: str, model: str,
         method="POST",
     )
     with urlopen(req, timeout=timeout) as resp:
-        body = json.loads(resp.read().decode("utf-8"))
+        body = json.loads(read_http_body(resp).decode("utf-8"))
     return extract_json(body["choices"][0]["message"]["content"])
 
 
@@ -259,7 +264,7 @@ def fetch_project_context(item: dict) -> str:
         try:
             req = Request(api_url, headers=headers)
             with urlopen(req, timeout=15) as resp:
-                raw_md = resp.read().decode("utf-8", errors="replace")
+                raw_md = read_http_body(resp, truncate=True).decode("utf-8", errors="replace")
             cleaned = clean_readme(raw_md, max_chars=5500)
             if cleaned:
                 return cleaned

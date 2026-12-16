@@ -4,10 +4,12 @@ import json
 import os
 import sqlite3
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 OPS_SCRIPTS = ROOT / "ops" / "scripts"
@@ -132,6 +134,28 @@ class VaultBackupTests(unittest.TestCase):
         (backup / "outputs" / "quota" / "data.json").write_text("corrupt", encoding="utf-8")
         self.assertEqual(vault_backup.main(["--verify", str(backup)]), 1)
         self.assertEqual(vault_backup.main(["--verify", str(self.root)]), 1)
+
+    def test_openssl_timeouts_remove_partial_encrypted_and_plaintext_files(self):
+        key = self.root / "key"
+        key.write_bytes(b"x" * 32)
+
+        def time_out(argv, **kwargs):
+            self.assertEqual(kwargs["timeout"], 300)
+            Path(argv[argv.index("-out") + 1]).write_bytes(b"partial")
+            raise subprocess.TimeoutExpired(argv, 300)
+
+        enc = self.root / "vault.tar.gz.enc"
+        with patch.object(subprocess, "run", side_effect=time_out) as run:
+            with self.assertRaisesRegex(RuntimeError, "^openssl_encrypt_timeout$"):
+                vault_backup._encrypt_backup_dir(self.vault, key)
+            self.assertFalse(enc.exists())
+            self.assertFalse((self.root / "vault.tar.gz").exists())
+            enc.write_bytes(b"original")
+            with self.assertRaisesRegex(RuntimeError, "^openssl_decrypt_timeout$"):
+                vault_backup.decrypt_backup_archive(enc, key, self.dest)
+            self.assertEqual(enc.read_bytes(), b"original")
+            self.assertEqual(list(self.dest.iterdir()), [])
+            self.assertEqual(run.call_count, 2)
 
     def test_encrypt_and_verify_enc(self):
         import secrets
