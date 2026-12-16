@@ -34,6 +34,16 @@ class AiRadarTests(unittest.TestCase):
         self.assertIn("## 千问 CLI 初筛摘要", report)
         self.assertIn("吸收建议", report)
         self.assertEqual(run.call_args.kwargs["input"].split(" | ")[0], "- candidate")
+        self.assertEqual(run.call_args.kwargs["timeout"], 180)
+
+    def test_summary_timeout_fails_without_exposing_command_or_input(self):
+        with (
+            mock.patch.object(ai_radar, "fetch_github", return_value=[{"url": "https://example.org"}]),
+            mock.patch.object(ai_radar.subprocess, "run", side_effect=subprocess.TimeoutExpired("private", 180)),
+        ):
+            report, code, warnings = ai_radar.run_radar(["github"], 1, "summary")
+        self.assertEqual((report, code), ("", 1))
+        self.assertEqual(warnings, ["summarize command timed out after 180s"])
 
     def test_all_sources_failed_is_fail_closed(self):
         with mock.patch.object(ai_radar, "fetch_github", side_effect=TimeoutError), mock.patch.object(ai_radar, "fetch_hn", side_effect=OSError):

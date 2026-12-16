@@ -334,6 +334,21 @@ def _resolve_encrypt_key_file(key_file: str | Path) -> Path:
     return path
 
 
+def _run_openssl(source: Path, target: Path, key_path: Path, *, decrypt: bool) -> None:
+    operation = "decrypt" if decrypt else "encrypt"
+    command = ["openssl", "enc", "-aes-256-cbc", "-pbkdf2", "-d" if decrypt else "-salt",
+               "-in", str(source), "-out", str(target), "-pass", f"file:{key_path}"]
+    try:
+        completed = subprocess.run(command, check=False, capture_output=True, text=True, timeout=300)
+    except subprocess.TimeoutExpired:
+        target.unlink(missing_ok=True)
+        raise RuntimeError(f"openssl_{operation}_timeout") from None
+    if completed.returncode != 0:
+        target.unlink(missing_ok=True)
+        raise RuntimeError(f"openssl_{operation}_failed:{completed.returncode}")
+    _chmod_file(target)
+
+
 def _encrypt_backup_dir(backup_dir: Path, key_file: str | Path) -> Path:
     """Tar.gz the backup directory then openssl-encrypt; returns .tar.gz.enc path."""
     key_path = _resolve_encrypt_key_file(key_file)
@@ -345,28 +360,7 @@ def _encrypt_backup_dir(backup_dir: Path, key_file: str | Path) -> Path:
         with tarfile.open(archive, "w:gz") as tar:
             tar.add(backup_dir, arcname=backup_dir.name)
         # AES-256-CBC + PBKDF2; passphrase from dedicated key file (not in backup tree).
-        completed = subprocess.run(
-            [
-                "openssl",
-                "enc",
-                "-aes-256-cbc",
-                "-pbkdf2",
-                "-salt",
-                "-in",
-                str(archive),
-                "-out",
-                str(enc_path),
-                "-pass",
-                f"file:{key_path}",
-            ],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        if completed.returncode != 0:
-            enc_path.unlink(missing_ok=True)
-            raise RuntimeError(f"openssl_encrypt_failed:{completed.returncode}")
-        _chmod_file(enc_path)
+        _run_openssl(archive, enc_path, key_path, decrypt=False)
     finally:
         archive.unlink(missing_ok=True)
     return enc_path
@@ -380,28 +374,7 @@ def decrypt_backup_archive(enc_path: Path, key_file: str | Path, dest_dir: Path)
     tar_path = dest_dir / (enc_path.name[:-4] if enc_path.name.endswith(".enc") else enc_path.name)
     if not tar_path.name.endswith(".tar.gz"):
         tar_path = dest_dir / (enc_path.stem + ".tar.gz")
-    completed = subprocess.run(
-        [
-            "openssl",
-            "enc",
-            "-d",
-            "-aes-256-cbc",
-            "-pbkdf2",
-            "-in",
-            str(enc_path),
-            "-out",
-            str(tar_path),
-            "-pass",
-            f"file:{key_path}",
-        ],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    if completed.returncode != 0:
-        tar_path.unlink(missing_ok=True)
-        raise RuntimeError(f"openssl_decrypt_failed:{completed.returncode}")
-    _chmod_file(tar_path)
+    _run_openssl(enc_path, tar_path, key_path, decrypt=True)
     with tarfile.open(tar_path, "r:gz") as tar:
         try:
             tar.extractall(dest_dir, filter="data")

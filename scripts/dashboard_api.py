@@ -8,14 +8,14 @@ from types import SimpleNamespace
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from http.client import HTTPException
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer as _ThreadingHTTPServer
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import sys
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 from time import monotonic
 from urllib.parse import parse_qs, urlsplit
 from urllib.error import HTTPError
@@ -356,14 +356,20 @@ class DashboardData:
     def read_quota_ledger(self):
         """Read-only projection of the subscription ledger. No network."""
         ledger = self._quota_ledger_module()
-        directory = None
         try:
             directory = self._quota_ledger_dir()
-        except Exception:
+        except (OSError, ImportError, ValueError, KeyError, TypeError) as exc:
+            print(f"quota ledger directory: {type(exc).__name__}", file=sys.stderr)
             directory = None
         if directory is None:
             return ledger.project_ledger(Path(self.vault) / "outputs" / "quota" / "_absent")
         return ledger.project_ledger(directory)
+
+    def _attach_quota_ledger(self, board):
+        try:
+            board["ledger"] = self.read_quota_ledger()
+        except (OSError, ImportError, ValueError, KeyError, TypeError) as exc:
+            print(f"quota ledger read: {type(exc).__name__}", file=sys.stderr)
 
     def read_quota(self):
         observer = self._quota_module()
@@ -374,12 +380,10 @@ class DashboardData:
                 env=os.environ,
                 memory=self.quota_memory,
             )
-        except Exception:
+        except (OSError, ImportError, ValueError, KeyError, TypeError) as exc:
+            print(f"quota status read: {type(exc).__name__}", file=sys.stderr)
             board = observer.empty_board()
-        try:
-            board["ledger"] = self.read_quota_ledger()
-        except Exception:
-            pass
+        self._attach_quota_ledger(board)
         return board
 
     def refresh_quota(self, trigger):
@@ -398,16 +402,15 @@ class DashboardData:
         )
         self.quota_memory = board
         self._sync_deepseek_ledger(board)
-        try:
-            board["ledger"] = self.read_quota_ledger()
-        except Exception:
-            pass
+        self._attach_quota_ledger(board)
         return board
 
     def _sync_deepseek_ledger(self, board):
         """After an operator-click refresh, copy a successful DeepSeek balance into the ledger."""
         try:
-            row = next(item for item in board["providers"] if item.get("provider") == "deepseek")
+            row = next((item for item in board["providers"] if item.get("provider") == "deepseek"), None)
+            if row is None:
+                return
             display = row.get("remaining_display")
             if row.get("status") != "ok" or not isinstance(display, str):
                 return
@@ -424,8 +427,8 @@ class DashboardData:
                 source="official_api",
                 observed_at=row.get("collected_at"),
             )
-        except Exception:
-            return
+        except (OSError, ImportError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            print(f"quota ledger sync: {type(exc).__name__}", file=sys.stderr)
 
     def inbox_pending_summary(self):
         """Counts and timestamps only. Never returns message text or absolute paths."""
@@ -708,7 +711,8 @@ class DashboardData:
                     except blocked_exc:
                         skipped += 1
                         continue
-                    except Exception:
+                    except (OSError, ValueError, TypeError, KeyError, re.error) as exc:
+                        print(f"review preview guard: {type(exc).__name__}", file=sys.stderr)
                         skipped += 1
                         continue
 
@@ -974,6 +978,39 @@ def muse_access_log_line(method, raw_path, status, client_address, forwarded_for
     method = _LOG_PATH_UNSAFE.sub("_", str(method))[:10]
     safe_path = _LOG_PATH_UNSAFE.sub("_", path)[:120]
     return f"muse-access {stamp} {method} {safe_path} {int(status)} src={src}"
+
+
+class ThreadingHTTPServer(_ThreadingHTTPServer):
+    """Limit worker creation, including clients still sending request headers."""
+
+    daemon_threads = True
+
+    def __init__(self, *args, **kwargs):
+        self._slots = BoundedSemaphore(8)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self._slots.acquire(blocking=False):
+            try:
+                request.sendall(b"HTTP/1.1 503 Service Unavailable\r\n"
+                                b"Connection: close\r\nContent-Length: 0\r\n\r\n")
+            except OSError as exc:
+                print(f"dashboard overload reply: {type(exc).__name__}", file=sys.stderr)
+            finally:
+                self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except (OSError, RuntimeError, MemoryError):
+            # No worker was started to return the slot.
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
 
 
 class Handler(BaseHTTPRequestHandler):

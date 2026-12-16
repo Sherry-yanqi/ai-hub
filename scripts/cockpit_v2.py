@@ -19,6 +19,7 @@ import socket
 import sqlite3
 import ssl
 import subprocess
+import sys
 import tempfile
 import time
 from datetime import datetime, timedelta, timezone
@@ -174,8 +175,10 @@ def _find(dash: Any, rel: str) -> Path:
             cand = Path(published(rel))
             if cand.is_file() and not cand.is_symlink():
                 return cand
-        except Exception:
+        except FileNotFoundError:
             pass
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            print(f"published file lookup: {type(exc).__name__}", file=sys.stderr)
     for base in (getattr(dash, "vault", None), getattr(dash, "root", None)):
         if not base:
             continue
@@ -207,7 +210,8 @@ def _find_dir(dash: Any, rel: str) -> Optional[Path]:
 def _read_json(path: Path) -> Optional[Any]:
     try:
         return json.loads(path.read_text(encoding="utf-8", errors="replace"))
-    except Exception:
+    except (OSError, ValueError, RecursionError) as exc:
+        print(f"dashboard JSON read: {type(exc).__name__}", file=sys.stderr)
         return None
 
 
@@ -525,12 +529,13 @@ def _quant_block(dash: Any, now: datetime) -> dict:
     }
     try:
         path = _find(dash, "outputs/quant_signals.json")
-    except FileNotFoundError:
+        data = _read_json(path)
+        if not isinstance(data, dict):
+            return empty
+        updated = _parse_dt(data.get("updated_at")) or _mtime(path)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        print(f"quant signal read: {type(exc).__name__}", file=sys.stderr)
         return empty
-    data = _read_json(path)
-    if not isinstance(data, dict):
-        return empty
-    updated = _parse_dt(data.get("updated_at")) or _mtime(path)
     signals: List[dict] = []
     for sig in data.get("signals") or []:
         if not isinstance(sig, dict):
@@ -713,8 +718,8 @@ def _load_quant_signal_index(dash: Any) -> List[dict]:
             sigs = data.get("signals")
             if isinstance(sigs, list):
                 return [s for s in sigs if isinstance(s, dict)]
-    except Exception:
-        pass
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        print(f"quant signal index: {type(exc).__name__}", file=sys.stderr)
     return []
 
 
@@ -727,8 +732,8 @@ def _match_quant_signal(sid: str, signals: List[dict]) -> Optional[dict]:
             asset = str(sig.get("asset") or "")
             if any(k in asset for k in keys):
                 return sig
-    except Exception:
-        pass
+    except (AttributeError, TypeError, ValueError, KeyError) as exc:
+        print(f"quant signal match: {type(exc).__name__}", file=sys.stderr)
     return None
 
 
@@ -738,8 +743,8 @@ def _load_framework_evidence(dash: Any) -> Optional[dict]:
         data = _read_json(path)
         if isinstance(data, dict) and data.get("schema") == "sector_framework_evidence_v1":
             return data
-    except Exception:
-        pass
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        print(f"framework evidence: {type(exc).__name__}", file=sys.stderr)
     return None
 
 
@@ -2487,8 +2492,6 @@ def build(section: str, dash: Any, now: datetime) -> dict:
 
 
 if __name__ == "__main__":  # pragma: no cover
-    import sys
-
     section_name = sys.argv[1] if len(sys.argv) > 1 else "overview"
 
     class _NullDash:

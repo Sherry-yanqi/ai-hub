@@ -3,6 +3,8 @@ import json
 from argparse import ArgumentTypeError
 from pathlib import Path
 import tempfile
+from queue import Queue
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -13,6 +15,45 @@ from scripts import dashboard_api
 
 SHA_A = "a" * 40
 SHA_B = "b" * 40
+
+
+class DashboardConcurrencyTests(unittest.TestCase):
+    def test_eight_workers_ninth_rejected_then_capacity_recovers(self):
+        entered = Queue()
+        release = threading.Event()
+
+        def handler(request, address, server):
+            entered.put(threading.current_thread())
+            release.wait(timeout=10)
+
+        with dashboard_api.ThreadingHTTPServer(("127.0.0.1", 0), handler, bind_and_activate=False) as server:
+            try:
+                for _ in range(8):
+                    server.process_request(Mock(), ("127.0.0.1", 1))
+                workers = [entered.get(timeout=3) for _ in range(8)]
+                self.assertTrue(all(worker.daemon for worker in workers))
+                overflow = Mock()
+                server.process_request(overflow, ("127.0.0.1", 2))
+                overflow.sendall.assert_called_once()
+                self.assertTrue(overflow.sendall.call_args.args[0].startswith(b"HTTP/1.1 503 "))
+                overflow.close.assert_called_once()
+                self.assertTrue(entered.empty())
+            finally:
+                release.set()
+            for worker in workers:
+                worker.join(timeout=3)
+                self.assertFalse(worker.is_alive())
+            server.process_request(Mock(), ("127.0.0.1", 3))
+            entered.get(timeout=3).join(timeout=3)
+
+    def test_worker_start_failure_does_not_consume_capacity(self):
+        with (
+            dashboard_api.ThreadingHTTPServer(("127.0.0.1", 0), Mock(), bind_and_activate=False) as server,
+            patch.object(threading.Thread, "start", side_effect=RuntimeError("cannot start worker")),
+        ):
+            for _ in range(9):
+                with self.assertRaisesRegex(RuntimeError, "cannot start worker"):
+                    server.process_request(Mock(), ("127.0.0.1", 1))
 
 
 class DashboardApiTests(unittest.TestCase):
