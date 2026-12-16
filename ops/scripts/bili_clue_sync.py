@@ -77,9 +77,17 @@ def yt_dlp(*args, timeout=90):
     return run_command([*command, *args], timeout=timeout)
 
 
+def scan_limit():
+    limit = int(os.environ.get("BILI_SCAN_LIMIT", "50"))
+    if limit < 1:
+        raise ValueError("BILI_SCAN_LIMIT 必须是正整数")
+    return limit
+
+
 def discover(uid):
     payload = json.loads(yt_dlp(
         "--flat-playlist", "--dump-single-json",
+        "--playlist-end", str(scan_limit()),
         f"https://space.bilibili.com/{uid}/video",
     ))
     return payload["entries"]
@@ -90,7 +98,11 @@ def recent(timestamp, now):
             and (now - WINDOW).timestamp() <= timestamp <= now.timestamp())
 
 
-def pending_videos(entries, seen, now, local_asr=False):
+def too_old(timestamp, now):
+    return type(timestamp) in (float, int) and timestamp < (now - WINDOW).timestamp()
+
+
+def pending_videos(entries, seen, now, local_asr=False, on_old=None):
     known = set(seen)
     for bv, record in tuple(seen.items()):
         if record.get("timestamp") is not None and not recent(record["timestamp"], now):
@@ -102,7 +114,11 @@ def pending_videos(entries, seen, now, local_asr=False):
     for entry in entries:
         bv = entry.get("id", "") if entry else ""
         if isinstance(bv, str) and BV_PATTERN.fullmatch(bv) and bv not in known:
-            if entry.get("timestamp") is not None and not recent(entry["timestamp"], now):
+            timestamp = entry.get("timestamp")
+            if timestamp is not None and not recent(timestamp, now):
+                if on_old and too_old(timestamp, now):
+                    on_old(bv, timestamp)
+                    known.add(bv)
                 continue
             known.add(bv)
             yield entry
@@ -296,7 +312,9 @@ def load_seen(path):
         history = {bv: {"status": "processed"} for bv in history}
     if not isinstance(history, dict) or any(
         not BV_PATTERN.fullmatch(bv) or not isinstance(record, dict)
-        or record.get("status") not in ("processed", "pending_subtitle", "no_subtitle", "skipped_paid")
+        or record.get("status") not in (
+            "processed", "pending_subtitle", "no_subtitle", "skipped_paid", "skipped_old"
+        )
         for bv, record in history.items()
     ):
         raise ValueError("状态文件格式错误")
@@ -332,7 +350,11 @@ def main(argv=None):
     state = Path(os.environ.get("BILI_SEEN_FILE", VAULT / "data/bili_seen.json"))
     directory = Path(os.environ.get("BILI_CLUE_OUTPUT_DIR", DEFAULT_OUTPUT))
     if args.dry_run:
-        print(f"dry-run: UID={uid}，仅处理过去 48 小时发布的待处理视频，无条数上限")
+        try:
+            limit = scan_limit()
+        except ValueError:
+            parser.error("BILI_SCAN_LIMIT 必须是正整数")
+        print(f"dry-run: UID={uid}，最多扫描 {limit} 条，仅处理过去 48 小时发布的待处理视频")
         print(f"状态文件 {state}\n线索目录 {directory}")
         return 0
     api_key = os.environ.get("CLUE_LLM_API_KEY")
@@ -356,8 +378,14 @@ def sync_videos(uid, state, directory, api_key):
     try:
         seen = load_seen(state)
         now = datetime.now(timezone.utc)
+
+        def skip_old(bv, timestamp):
+            seen[bv] = {"status": "skipped_old", "timestamp": timestamp}
+            atomic_write(state, json.dumps(seen, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
+            print(f"{bv} skipped_old")
+
         local_asr = bool(os.environ.get("BILI2TEXT_CMD")) or paraformer_available()
-        for entry in pending_videos(discover(uid), seen, now, local_asr):
+        for entry in pending_videos(discover(uid), seen, now, local_asr, on_old=skip_old):
             bv = entry["id"]
             previous = seen.get(bv)
             # Recover when the previous run saved the clue before updating state.
@@ -373,7 +401,10 @@ def sync_videos(uid, state, directory, api_key):
                         if timestamp is None:
                             timestamp = entry.get("timestamp")
                         if not recent(timestamp, now):
-                            print(f"{bv} 跳过：发布时间缺失或超出窗口")
+                            if too_old(timestamp, now):
+                                skip_old(bv, timestamp)
+                            else:
+                                print(f"{bv} 跳过：发布时间缺失或超出窗口")
                             continue
                         if not transcript and local_asr:
                             transcript = transcribe_fallback(bv, Path(tmp))
