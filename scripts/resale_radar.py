@@ -15,6 +15,11 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
+if __package__:
+    from .host_memory import InsufficientMemory, require_host_memory
+else:
+    from host_memory import InsufficientMemory, require_host_memory
+
 CST = timezone(timedelta(hours=8))
 VAULT = Path("/home/lixianrui/vault")
 PROBES = (
@@ -286,6 +291,7 @@ def load_anchors(path):
 
 
 def scan_browser(platform, now, check, directory):
+    require_host_memory("浏览器采集")
     from playwright.sync_api import Error, TimeoutError, sync_playwright
 
     if platform == "goofish":
@@ -412,6 +418,8 @@ def main(argv=None):
             return mail_report(directory, now, args.feedback, args.send)
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         return collect(args.command, directory, now)
+    except InsufficientMemory as error:
+        parser.exit(1, f"{args.command}: {error}\n")
     except (OSError, ValueError, ImportError, KeyError, TypeError) as error:
         parser.exit(1, f"{args.command}: {type(error).__name__}\n")
 

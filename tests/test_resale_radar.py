@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta
+from io import StringIO
 from pathlib import Path
 import tempfile
 import unittest
@@ -11,6 +12,26 @@ NOW = datetime(2026, 12, 14, 22, tzinfo=radar.CST)
 
 
 class ResaleRadarTests(unittest.TestCase):
+    def test_low_memory_blocks_browser_before_playwright_import(self):
+        with (
+            patch.object(Path, "read_text", autospec=True, return_value="MemTotal: 1887437 kB\n") as read,
+            patch.dict("sys.modules", {"playwright.sync_api": None}),
+            self.assertRaisesRegex(RuntimeError, "4 GiB.*浏览器"),
+        ):
+            radar.scan_browser("mercari", NOW, None, Path("."))
+        self.assertEqual(read.call_args.args[0], Path("/proc/meminfo"))
+
+    def test_browser_cli_explains_low_memory_refusal(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(Path, "read_text", return_value="MemTotal: 1887437 kB\n"),
+            patch("sys.stderr", new_callable=StringIO) as stderr,
+            self.assertRaises(SystemExit) as failure,
+        ):
+            radar.main(["--vault", tmp, "mercari"])
+        self.assertEqual(failure.exception.code, 1)
+        self.assertIn("低于 4 GiB", stderr.getvalue())
+
     def test_smzdm_strict_rate_and_direct_link(self):
         deal = {
             "article_channel_id": "2", "article_title": "游戏主机", "article_price": "1999元",
