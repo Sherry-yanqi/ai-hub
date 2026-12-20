@@ -26,8 +26,10 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-DEFAULT_VAULT = Path("/home") / ("lixian" + "rui") / "vault"
-DEFAULT_DEST = Path("/home") / ("lixian" + "rui") / "ops-backups/vault"
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.vault_paths import vault_dir
+
 DEFAULT_KEEP = 7
 DEFAULT_WEEKLY_KEEP = 4
 SENSITIVE_MARKS = ("key", "token", "secret")
@@ -251,7 +253,7 @@ def _newest_daily_enc(dest: Path) -> Path | None:
 
 def run_archive_weekly(args: argparse.Namespace) -> int:
     """Copy newest daily encrypted archive into weekly-dest and prune to weekly-keep."""
-    dest = Path(args.dest).expanduser()
+    dest = Path(args.dest or vault_dir().parent / "ops-backups/vault").expanduser()
     weekly_dest = Path(getattr(args, "weekly_dest", "") or "").expanduser()
     keep = max(0, int(getattr(args, "weekly_keep", DEFAULT_WEEKLY_KEEP)))
     source_arg = (getattr(args, "source_enc", None) or "").strip()
@@ -416,8 +418,8 @@ def decrypt_backup_archive(enc_path: Path, key_file: str | Path, dest_dir: Path)
 
 
 def run_backup(args: argparse.Namespace) -> int:
-    vault = Path(args.vault).expanduser()
-    dest = Path(args.dest).expanduser()
+    vault = Path(args.vault or vault_dir()).expanduser()
+    dest = Path(args.dest or vault_dir().parent / "ops-backups/vault").expanduser()
     keep = max(0, int(args.keep))
 
     if not vault.is_dir():
@@ -564,8 +566,8 @@ def run_verify(backup_dir: str) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Vault 备份与校验工具")
-    parser.add_argument("--vault", default=str(DEFAULT_VAULT))
-    parser.add_argument("--dest", default=str(DEFAULT_DEST))
+    parser.add_argument("--vault")
+    parser.add_argument("--dest")
     parser.add_argument("--keep", type=int, default=DEFAULT_KEEP, help="daily plaintext dirs to keep (default 7)")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--verify", metavar="BACKUP_DIR")

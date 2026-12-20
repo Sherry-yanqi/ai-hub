@@ -9,8 +9,11 @@ from pathlib import Path
 import sys
 import subprocess
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.vault_paths import vault_dir
+
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_VAULT_DATA = Path("/home") / ("lixian" + "rui") / "vault/outputs/sector_cards.json"
 
 # 11 个板块对应的代表 ETF（东财 secid：1.=沪市，0.=深市）
 SECTOR_ETF_MAP = {
@@ -105,9 +108,10 @@ def apply_quant_updates(cards, metrics_by_sector, now):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-path", type=Path, default=DEFAULT_VAULT_DATA)
+    parser.add_argument("--data-path", type=Path)
     parser.add_argument("--dry-run", action="store_true", help="仅拉取并打印计算结果，不写入磁盘")
     args = parser.parse_args(argv)
+    args.data_path = args.data_path or vault_dir() / "outputs/sector_cards.json"
 
     updater = load_sector_updater()
     metrics_by_sector = {}

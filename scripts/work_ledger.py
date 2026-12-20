@@ -6,7 +6,7 @@ task met, exceeded, or missed. Unknown money stays null and is never stored
 as zero. The dashboard projection keeps closed codes and numbers only.
 
 The database lives at ``AI_HUB_WORK_LEDGER_PATH``. Unset means the ledger is
-off. GitHub Actions cannot open a path inside ``/home/<user>/vault`` for
+off. GitHub Actions cannot open a path inside ``JARVIS_VAULT_DIR`` for
 writing or reading. Production registration is an ECS process with that
 variable pointed at ``<VAULT_DIR>/ledger/work_ledger.sqlite``.
 """
@@ -22,12 +22,16 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+if __package__:
+    from .vault_paths import vault_dir as configured_vault
+else:
+    from vault_paths import vault_dir as configured_vault
+
 SCHEMA = "work_ledger_aggregate_v1"
 COVERAGE_DENOMINATOR = "optimize_tasks_past_observation_due"
 ENV_PATH = "AI_HUB_WORK_LEDGER_PATH"
 ENV_PLATFORM = "AI_HUB_WORK_LEDGER_PLATFORM"
 ENV_RECORD_LOCAL = "AI_HUB_WORK_LEDGER_RECORD_LOCAL"
-PRODUCTION_VAULT_ROOT = Path("/home") / ("lixian" + "rui") / "vault"
 
 TASK_TYPES = frozenset({"query", "optimize", "deploy", "local"})
 CHANNELS = frozenset({"webhook", "local_script", "ci_pull", "manual"})
@@ -136,7 +140,7 @@ def ci_environment(environ: dict | None = None) -> bool:
 
 def under_production_vault(path: Path) -> bool:
     resolved = Path(path).expanduser().resolve(strict=False)
-    root = PRODUCTION_VAULT_ROOT.expanduser().resolve(strict=False)
+    root = configured_vault().expanduser().resolve(strict=False)
     try:
         resolved.relative_to(root)
     except ValueError:
@@ -146,7 +150,7 @@ def under_production_vault(path: Path) -> bool:
 
 def assert_ledger_writable(path: Path, environ: dict | None = None) -> Path:
     """Reject a production-vault target when this process is CI."""
-    if under_production_vault(path) and ci_environment(environ):
+    if ci_environment(environ) and under_production_vault(path):
         raise LedgerWriteDenied("ci_production_ledger_denied")
     return Path(path)
 
@@ -176,7 +180,7 @@ def open_configured(environ: dict | None = None) -> WorkLedger | None:
 
 def read_aggregate(path: Path, *, now: datetime | None = None, environ: dict | None = None) -> dict:
     """Read-only projection. Missing files and CI vault paths stay empty."""
-    if under_production_vault(path) and ci_environment(environ):
+    if ci_environment(environ) and under_production_vault(path):
         return empty_aggregate(available=False)
     target = Path(path)
     if not target.is_file():

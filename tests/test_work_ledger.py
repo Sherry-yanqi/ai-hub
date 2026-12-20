@@ -91,6 +91,9 @@ class ScriptedGit:
 class LedgerTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
+        vault_env = patch.dict(os.environ, {"JARVIS_VAULT_DIR": str(self.tmp / "vault")})
+        vault_env.start()
+        self.addCleanup(vault_env.stop)
         self.path = self.tmp / "work_ledger.sqlite"
         self.ledger = work_ledger.WorkLedger(self.path)
 
@@ -424,8 +427,11 @@ class LedgerTests(unittest.TestCase):
 class CollectionAndGuardTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
+        vault_env = patch.dict(os.environ, {"JARVIS_VAULT_DIR": str(self.tmp / "vault")})
+        vault_env.start()
+        self.addCleanup(vault_env.stop)
         self.path = self.tmp / "work_ledger.sqlite"
-        self.vault_file = work_ledger.PRODUCTION_VAULT_ROOT / "ledger" / "work_ledger.sqlite"
+        self.vault_file = self.tmp / "vault" / "ledger" / "work_ledger.sqlite"
         self.vault_existed = self.vault_file.exists()
         self.vault_mtime = self.vault_file.stat().st_mtime_ns if self.vault_existed else None
 
@@ -509,6 +515,9 @@ class CollectionAndGuardTests(unittest.TestCase):
 class WebhookLedgerTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
+        vault_env = patch.dict(os.environ, {"JARVIS_VAULT_DIR": str(self.tmp / "vault")})
+        vault_env.start()
+        self.addCleanup(vault_env.stop)
         self.path = self.tmp / "work_ledger.sqlite"
         self.ledger = work_ledger.WorkLedger(self.path)
         self.repo = self.tmp / "ai-hub"
@@ -644,7 +653,7 @@ class WebhookLedgerTests(unittest.TestCase):
         self.assertEqual(self.ledger.aggregate(now=at(2))["totals"]["run_count"], 3)
 
     def test_build_service_ignores_a_production_path_in_ci(self):
-        vault_file = work_ledger.PRODUCTION_VAULT_ROOT / "ledger" / "work_ledger.sqlite"
+        vault_file = self.tmp / "vault" / "ledger" / "work_ledger.sqlite"
         existed = vault_file.exists()
         with patch.dict(
             os.environ,
@@ -665,6 +674,9 @@ class WebhookLedgerTests(unittest.TestCase):
 class DashboardLedgerTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
+        vault_env = patch.dict(os.environ, {"JARVIS_VAULT_DIR": str(self.tmp / "vault")})
+        vault_env.start()
+        self.addCleanup(vault_env.stop)
         self.root = self.tmp / "repo"
         self.vault = self.tmp / "vault"
         self.root.mkdir()

@@ -22,6 +22,11 @@ from urllib.error import HTTPError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 if __package__:
+    from .vault_paths import vault_dir as configured_vault
+else:
+    from vault_paths import vault_dir as configured_vault
+
+if __package__:
     from .collect_status import (
         assess_freshness, capture_startup_identity, cron_reason_code, host_metrics, ops_status,
         present_public_summary, read_cron_state, reproject_stored_observations, resolve_release_view,
@@ -45,7 +50,6 @@ else:
     import incoming_sector_reports
 
 ROOT = Path(__file__).resolve().parents[1]
-VAULT = Path("/home") / ("lixian" + "rui") / "vault"
 CACHE_CONTROL = "no-store, max-age=0"
 BIND_ADDRESS = "127.0.0.1"
 JSON_FILES = {
@@ -1200,8 +1204,9 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8766)
-    parser.add_argument("--vault", type=vault_argument, default=VAULT, help="relative override under the working directory")
+    parser.add_argument("--vault", type=vault_argument, help="relative override under the working directory")
     args = parser.parse_args()
+    args.vault = args.vault or configured_vault()
     github = GithubStatus(os.environ.get("DASHBOARD_GITHUB_REPO", "Sherry-yanqi/ai-hub"),
                           os.environ.get("DASHBOARD_GITHUB_TOKEN", ""))
     started = datetime.now(timezone.utc)

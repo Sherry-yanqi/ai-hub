@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import Barrier, Thread
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -18,6 +18,28 @@ from scripts import muse_outbox
 READER = "reader-token-test"
 WRITER = "writer-token-test"
 SECTOR = "sector-token-test"
+
+
+class OutboxDirectoryRaceTests(unittest.TestCase):
+    def test_two_writers_create_parent_together(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "muse" / "outbox.json"
+            barrier = Barrier(2)
+            mkdir = Path.mkdir
+
+            def simultaneous_mkdir(directory, *args, **kwargs):
+                if directory == path.parent:
+                    barrier.wait(timeout=5)
+                return mkdir(directory, *args, **kwargs)
+
+            def write(task_id):
+                muse_outbox.OutboxStore(path).add({"task_id": task_id, "topic": "t", "instruction": "i"})
+
+            with patch.object(Path, "mkdir", simultaneous_mkdir):
+                with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                    list(pool.map(write, ["first", "second"]))
+            items = json.loads(path.read_text(encoding="utf-8"))["items"]
+            self.assertCountEqual([item["task_id"] for item in items], ["first", "second"])
 
 
 class MuseOutboxTest(unittest.TestCase):

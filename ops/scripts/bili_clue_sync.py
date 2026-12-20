@@ -21,6 +21,7 @@ from urllib.request import Request, urlopen
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.host_memory import require_host_memory
+from scripts.vault_paths import vault_dir
 
 
 # 云电脑现有的本地模型和虚拟环境。
@@ -30,11 +31,9 @@ PARAFORMER_MODELS = (
     "iic--speech_fsmn_vad_zh-cn-16k-common-pytorch",
     "iic--punc_ct-transformer_cn-en-common-vocab471067-large",
 )
-VAULT = Path("/home") / ("lixian" + "rui") / "vault"
 WINDOW = timedelta(hours=48)
 SUBTITLE_RECHECK = timedelta(hours=24)
 DEFAULT_UID = "3690971281754188"
-DEFAULT_OUTPUT = str(Path("/home") / ("lixian" + "rui") / "repos/investment-research-system/clues/bilibili")
 BV_PATTERN = re.compile(r"BV[a-zA-Z0-9]{10}")
 HEADINGS = (
     "涉及标的与板块",
@@ -351,8 +350,8 @@ def main(argv=None):
     uid = os.environ.get("BILI_UP_UID", DEFAULT_UID)
     if not re.fullmatch(r"[0-9]+", uid):
         parser.error("BILI_UP_UID 必须是数字")
-    state = Path(os.environ.get("BILI_SEEN_FILE", VAULT / "data/bili_seen.json"))
-    directory = Path(os.environ.get("BILI_CLUE_OUTPUT_DIR", DEFAULT_OUTPUT))
+    state = Path(os.environ.get("BILI_SEEN_FILE") or vault_dir() / "data/bili_seen.json")
+    directory = Path(os.environ.get("BILI_CLUE_OUTPUT_DIR") or vault_dir().parent / "repos/investment-research-system/clues/bilibili")
     if args.dry_run:
         try:
             limit = scan_limit()

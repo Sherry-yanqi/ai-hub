@@ -6,7 +6,11 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-DEFAULT_DIR = str(Path("/home") / ("lixian" + "rui") / "repos/investment-research-system/reports/incoming")
+if __package__:
+    from .vault_paths import vault_dir as configured_vault
+else:
+    from vault_paths import vault_dir as configured_vault
+
 REPORT_TZ = timezone(timedelta(hours=8))
 SECTORS = (
     "A股宽基", "创业板50", "恒生科技", "纳指100", "红利低波", "黄金",
@@ -74,7 +78,7 @@ def parse_report(markdown):
 
 
 def scan_reports(directory=None, *, today=None):
-    directory = Path(directory if directory is not None else os.environ.get("IRS_INCOMING_DIR") or DEFAULT_DIR)
+    directory = Path(directory if directory is not None else os.environ.get("IRS_INCOMING_DIR") or configured_vault().parent / "repos/investment-research-system/reports/incoming")
     today = today if today is not None else datetime.now(REPORT_TZ).date()
     latest = {}
     newest_mtime = None

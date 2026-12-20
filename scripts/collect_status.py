@@ -29,8 +29,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+if __package__:
+    from .vault_paths import vault_dir as configured_vault
+else:
+    from vault_paths import vault_dir as configured_vault
+
 BASE_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_VAULT = Path("/home") / ("lixian" + "rui") / "vault"
 OUT_STATUS_NAME = "outputs/system_status.json"
 OUT_SUMMARY_NAME = "outputs/system_status.summary.json"
 SNAPSHOT_FRESH_HOURS = 6.0
@@ -190,7 +194,6 @@ ACCEPTANCE_UNKNOWN = "unknown"
 ACCEPTANCE_STATES = frozenset({
     ACCEPTANCE_ACCEPTED, ACCEPTANCE_NOT_ACCEPTED, ACCEPTANCE_PENDING, ACCEPTANCE_UNKNOWN,
 })
-DEFAULT_DEPLOY_STATE = Path("/home") / ("lixian" + "rui") / "vault/logs/webhook_delivery_state.json"
 
 
 def _is_log_field(key: object) -> bool:
@@ -467,10 +470,12 @@ def sync_vault(
     side onto the authoritative side, and does not invent a missing authority
     file from its replica.
     """
-    vault_root = Path(vault_dir) if vault_dir is not None else DEFAULT_VAULT
     hub_root = Path(hub_dir) if hub_dir is not None else BASE_DIR
     selected = _sync_mode(mode)
-    if selected == SYNC_MODE_OFF or not vault_root.is_dir() or not hub_root.is_dir():
+    if selected == SYNC_MODE_OFF:
+        return []
+    vault_root = Path(vault_dir) if vault_dir is not None else configured_vault()
+    if not vault_root.is_dir() or not hub_root.is_dir():
         return []
     copied: list[tuple[str, str]] = []
     if selected == SYNC_MODE_BIDIRECTIONAL:
@@ -1370,7 +1375,7 @@ def main() -> int:
     moment = datetime.now(timezone.utc)
     identity = capture_startup_identity(BASE_DIR, now=moment)
     configured = os.environ.get("AI_HUB_DEPLOY_STATE", "").strip()
-    deploy_state = Path(configured) if configured else DEFAULT_DEPLOY_STATE
+    deploy_state = Path(configured) if configured else configured_vault() / "logs/webhook_delivery_state.json"
     result = "failure"
     try:
         sync_vault()

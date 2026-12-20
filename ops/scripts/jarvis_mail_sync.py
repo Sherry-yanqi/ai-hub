@@ -7,14 +7,17 @@ from email.policy import SMTP
 import fcntl
 import json
 import os
+import sys
 from pathlib import Path
 import smtplib
 import ssl
 import tempfile
 
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.vault_paths import vault_dir
 
-RESEARCH_ROOT = Path("/home") / ("lixian" + "rui") / "repos/investment-research-system"
-ENV_FILE = Path("/home") / ("lixian" + "rui") / "vault/.env"
+
 MAX_FILE_CHARS = 15000
 MAX_MAIL_BYTES = 80 * 1024
 SECTIONS = (
@@ -24,7 +27,7 @@ SECTIONS = (
 
 
 def build_digest(now, root=None):
-    root = Path(root or os.environ.get("JARVIS_RESEARCH_ROOT") or RESEARCH_ROOT)
+    root = Path(root or os.environ.get("JARVIS_RESEARCH_ROOT") or vault_dir().parent / "repos/investment-research-system")
     end = now.timestamp()
     cutoff = end - 24 * 60 * 60
     sections = []
@@ -157,7 +160,7 @@ def mail_settings(env_file, recipient):
 
 
 def send_digest(subject, body, *, recipient=None, env_file=None, force=False):
-    env_file = Path(env_file or os.environ.get("JARVIS_ENV_FILE") or ENV_FILE)
+    env_file = Path(env_file or os.environ.get("JARVIS_ENV_FILE") or vault_dir() / ".env")
     settings, port = mail_settings(env_file, recipient)
     sender = settings["JARVIS_SMTP_USER"]
     recipient = recipient or settings["JARVIS_MAIL_TO"]

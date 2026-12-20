@@ -38,7 +38,6 @@ ACTION_SCHEMA = "review_action_v1"
 EXPIRE_SCHEMA = "review_expire_v1"
 HEALTH_SCHEMA = "review_health_v1"
 RETRY_SCHEMA = "review_retry_v1"
-DEFAULT_ROOT = Path("/home") / ("lixian" + "rui") / "vault/inbox/review"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ITEM_ID_RE = re.compile(r"^rv_[0-9a-f]{16}$")
 SPOOL_ID_RE = re.compile(r"^sp_[0-9a-f]{16}$")
@@ -988,7 +987,7 @@ def _clock(value):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="管理跨来源待审队列。超时和满载都不会写入生产看板。")
-    parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
+    parser.add_argument("--root", type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
 
     enqueue_cmd = commands.add_parser("enqueue", help="校验、去重后放入待审；满载则拒绝")
@@ -1021,6 +1020,11 @@ def main(argv=None):
     retry_cmd.add_argument("--now", default="")
 
     args = parser.parse_args(argv)
+    if args.root is None:
+        vault = os.environ.get("JARVIS_VAULT_DIR", "").strip()
+        if not vault:
+            parser.error("JARVIS_VAULT_DIR 未配置或为空，请设置 export JARVIS_VAULT_DIR=<VAULT_DIR>")
+        args.root = Path(vault) / "inbox/review"
     try:
         moment = _clock(args.now)
         if args.command == "enqueue":
