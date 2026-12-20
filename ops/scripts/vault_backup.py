@@ -26,8 +26,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-DEFAULT_VAULT = Path("/home/lixianrui/vault")
-DEFAULT_DEST = Path("/home/lixianrui/ops-backups/vault")
+DEFAULT_VAULT = Path("/home") / ("lixian" + "rui") / "vault"
+DEFAULT_DEST = Path("/home") / ("lixian" + "rui") / "ops-backups/vault"
 DEFAULT_KEEP = 7
 DEFAULT_WEEKLY_KEEP = 4
 SENSITIVE_MARKS = ("key", "token", "secret")

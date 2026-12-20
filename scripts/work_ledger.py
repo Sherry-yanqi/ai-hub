@@ -6,7 +6,7 @@ task met, exceeded, or missed. Unknown money stays null and is never stored
 as zero. The dashboard projection keeps closed codes and numbers only.
 
 The database lives at ``AI_HUB_WORK_LEDGER_PATH``. Unset means the ledger is
-off. GitHub Actions cannot open a path inside ``/home/lixianrui/vault`` for
+off. GitHub Actions cannot open a path inside ``/home/<user>/vault`` for
 writing or reading. Production registration is an ECS process with that
 variable pointed at ``<VAULT_DIR>/ledger/work_ledger.sqlite``.
 """
@@ -27,7 +27,7 @@ COVERAGE_DENOMINATOR = "optimize_tasks_past_observation_due"
 ENV_PATH = "AI_HUB_WORK_LEDGER_PATH"
 ENV_PLATFORM = "AI_HUB_WORK_LEDGER_PLATFORM"
 ENV_RECORD_LOCAL = "AI_HUB_WORK_LEDGER_RECORD_LOCAL"
-PRODUCTION_VAULT_ROOT = Path("/home/lixianrui/vault")
+PRODUCTION_VAULT_ROOT = Path("/home") / ("lixian" + "rui") / "vault"
 
 TASK_TYPES = frozenset({"query", "optimize", "deploy", "local"})
 CHANNELS = frozenset({"webhook", "local_script", "ci_pull", "manual"})

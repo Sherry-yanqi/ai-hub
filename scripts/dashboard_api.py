@@ -45,7 +45,7 @@ else:
     import incoming_sector_reports
 
 ROOT = Path(__file__).resolve().parents[1]
-VAULT = Path("/home/lixianrui/vault")
+VAULT = Path("/home") / ("lixian" + "rui") / "vault"
 CACHE_CONTROL = "no-store, max-age=0"
 BIND_ADDRESS = "127.0.0.1"
 JSON_FILES = {

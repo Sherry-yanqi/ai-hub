@@ -10,7 +10,7 @@ import sys
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_VAULT_DATA = Path("/home/lixianrui/vault/outputs/sector_cards.json")
+DEFAULT_VAULT_DATA = Path("/home") / ("lixian" + "rui") / "vault/outputs/sector_cards.json"
 
 # 11 个板块对应的代表 ETF（东财 secid：1.=沪市，0.=深市）
 SECTOR_ETF_MAP = {

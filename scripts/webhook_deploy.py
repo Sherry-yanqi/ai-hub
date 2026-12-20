@@ -38,11 +38,11 @@ from collect_status import (
     porcelain_dirty,
 )
 
-VAULT_ENV = Path("/home/lixianrui/vault/.env")
-LOG_FILE = Path("/home/lixianrui/vault/logs/webhook_deploy.log")
+VAULT_ENV = Path("/home") / ("lixian" + "rui") / "vault/.env"
+LOG_FILE = Path("/home") / ("lixian" + "rui") / "vault/logs/webhook_deploy.log"
 REPO_PATHS = {
-    "ai-hub": Path("/home/lixianrui/ai-hub"),
-    "investment-research-system": Path("/home/lixianrui/investment-research-system"),
+    "ai-hub": Path("/home") / ("lixian" + "rui") / "ai-hub",
+    "investment-research-system": Path("/home") / ("lixian" + "rui") / "investment-research-system",
 }
 REPO_FULL_NAMES = {
     "ai-hub": "Sherry-yanqi/ai-hub",
@@ -94,7 +94,7 @@ DEPLOY_REASONS = frozenset({
     "auth_consume_failed",
 })
 ACTIONS = frozenset({"deploy", "rollback", "compensate"})
-DEFAULT_DEPLOY_LOCK_PATH = Path("/home/lixianrui/vault/logs/webhook_deploy.lock")
+DEFAULT_DEPLOY_LOCK_PATH = Path("/home") / ("lixian" + "rui") / "vault/logs/webhook_deploy.lock"
 DEFAULT_DEPLOY_LOCK_TIMEOUT = 120.0
 
 

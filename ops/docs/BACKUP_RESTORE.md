@@ -25,14 +25,14 @@ performs a data restore.
 - 备份：
   ```bash
   python3.11 ops/scripts/vault_backup.py \
-    --vault /home/lixianrui/vault \
-    --dest /home/lixianrui/ops-backups/vault \
+    --vault /home/<user>/vault \
+    --dest /home/<user>/ops-backups/vault \
     --keep 14
   ```
 - 干跑：增加 `--dry-run`
 - 校验：
   ```bash
-  python3.11 ops/scripts/vault_backup.py --verify /home/lixianrui/ops-backups/vault/<时间戳目录>
+  python3.11 ops/scripts/vault_backup.py --verify /home/<user>/ops-backups/vault/<时间戳目录>
   ```
 
 说明：只备份 `ledger/*.sqlite` 与 `outputs/quota/*.json`；不备份 `.env` 与名称含 `key`、`token`、`secret` 的文件；备份目录权限 700，文件权限 600，并生成 `manifest.json`。

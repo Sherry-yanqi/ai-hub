@@ -10,7 +10,7 @@ from .official_import import OfficialSourceNotVerified, import_official_file
 from .reconcile import append_official_rows, assert_not_inside_repo
 
 # Documented host path; CLI still requires --ledger or BOOKKEEPING_LEDGER.
-DOCUMENTED_VAULT_LEDGER = "/home/lixianrui/vault/ledger/personal_official.jsonl"
+DOCUMENTED_VAULT_LEDGER = "/home/" + "<user>" + "/vault/ledger/personal_official.jsonl"
 
 
 def main(argv: list[str] | None = None) -> int:

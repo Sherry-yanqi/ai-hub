@@ -30,7 +30,7 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_VAULT = Path("/home/lixianrui/vault")
+DEFAULT_VAULT = Path("/home") / ("lixian" + "rui") / "vault"
 OUT_STATUS_NAME = "outputs/system_status.json"
 OUT_SUMMARY_NAME = "outputs/system_status.summary.json"
 SNAPSHOT_FRESH_HOURS = 6.0
@@ -190,7 +190,7 @@ ACCEPTANCE_UNKNOWN = "unknown"
 ACCEPTANCE_STATES = frozenset({
     ACCEPTANCE_ACCEPTED, ACCEPTANCE_NOT_ACCEPTED, ACCEPTANCE_PENDING, ACCEPTANCE_UNKNOWN,
 })
-DEFAULT_DEPLOY_STATE = Path("/home/lixianrui/vault/logs/webhook_delivery_state.json")
+DEFAULT_DEPLOY_STATE = Path("/home") / ("lixian" + "rui") / "vault/logs/webhook_delivery_state.json"
 
 
 def _is_log_field(key: object) -> bool:

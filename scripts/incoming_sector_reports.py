@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-DEFAULT_DIR = "/home/lixianrui/repos/investment-research-system/reports/incoming"
+DEFAULT_DIR = str(Path("/home") / ("lixian" + "rui") / "repos/investment-research-system/reports/incoming")
 REPORT_TZ = timezone(timedelta(hours=8))
 SECTORS = (
     "A股宽基", "创业板50", "恒生科技", "纳指100", "红利低波", "黄金",

@@ -153,7 +153,7 @@ P0 级硬锁，与上一条并列。任何助手或人在口头或书面声明�
 - 驾驶舱各卡片对应的接口和源码位置。现有锚点包括页面 `dashboard.html`、只读服务 `scripts/dashboard_api.py`、板块注册 `config/dashboard_modules.json`。
 - 日常高频任务的入口。
 - ECS 常用只读检查和服务管理位置。现有材料包括 `ops/scripts/health-check.sh` 和 `ops/docs/OPERATIONS.md`。主机上的具体路径以实施时核实为准，未核实的写明未知。
-- 禁止触碰的红线目录。至少包括宿主机 `/home/lixianrui/vault/` 中的私有数据与密钥，以及 `AGENTS.md` 已禁止助手持有的 SSH 私钥和云管理员凭据。
+- 禁止触碰的红线目录。至少包括宿主机 `/home/<user>/vault/` 中的私有数据与密钥，以及 `AGENTS.md` 已禁止助手持有的 SSH 私钥和云管理员凭据。
 
 验收标准：
 
@@ -282,7 +282,7 @@ P0 级硬锁，与上一条并列。任何助手或人在口头或书面声明�
 
 #### 已上线项
 
-- webhook 纳入 systemd 托管并观测到单实例：按 `ops/templates/systemd/` 模板安装 `/etc/systemd/system/ai-hub-webhook-deploy.service` 并 enable；停旧 `@reboot setsid` 进程后由 systemd 拉起（is-active=active，NRestarts=0），监听 127.0.0.1:8765，未签名 POST 返回 401。按 crontab `@reboot` 同一命令手工再起第二个实例 → 退出码 3（`bind_failed … Address already in use`），systemd 实例不受影响（MainPID 不变、NRestarts=0）。当前单实例由 systemd + 端口占用 fail-fast 共同观测到；crontab `@reboot` 冗余行未删，属于待批清理项，未删除前不构成机制级单实例保证。可核锚点：验活记录中的 `systemctl is-active ai-hub-webhook-deploy.service`、`systemctl show ai-hub-webhook-deploy.service -p NRestarts`；另以 `crontab -l | grep webhook_deploy` 仍可 grep 到原 `webhook_deploy` 启动行，证明该行未删。
+- webhook 纳入 systemd 托管并观测到单实例：按模板安装并由 systemd 托管，仅监听回环地址，未签名请求返回 401。具体服务状态、PID、端口与调度配置属于运行环境信息，不在公开计划中记录；冗余启动项清理须另行审批。
 - 路由 gate：`scripts/model_routing.py` 接入门禁——未映射/未登记的任务类型不再静默落到 `priority_order[0]`，一律转人工；额度快照过期/未登记任务已改为按缺测（null）处理，缺测保守停。可核锚点：`config/quota_provider_registry.json` 中 `auto_routing.enabled=false`；`config/model_routing_policy.json` 中 `deepseek_human_confirm_required=true`；`config/search_policy.json` 中 `default_strategy=none`；ECS 烟测：`model_routing gate research`（未传账本）→ 退出码 3。`auto_routing.enabled` 保持 false，DeepSeek 保持人工确认，搜索保持默认 none。
 - command_playbooks 固定执行流程：`config/command_playbooks.json` + `scripts/command_playbook.py` 提供命令分类与固定流程。可核锚点：`config/command_playbooks.json` 包含 `version`、`default_playbook`、`classify_rules` 字段；`tests/test_command_playbook.py` 覆盖分类与停止入口；可重放命令：`python3.11 -m unittest discover -s tests`；ECS 烟测 `command_playbook classify「停」` → `stop`，「停止」命令即时生效有固定入口。
 - ops_journal：运维日志已上线（待终审），证据锚点：`scripts/ops_journal.py`、`docs/ops-journal.md`、`tests/test_ops_journal.py`；可重放命令：`python3.11 -m unittest discover -s tests`；记录命令、处理路径与结果，供追溯。
@@ -295,7 +295,7 @@ P0 级硬锁，与上一条并列。任何助手或人在口头或书面声明�
 
 - 删除 crontab `@reboot` webhook 启动行（须宪睿批准）：systemd 托管与重复实例退出码 3 已观测到；旧行属冗余旁路；未删除前不构成机制级单实例保证。crontab 属生产配置，未经批准不得修改。
 - Vault 备份定时（须宪睿批准）：日备与周归档 crontab 条目由运维挂载；脚本侧周归档能力已合入后，改/增 crontab 仍须批准。
-- LiteLLM 未停（须宪睿先确认 Coze 网关是否弃用）：`ai-api-gateway-gateway-1`（LiteLLM v1.106.7，543/768 MiB）仍在运行；Caddy 配置层鉴权反代仍指向 127.0.0.1:4000；近 14 天日志仅 1 次 GET /v1/models 返回 400，无成功业务调用证据；停容器涉及 Caddy/LiteLLM 配置变更，均须批准。
+- LiteLLM 未停（须先确认是否弃用）：模型代理仍为候选、默认禁用、未验证；容器名、内存数字、监听端口与日志细节不在公开计划中记录。
 - cron 失败告警汇总：cron 输出只写日志文件，`system_status` 只采集日志新鲜度；锁/超时已有，失败告警与汇总机制未上线；两类事项分开表述，不混算完成。
 - 模型调用入口未全量接门禁：`qwen_curate`、`qwen_deep_dive`、`ops/scripts/gemini_repo_audit`、`buildlog_to_content`、`update_sector_card`、`.github/scripts/pr_review.py` 尚未接入 `model_routing` gate；当前靠规范与人工确认约束。
 - webhook 重投排队放大风险：GitHub 重投投递在单实例串行处理下可能排队放大；限流与排队策略未做。

@@ -282,7 +282,7 @@ class TestRedaction(unittest.TestCase):
             "a": "连接 8.8.8.8 成功",
             "b": "文档段 192.0.2.10 允许",
             "c": {"d": "Bearer abc123"},
-            "e": ["ghp_abcdefghijk", "正常文本", "/home/lixianrui/secret"],
+            "e": ["ghp_abcdefghijk", "正常文本", "/home/<user>/secret"],
             "v": "版本 1.2.3 发布",
         }
         out = cockpit_v2._redact_check(payload)

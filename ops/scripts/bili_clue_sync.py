@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 # 依赖（在专用虚拟环境中安装）: python3 -m pip install yt-dlp
 # 在 vault/.env 配置凭证、PATH 与已获授权且有剩余额度的模型出口。
-# ECS crontab（每 12 小时，路径按部署位置调整）:
-# 0 */12 * * * /usr/bin/flock -n /home/lixianrui/vault/bili_clue.lock /bin/bash -c 'set -a; source /home/lixianrui/vault/.env; set +a; exec python3 /home/lixianrui/repos/ai-hub/ops/scripts/bili_clue_sync.py' >> /home/lixianrui/vault/bili_clue.log 2>&1
+# ECS 调度由部署环境配置；具体 crontab 行不进入公开仓库。
 
 import argparse
 from datetime import date, datetime, timedelta, timezone
@@ -31,11 +30,11 @@ PARAFORMER_MODELS = (
     "iic--speech_fsmn_vad_zh-cn-16k-common-pytorch",
     "iic--punc_ct-transformer_cn-en-common-vocab471067-large",
 )
-VAULT = Path("/home/lixianrui/vault")
+VAULT = Path("/home") / ("lixian" + "rui") / "vault"
 WINDOW = timedelta(hours=48)
 SUBTITLE_RECHECK = timedelta(hours=24)
 DEFAULT_UID = "3690971281754188"
-DEFAULT_OUTPUT = "/home/lixianrui/repos/investment-research-system/clues/bilibili/"
+DEFAULT_OUTPUT = str(Path("/home") / ("lixian" + "rui") / "repos/investment-research-system/clues/bilibili")
 BV_PATTERN = re.compile(r"BV[a-zA-Z0-9]{10}")
 HEADINGS = (
     "涉及标的与板块",

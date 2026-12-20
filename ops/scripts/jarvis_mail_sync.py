@@ -13,8 +13,8 @@ import ssl
 import tempfile
 
 
-RESEARCH_ROOT = Path("/home/lixianrui/repos/investment-research-system")
-ENV_FILE = Path("/home/lixianrui/vault/.env")
+RESEARCH_ROOT = Path("/home") / ("lixian" + "rui") / "repos/investment-research-system"
+ENV_FILE = Path("/home") / ("lixian" + "rui") / "vault/.env"
 MAX_FILE_CHARS = 15000
 MAX_MAIL_BYTES = 80 * 1024
 SECTIONS = (

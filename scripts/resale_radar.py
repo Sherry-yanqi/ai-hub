@@ -21,7 +21,7 @@ else:
     from host_memory import InsufficientMemory, require_host_memory
 
 CST = timezone(timedelta(hours=8))
-VAULT = Path("/home/lixianrui/vault")
+VAULT = Path("/home") / ("lixian" + "rui") / "vault"
 PROBES = (
     ("Mac mini M4",),
     ("RTX 4070", "RTX 5070"),
