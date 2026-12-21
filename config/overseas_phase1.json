@@ -4,7 +4,7 @@
     "watchlist": [
       {"ticker": "NVDA", "cik": "0001045810", "ir_rss": "https://nvidianews.nvidia.com/cats/press_release.xml"},
       {"ticker": "MSFT", "cik": "0000789019", "ir_rss": ""},
-      {"ticker": "TSLA", "cik": "0001318605", "ir_rss": ""},
+      {"ticker": "TSLA", "cik": "0001318605", "ir_rss": "https://ir.tesla.com/rss.xml"},
       {"ticker": "AMD", "cik": "0000002488", "ir_rss": "https://ir.amd.com/rss-news-feed"},
       {"ticker": "AVGO", "cik": "0001730168", "ir_rss": "https://investors.broadcom.com/rss/news-releases.xml"},
       {"ticker": "ASML", "cik": "0000937966", "ir_rss": ""}

@@ -149,7 +149,7 @@ class PhaseOne(unittest.TestCase):
             cik = company["cik"]
             self.assertEqual(feeds["sec-" + cik], f"https://data.sec.gov/submissions/CIK{cik}.json")
             self.assertEqual(feeds.get("ir-" + cik), company["ir_rss"] or None)
-        self.assertEqual(sum(k.startswith("ir-") for k in feeds), 3)
+        self.assertEqual(sum(k.startswith("ir-") for k in feeds), 4)
 
     def test_conditional_feed_unchanged_is_healthy(self):
         self.poll(lambda *_: (200, RSS, {"ETag": "v1"}))
