@@ -2,37 +2,13 @@
 import argparse
 import os
 import re
-import smtplib
 import sqlite3
-import ssl
 import sys
 from contextlib import closing
-from email.message import EmailMessage
 from pathlib import Path
 
+from scripts import jarvis_bus_ack
 from scripts.overseas_phase1 import run, sources
-
-RECIPIENT = "fangxiacn@gmail.com"
-
-
-def smtp_sender():
-    host = os.environ["SMTP_HOST"]
-    user = os.environ["SMTP_USER"]
-    password = os.environ["SMTP_PASSWORD"]
-    if not all((host, user, password)):
-        raise ValueError
-
-    def send(subject, body):
-        message = EmailMessage()
-        message["From"] = user
-        message["To"] = RECIPIENT
-        message["Subject"] = subject
-        message.set_content(body)
-        with smtplib.SMTP_SSL(host, 465, timeout=20, context=ssl.create_default_context()) as client:
-            client.login(user, password)
-            client.send_message(message, to_addrs=[RECIPIENT])
-
-    return send
 
 
 def main(argv=None):
@@ -50,17 +26,17 @@ def main(argv=None):
         send = lambda subject, body: None
         if args.send:
             vault = Path(os.environ["VAULT_DIR"])
-            if not vault.is_absolute():
+            if not vault.is_absolute() or not os.environ.get("GMAIL_APP_PASSWORD"):
                 raise ValueError
             database = vault / "overseas_phase1.sqlite3"
-            send = smtp_sender()
+            send = jarvis_bus_ack.send_owner_mail
         with closing(sqlite3.connect(database)) as db:
             added = run(db, send, feeds=feeds, sec_agent=agent, sec_batch=10)
             for name, status, count, paused in db.execute("SELECT source,status,count,paused FROM health"):
                 print(f"{name} HTTP={status} count={count} paused={paused}")
             print(f"send={args.send} added={len(added)}")
     except (KeyError, ValueError, OSError, sqlite3.Error, RuntimeError):
-        print("Phase 1 failed. Check configuration, vault and SMTP.", file=sys.stderr)
+        print("Phase 1 failed. Check configuration, vault and Jarvis mail.", file=sys.stderr)
         return 1
     return 0
 
