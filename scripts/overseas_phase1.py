@@ -1,4 +1,4 @@
-"""Manual Phase 1 pass with caller-provided vault SQLite connection and sender."""
+"""Phase 1 pass with caller-provided vault SQLite connection and sender."""
 import json
 import re
 import time
@@ -32,7 +32,7 @@ def sources(path=CONFIG):
                 or url.scheme != "https" or not url.hostname or url.username is not None):
             raise ValueError("invalid whitelist")
         ids.add(name)
-    return feeds
+    return [f for f in feeds if f["id"] not in config["disabled_sources"]]
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -67,7 +67,7 @@ def filings(raw, cik):
         yield accession, form, f"{base}/{accession.replace('-', '')}/{doc}"
 
 
-def collect(db, feed, get, sec_agent):
+def collect(db, feed, get, sec_agent, sec_batch):
     name = feed["id"]
     status = None
     headers = {}
@@ -126,6 +126,14 @@ def collect(db, feed, get, sec_agent):
         if words:
             rows = [r for r in rows if any(w.casefold() in r[1].casefold() for w in words)]
         etag, modified = headers.get("ETag"), headers.get("Last-Modified")
+        if name.startswith("sec-") and sec_batch is not None:
+            known = {row[0] for row in db.execute(
+                "SELECT id FROM items WHERE source=?", (name,))}
+            rows = [row for row in rows if row[0] not in known]
+            if len(rows) > sec_batch:
+                # A 304 on the next poll would strand the rest of this snapshot.
+                etag = modified = None
+                rows = rows[:sec_batch]
         if count and (etag or modified):
             db.execute("INSERT OR REPLACE INTO validators VALUES(?,?,?,?)",
                        (feed["url"], etag, modified, count))
@@ -141,7 +149,7 @@ def collect(db, feed, get, sec_agent):
         return status, None, []
 
 
-def run(db, send, *, feeds=None, get=fetch, sec_agent="", now=None):
+def run(db, send, *, feeds=None, get=fetch, sec_agent="", now=None, sec_batch=None):
     """Return new rows. send(subject, body) raises on failure. Use a dedicated DB.
 
     Count measures source entries before filtering or deduplication. A validated
@@ -175,7 +183,7 @@ def run(db, send, *, feeds=None, get=fetch, sec_agent="", now=None):
                 "SELECT last_success, failures, empties, paused FROM health WHERE source=?",
                 (name,)).fetchone()
             if not paused:
-                status, count, rows = collect(db, feed, get, sec_agent)
+                status, count, rows = collect(db, feed, get, sec_agent, sec_batch)
                 failures = 0 if count else failures + 1
                 empty = empty + 1 if count == 0 else 0
                 paused = int(failures >= 3)
