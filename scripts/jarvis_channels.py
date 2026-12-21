@@ -1,0 +1,209 @@
+"""Optional --live flags: --ecs, --codex, --no-codex-mention.
+
+One plain-text order per message. Use Order-ID and optionally 目标仓库.
+ECS: Action: status|health|queue|logs, logs requires Service and optional Lines.
+Codex: only the ID and optional single-line 脱敏任务 are published.
+SQLite in the bridge vault stores only issue metadata and alert delivery state.
+"""
+import os
+import re
+import shutil
+import socket
+import subprocess
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ECS = "[Jarvis-Task-ECS]"
+CODEX = "[Jarvis-Task-Codex]"
+REPO = "Sherry-yanqi/ai-hub"
+ISSUES = REPO + "/issues"
+LABEL = "runner:codex"
+SERVICES = ("ai-hub-webhook-deploy", "ai-hub-dashboard-api")
+POLLER = "run_poller.sh"
+
+
+def redact(text):
+    text = re.sub(r"(?is)-----BEGIN [^-]*PRIVATE KEY-----.*?(?:-----END [^-]*PRIVATE KEY-----|\Z)",
+                  "[redacted]", text)
+    text = re.sub(r"(?im)^.*(?:authorization|bearer|cookie|password|passwd|secret|token|"
+                  r"api[-_ ]?key|private[-_ ]?key|credential|密钥|密码|\bkey\b|"
+                  r"github_pat_|gh[pousr]_|sk-|AKIA|://[^/\s]+@).*$", "[redacted]", text)
+    # A journal tail can start inside a PEM block, without its header.
+    text = re.sub(r"(?m)^[A-Za-z0-9+/]{40,}={0,2}$", "[redacted]", text)
+    return re.sub(r"(?<![^\s<>@])[^\s<>@]+@[^\s<>@]+", "[email]", text)
+
+
+def run(*argv):
+    return subprocess.run(argv, capture_output=True, text=True, errors="replace",
+                          timeout=10, check=True, env={"LANG": "C.UTF-8"}).stdout
+
+
+def status():
+    rows = [run("systemctl", "show", "--property=Id,ActiveState,SubState,NRestarts",
+                *SERVICES)]
+    found = False
+    for comm in Path("/proc").glob("[0-9]*/comm"):
+        try:
+            if comm.read_text().strip() != POLLER:
+                continue
+            group = (comm.parent / "cgroup").read_text()
+            state = (comm.parent / "stat").read_text().split()[2]
+        except (OSError, UnicodeError, IndexError):
+            continue
+        found = True
+        unit = re.search(r"/([a-zA-Z0-9_@.-]+\.service)$", group, re.M)
+        restarts = run("systemctl", "show", "--property=NRestarts", "--", unit[1]) if unit else "NRestarts=unknown"
+        rows.append(f"{POLLER} pid={comm.parent.name} state={state} {restarts}")
+    if not found:
+        rows.append(f"{POLLER} absent NRestarts=unknown")
+    return "\n".join(rows)
+
+
+def health():
+    rows = [str(shutil.disk_usage("/")), f"load={os.getloadavg()}"]
+    rows.extend(line for line in Path("/proc/meminfo").read_text().splitlines()
+                if line.startswith(("MemTotal:", "MemAvailable:")))
+    for port in (8765, 8766):
+        with socket.socket() as sock:
+            sock.settimeout(2)
+            rows.append(f"{port} alive={sock.connect_ex(('127.0.0.1', port)) == 0}")
+    return "\n".join(rows)
+
+
+def logs(service, lines):
+    selector = ("_COMM=" + POLLER,) if service == POLLER else ("-u", service)
+    return run("journalctl", "--no-pager", "-o", "cat", "-n", str(lines), *selector)
+
+
+class InvalidOrder(ValueError):
+    pass
+
+
+def parse(msg):
+    part = msg.get_body(preferencelist=("plain",))
+    fields = {}
+    for line in (part.get_content() if part else "").splitlines():
+        if not line.strip():
+            continue
+        pair = re.split("[:：]", line, maxsplit=1)
+        if len(pair) != 2 or pair[0].strip() in fields:
+            raise InvalidOrder
+        fields[pair[0].strip()] = pair[1].strip()
+    order = fields.pop("Order-ID", "")
+    if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", order)
+            or fields.pop("目标仓库", REPO) != REPO):
+        raise InvalidOrder
+    return order, fields
+
+
+class Channels:
+    def __init__(self, db, api, *, ecs=False, codex=False, mention=True):
+        self.db, self.api, self.mention = db, api, mention
+        self.prefixes = ((ECS,) if ecs else ()) + ((CODEX,) if codex else ())
+        if codex:
+            db.execute("""CREATE TABLE IF NOT EXISTS codex_queue (
+                number INTEGER PRIMARY KEY, created TEXT, alerted INTEGER DEFAULT 0)""")
+
+    def pages(self, path):
+        separator = "&" if "?" in path else "?"
+        page = 1
+        while True:
+            rows = self.api(f"{path}{separator}per_page=100&page={page}")
+            yield from rows
+            if len(rows) < 100:
+                return
+            page += 1
+
+    def opened(self):
+        return [row for row in self.pages(ISSUES + "?state=open&labels=runner%3Acodex")
+                if "pull_request" not in row]
+
+    def overdue(self, row):
+        created = datetime.fromisoformat(row["created_at"].replace("Z", "+00:00"))
+        if datetime.now(timezone.utc) - created <= timedelta(minutes=30):
+            return False
+        for event in self.pages(f"{ISSUES}/{row['number']}/timeline"):
+            if event["event"] != "cross-referenced":
+                continue
+            source = event["source"].get("issue", {})
+            same_repo = (source.get("repository", {}).get("full_name") == REPO
+                         or source.get("repository_url") == f"https://api.github.com/repos/{REPO}")
+            if ("pull_request" in source and same_repo
+                    and self.api(f"{REPO}/pulls/{source['number']}")["draft"]):
+                return False
+        return True
+
+    def remember(self, row):
+        with self.db:
+            self.db.execute("INSERT OR IGNORE INTO codex_queue(number,created) VALUES (?,?)",
+                            (row["number"], row["created_at"]))
+
+    def inspect_queue(self, mail):
+        if CODEX not in self.prefixes:
+            return
+        for row in self.opened():
+            self.remember(row)
+            number = row["number"]
+            if self.db.execute("SELECT alerted FROM codex_queue WHERE number=?", (number,)).fetchone()[0]:
+                continue
+            if self.overdue(row):
+                mail("[Jarvis-Alert] Codex 超时", f"{row['html_url']} 超过 30 分钟未检测到关联 Draft PR，请人工核查或重试")
+                with self.db:
+                    self.db.execute("UPDATE codex_queue SET alerted=1 WHERE number=?", (number,))
+
+    def submit(self, order, task, mail):
+        # The bridge holds its exclusive vault lock across the check and POST.
+        current = self.opened()
+        if current:
+            mail("[Jarvis-Feedback] Codex 排队阻塞", f"Order-ID: {order}\n{current[0]['html_url']}")
+            return
+        body = ("@codex\n" if self.mention else "") + "Order-ID: " + order
+        if task:
+            body += "\n" + redact(task)
+        row = self.api(ISSUES, {"title": order, "body": body, "labels": [LABEL]})
+        if not any(label["name"] == LABEL for label in row["labels"]):
+            raise RuntimeError("missing runner label")
+        self.remember(row)
+
+    def execute(self, action, fields):
+        if action == "logs":
+            service = fields.pop("Service", "")
+            lines = fields.pop("Lines", "50")
+            if (fields or service not in (*SERVICES, POLLER)
+                    or not re.fullmatch("[1-9][0-9]{0,2}", lines) or int(lines) > 200):
+                raise InvalidOrder
+            return logs(service, int(lines))
+        if fields:
+            raise InvalidOrder
+        if action == "status":
+            return status()
+        if action == "health":
+            return health()
+        if action == "queue":
+            rows = self.opened()
+            return "\n".join([f"open={len(rows)}"] + [
+                f"#{row['number']} timeout={self.overdue(row)}" for row in rows])
+        raise InvalidOrder
+
+    def dispatch(self, subject, msg, mail):
+        start = time.monotonic()
+        order = "unknown"
+        try:
+            order, fields = parse(msg)
+            if subject.startswith(CODEX):
+                task = fields.pop("脱敏任务", "")
+                if fields:
+                    raise InvalidOrder
+                return self.submit(order, task, mail)
+            action = fields.pop("Action", "")
+            try:
+                output = self.execute(action, fields)
+            except (OSError, subprocess.SubprocessError) as exc:
+                # Avoid forwarding stderr, URLs or credentials on probe failure.
+                output = f"检查失败：{type(exc).__name__}"
+        except InvalidOrder:
+            mail("[Jarvis-Alert] 工单拒绝", f"Order-ID: {order}\n动作或参数不在白名单")
+            return
+        mail("[Jarvis-Feedback] ECS｜回执",
+             f"Order-ID: {order}\nAction: {action}\n耗时: {time.monotonic()-start:.3f}s\n{redact(output)}")

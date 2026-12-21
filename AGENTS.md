@@ -79,3 +79,7 @@
 - 跨模块定位先查 [`docs/ops-map.md`](docs/ops-map.md)。地图只索引路径、入口和禁止项，不复制操作步骤，也不新增生产、部署或外发权限；详细步骤仍以本文件、`ops/docs/` 和脚本入口为准。
 - 固定执行流程、失败降级与新问题兜底见 [`docs/command-playbooks.md`](docs/command-playbooks.md)。
 - 全程运维记录（只存本机、不进公开仓）与周汇总见 [`docs/ops-journal.md`](docs/ops-journal.md)。
+
+## 10. Codex 响应 runner:codex Issue
+- 必须跑完 pytest、`python3 -m unittest discover -s tests -v` 与 `bash ops/scripts/validate-repository.sh`，如实记录结果。
+- 仅提交 Draft PR，严禁自动合并。PR 描述必须附改动摘要和测试结果。

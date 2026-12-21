@@ -77,7 +77,7 @@ def failure_summary(exc, stage):
     return f"{type(exc).__name__}（{reason}）"
 
 
-def inbox(seen=lambda key: False):
+def inbox(seen=lambda key: False, prefixes=()):
     with imaplib.IMAP4_SSL("imap.gmail.com", timeout=15,
                            ssl_context=ssl.create_default_context()) as client:
         checked(client.login(OWNER, os.environ["GMAIL_APP_PASSWORD"]))
@@ -86,7 +86,10 @@ def inbox(seen=lambda key: False):
         # Yesterday covers midnight and already-read mail from the other watcher.
         day = datetime.now(timezone.utc) - timedelta(days=1)
         since = f"{day.day:02}-{calendar.month_abbr[day.month]}-{day.year}"
-        ids = checked(client.uid("SEARCH", None, f'SINCE {since} SUBJECT "Jarvis-Task-Grok"'))[0]
+        query = 'SUBJECT "Jarvis-Task-Grok"'
+        for prefix in prefixes:
+            query = f'OR SUBJECT "{prefix[1:-1]}" {query}'
+        ids = checked(client.uid("SEARCH", None, f'SINCE {since} {query}'))[0]
         for uid in reversed(ids.split()):
             meta = checked(client.uid("FETCH", uid, "(X-GM-MSGID X-GM-LABELS)"))[0]
             key = re.search(rb'X-GM-MSGID (\d+)', meta)[1].decode()
@@ -186,7 +189,8 @@ def task_sections(message):
 
 
 class Bridge:
-    def __init__(self, db, receive, issue, send):
+    def __init__(self, db, receive, issue, send, channels=None):
+        self.channels = channels
         self.db, self.receive, self.issue, self.send = db, receive, issue, send
         db.execute("CREATE TABLE IF NOT EXISTS seen (id TEXT PRIMARY KEY)")
         db.execute("""CREATE TABLE IF NOT EXISTS orders (
@@ -206,11 +210,15 @@ class Bridge:
     def handle(self, key, labels, raw):
         msg = BytesParser(policy=policy.default).parsebytes(raw)
         sender = msg["From"]
+        prefixes = (PREFIX,) + (self.channels.prefixes if self.channels else ())
         if not (sender and not sender.defects and len(msg.get_all("From")) == 1
                 and len(sender.addresses) == 1 and sender.addresses[0].addr_spec.lower() == OWNER
-                and len(msg.get_all("Subject", [])) == 1 and msg["Subject"].startswith(PREFIX)
+                and len(msg.get_all("Subject", [])) == 1 and msg["Subject"].startswith(prefixes)
                 and rb"\Sent" in labels):
             self.alert("防伪校验失败", key)
+            return
+        if not msg["Subject"].startswith(PREFIX):
+            self.channels.dispatch(msg["Subject"], msg, self.mail)
             return
         for fields in task_sections(msg):
             self.handle_order(key, fields)
@@ -268,6 +276,12 @@ class Bridge:
         except Exception as exc:
             LOG.error("poll failed: %s", type(exc).__name__)
             failure = failure_summary(exc, "收件箱读取失败")
+        if self.channels:
+            try:
+                self.channels.inspect_queue(self.mail)
+            except Exception as exc:
+                LOG.error("queue inspection failed: %s", type(exc).__name__)
+                failure = failure_summary(exc, "巡检失败")
         self.failures = self.failures + 1 if failure else 0
         if self.failures == 3:
             try:
@@ -280,7 +294,10 @@ class Bridge:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true", required=True)
-    parser.parse_args()
+    parser.add_argument("--ecs", action="store_true")
+    parser.add_argument("--codex", action="store_true")
+    parser.add_argument("--no-codex-mention", action="store_true")
+    args = parser.parse_args()
     root = Path(os.environ.get("JARVIS_BUS_ACK_DIR", ""))
     if not root.is_absolute():
         parser.error("JARVIS_BUS_ACK_DIR must be an absolute path")
@@ -289,7 +306,19 @@ def main():
                         format="%(asctime)s %(message)s")
     with (root / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        bridge = Bridge(sqlite3.connect(root / "state.sqlite"), inbox, ensure_issue, smtp_send)
+        db = sqlite3.connect(root / "state.sqlite")
+        channels = None
+        receive = inbox
+        if args.ecs or args.codex:
+            if __package__:
+                from .jarvis_channels import Channels
+            else:
+                from jarvis_channels import Channels
+            channels = Channels(db, github, ecs=args.ecs, codex=args.codex,
+                                mention=not args.no_codex_mention)
+            def receive(seen):
+                return inbox(seen, channels.prefixes)
+        bridge = Bridge(db, receive, ensure_issue, smtp_send, channels)
         while True:
             start = time.monotonic()
             bridge.poll()
