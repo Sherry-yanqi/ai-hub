@@ -1,0 +1,39 @@
+{
+  "investment": {
+    "policy": "仅工单增删观察池。十位 cik 用于 SEC，ir_rss 仅收录官网明确链接，空值表示未核实。",
+    "watchlist": [
+      {"ticker": "NVDA", "cik": "0001045810", "ir_rss": "https://nvidianews.nvidia.com/cats/press_release.xml"},
+      {"ticker": "MSFT", "cik": "0000789019", "ir_rss": ""},
+      {"ticker": "TSLA", "cik": "0001318605", "ir_rss": "https://ir.tesla.com/rss.xml"},
+      {"ticker": "AMD", "cik": "0000002488", "ir_rss": "https://ir.amd.com/news-events/press-releases/rss"},
+      {"ticker": "AVGO", "cik": "0001730168", "ir_rss": "https://investors.broadcom.com/rss/news-releases.xml"},
+      {"ticker": "ASML", "cik": "0000937966", "ir_rss": ""}
+    ]
+  },
+  "feeds": [
+    {"id": "github-releases", "url": "https://github.com/astral-sh/uv/releases.atom"},
+    {"id": "arxiv", "url": "https://rss.arxiv.org/rss/cs.RO", "keywords": ["robot manipulation", "humanoid", "vision-language-action"]},
+    {"id": "blog", "url": "https://jvns.ca/atom.xml"},
+    {"id": "product-hunt", "url": "https://www.producthunt.com/feed"},
+    {"id": "hn-show", "url": "https://hacker-news.firebaseio.com/v0/showstories.json"},
+    {"id": "blog-lilian-weng", "url": "https://lilianweng.github.io/index.xml"},
+    {"id": "blog-eugene-yan", "url": "https://eugeneyan.com/rss/"},
+    {"id": "blog-chip-huyen", "url": "https://huyenchip.com/feed.xml"},
+    {"id": "blog-martin-fowler", "url": "https://martinfowler.com/feed.atom"}
+  ],
+  "comparison": {
+    "basis": "Muse 2026-12-21 前沿雷达邮件源覆盖说明（工单转述）。只比直接抓取入口，文章和项目可能交叉。Simon Willison 已由 Muse 覆盖，排除。Show HN 帖子仍可能登上首页。",
+    "columns": ["Hacker News 首页", "GitHub Trending", "Anthropic Engineering", "Simon Willison", "One Useful Thing"],
+    "github-releases": ["不同入口", "uv 版本订阅，非趋势榜", "不同入口", "不同入口", "不同入口"],
+    "arxiv": ["不同入口", "不同入口", "不同入口", "不同入口", "不同入口"],
+    "blog": ["不同入口", "不同入口", "Julia Evans，作者不同", "Julia Evans，作者不同", "Julia Evans，作者不同"],
+    "blog-lilian-weng": ["不同入口", "不同入口", "Lilian Weng，作者不同", "Lilian Weng，作者不同", "Lilian Weng，作者不同"],
+    "blog-eugene-yan": ["不同入口", "不同入口", "Eugene Yan，作者不同", "Eugene Yan，作者不同", "Eugene Yan，作者不同"],
+    "blog-chip-huyen": ["不同入口", "不同入口", "Chip Huyen，作者不同", "Chip Huyen，作者不同", "Chip Huyen，作者不同"],
+    "blog-martin-fowler": ["不同入口", "不同入口", "Martin Fowler，作者不同", "Martin Fowler，作者不同", "Martin Fowler，作者不同"],
+    "product-hunt": ["不同入口", "不同入口", "不同入口", "不同入口", "不同入口"],
+    "hn-show": ["仅 Show HN，不抓首页", "不同入口", "不同入口", "不同入口", "不同入口"],
+    "sec": ["不同入口", "不同入口", "不同入口", "不同入口", "不同入口"],
+    "ir": ["不同入口", "不同入口", "不同入口", "不同入口", "不同入口"]
+  }
+}
