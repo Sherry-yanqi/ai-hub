@@ -19,7 +19,14 @@ class ChannelTest(unittest.TestCase):
         self.timeline = []
         self.posts = []
         self.messages = []
-        self.channels = ch.Channels(db, self.api, ecs=True, codex=True)
+        self.ran = []
+        def fake_runner(order, task, mail):
+            self.ran.append((order, task))
+            mail("[Jarvis-Feedback] Codex｜回执 " + order, "Order-ID: " + order)
+            return {"status": "no_change", "branch": "codex/" + order}
+        self.fake_runner = fake_runner
+        self.channels = ch.Channels(db, self.api, ecs=True, codex=True,
+                                    codex_runner=fake_runner)
         self.bridge = bus.Bridge(db, Mock(return_value=[]), Mock(return_value=URL),
                                  self.messages.append, self.channels)
 
@@ -119,53 +126,46 @@ class ChannelTest(unittest.TestCase):
 
     def test_create_block_and_inspect(self):
         self.handle("脱敏任务：add tests", ch.CODEX)
-        self.assertEqual(self.posts, [dict(title="demo", body="@codex\nOrder-ID: demo\nadd tests",
-                                         labels=["runner:codex"])])
-        print("fake POST", self.posts)
-        self.bridge.handle(*delivery("2", subject=ch.CODEX, body="Order-ID: next"))
-        self.assertEqual(len(self.posts), 1)
-        self.assertIn("排队阻塞", self.messages[-1]["Subject"])
-        self.assertIn(URL, self.messages[-1].get_content())
-        print(self.messages[-1]["Subject"], self.messages[-1].get_content())
-        self.rows[0]["created_at"] = (datetime.now(timezone.utc) - timedelta(minutes=31)).isoformat()
+        self.assertEqual(self.ran, [("demo", "add tests")])
+        self.assertFalse(self.posts)  # no @codex issue any more
+        # duplicate order is not re-executed
+        self.handle("脱敏任务：add tests", ch.CODEX)
+        self.assertEqual(len(self.ran), 1)
+        # legacy queue inspection still alerts on stale runner issues
+        self.rows.append(dict(number=7, html_url=URL, labels=[],
+                              created_at=(datetime.now(timezone.utc) - timedelta(minutes=31)).isoformat()))
         self.handle("Action: queue")
         self.assertIn("open=1\n#7 timeout=True", self.messages[-1].get_content())
         self.bridge.poll()
         self.bridge.poll()
-        self.assertEqual(len(self.messages), 3)
         self.assertIn("[Jarvis-Alert]", self.messages[-1]["Subject"])
-        print(self.messages[-1]["Subject"], self.messages[-1].get_content())
 
     def test_closed_order_survives_restart(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "state.sqlite"
             db = sqlite3.connect(path)
             try:
-                ch.Channels(db, self.api, codex=True).submit("demo", "add tests", self.fail)
+                ch.Channels(db, self.api, codex=True, codex_runner=self.fake_runner).submit("demo", "add tests", lambda *a: None)
             finally:
                 db.close()
             self.rows.clear()
             db = sqlite3.connect(path)
             self.addCleanup(db.close)
-            channels = ch.Channels(db, self.api, codex=True)
+            channels = ch.Channels(db, self.api, codex=True, codex_runner=self.fake_runner)
             channels.submit("demo", "retry", self.fail)
-            self.assertEqual(len(self.posts), 1)
+            self.assertEqual(len(self.ran), 1)
             self.assertEqual(db.execute("SELECT order_id, number FROM codex_orders").fetchall(),
-                             [("demo", 7)])
+                             [("demo", 0)])
 
     def test_lost_post_response_blocks_replay(self):
-        def lost_response(path, payload=None):
-            result = self.api(path, payload)
-            if payload is not None:
-                raise ConnectionError
-            return result
-
-        self.channels.api = lost_response
+        def boom(order, task, mail):
+            raise ConnectionError
+        self.channels.codex_runner = boom
         with self.assertRaises(ConnectionError):
             self.handle("", ch.CODEX)
-        self.rows.clear()
+        self.channels.codex_runner = self.fake_runner
         self.bridge.handle(*delivery("2", subject=ch.CODEX, body="Order-ID: demo"))
-        self.assertEqual(len(self.posts), 1)
+        self.assertFalse(self.ran)
         self.assertIn("人工核查", self.messages[-1].get_content())
 
     def test_outbound_rejection_never_publishes_or_echoes(self):
@@ -177,11 +177,7 @@ class ChannelTest(unittest.TestCase):
         self.assertNotIn(private, self.messages[-1].get_content())
 
     def test_boundary_and_draft(self):
-        self.channels.mention = False
-        self.rows.append({"pull_request": {}})
-        self.handle("", ch.CODEX)
-        self.assertEqual(self.posts[0]["body"], "Order-ID: demo")
-        row = self.rows[-1]
+        row = dict(number=7, html_url=URL, labels=[], created_at="")
         now = datetime.now(timezone.utc)
         row["created_at"] = (now - timedelta(minutes=30)).isoformat()
         with patch.object(ch, "datetime", wraps=datetime) as clock:
@@ -216,10 +212,10 @@ class ChannelTest(unittest.TestCase):
                 self.assertEqual(prefix[1:-1] in query, prefix in prefixes)
 
     def test_failed_check_never_posts(self):
-        self.channels.api = Mock(side_effect=ConnectionError)
-        with self.assertRaises(ConnectionError):
-            self.handle("", ch.CODEX)
-        self.channels.api.assert_called_once_with(ch.ISSUES + "?state=open&labels=runner%3Acodex&per_page=100&page=1")
+        self.channels.api = Mock(side_effect=AssertionError)
+        self.handle("", ch.CODEX)
+        self.assertEqual(self.ran, [("demo", "")])
+        self.assertFalse(self.posts)
 
     def test_log_failure_and_private_block(self):
         with patch.object(ch, "run", side_effect=PermissionError("private detail")):
