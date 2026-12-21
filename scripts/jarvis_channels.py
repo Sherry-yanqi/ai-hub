@@ -208,10 +208,14 @@ def run_codex_order(order, task, mail, api, *, repo_dir=None, environ=None,
                       "只在当前隔离 worktree 内改文件并跑相关测试；"
                       "不要 commit、不要 push、不要创建 PR（外层流程负责）；"
                       "不要读取或输出任何密钥、Token、auth.json。")
-            proc = popen_factory([codex_bin, "exec", prompt], cwd=str(worktree),
-                                 env=env, stdout=subprocess.PIPE,
-                                 stderr=subprocess.STDOUT, text=True,
-                                 errors="replace", start_new_session=True)
+            # Default codex sandbox is read-only; workspace-write is required
+            # for codex to write files inside the isolated worktree.
+            proc = popen_factory(
+                [codex_bin, "exec", "--sandbox", "workspace-write", prompt],
+                cwd=str(worktree),
+                env=env, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, text=True,
+                errors="replace", start_new_session=True)
             try:
                 output, _ = proc.communicate(timeout=codex_timeout(env_src))
             except subprocess.TimeoutExpired:
