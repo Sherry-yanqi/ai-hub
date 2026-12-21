@@ -45,6 +45,38 @@ def checked(response):
     return data
 
 
+def gmail_labels(meta):
+    start = re.search(rb'X-GM-LABELS \(', meta)
+    if not start:
+        return []
+    pos = start.end()
+    labels = []
+    while True:
+        match = re.match(rb'(?:"((?:[^"\\]|\\["\\])*)"|([^ "()]+))( +|\))', meta[pos:])
+        if not match:
+            return []
+        quoted, atom, delimiter = match.groups()
+        labels.append(atom if atom is not None else re.sub(rb'\\(["\\])', rb'\1', quoted))
+        if delimiter == b')':
+            return labels
+        pos += match.end()
+
+
+def failure_summary(exc, stage):
+    # Server responses and exception messages may contain credentials.
+    if isinstance(exc, TimeoutError):
+        reason = "连接超时"
+    elif isinstance(exc, imaplib.IMAP4.error):
+        reason = "IMAP 请求失败"
+    elif isinstance(exc, smtplib.SMTPAuthenticationError):
+        reason = "SMTP 认证失败"
+    elif isinstance(exc, ConnectionError):
+        reason = "连接失败"
+    else:
+        reason = stage
+    return f"{type(exc).__name__}（{reason}）"
+
+
 def inbox(seen=lambda key: False):
     with imaplib.IMAP4_SSL("imap.gmail.com", timeout=15,
                            ssl_context=ssl.create_default_context()) as client:
@@ -60,8 +92,7 @@ def inbox(seen=lambda key: False):
             key = re.search(rb'X-GM-MSGID (\d+)', meta)[1].decode()
             if seen(key):
                 continue
-            labels = re.search(rb'X-GM-LABELS \(((?:"(?:[^"\\]|\\.)*"|[^")])*)\)', meta)
-            tokens = re.findall(rb'"(?:[^"\\]|\\.)*"|[^ ]+', labels[1]) if labels else []
+            tokens = gmail_labels(meta)
             data = checked(client.uid("FETCH", uid, "(BODY.PEEK[])"))
             raw = next(row[1] for row in data if isinstance(row, tuple))
             yield key, tokens, raw
@@ -159,9 +190,12 @@ class Bridge:
         msg.set_content(body)
         self.send(msg)
 
-    def alert(self, reason, key):
+    def alert(self, reason, key, detail=None):
         LOG.error("%s id=%s", reason, key)
-        self.mail("[Jarvis-Alert] " + reason, f"{reason}\nID: {key}")
+        body = f"{reason}\nID: {key}"
+        if detail:
+            body += f"\n最近一次失败：{detail}"
+        self.mail("[Jarvis-Alert] " + reason, body)
 
     def handle(self, key, labels, raw):
         msg = BytesParser(policy=policy.default).parsebytes(raw)
@@ -213,7 +247,7 @@ class Bridge:
         return self.db.execute("SELECT 1 FROM seen WHERE id=?", (key,)).fetchone() is not None
 
     def poll(self):
-        failed = False
+        failure = None
         try:
             for key, labels, raw in self.receive(self.seen):
                 if self.seen(key):
@@ -224,14 +258,14 @@ class Bridge:
                         self.db.execute("INSERT INTO seen VALUES (?)", (key,))
                 except Exception as exc:
                     LOG.error("message %s failed: %s", key, type(exc).__name__)
-                    failed = True
+                    failure = failure_summary(exc, "邮件处理失败")
         except Exception as exc:
             LOG.error("poll failed: %s", type(exc).__name__)
-            failed = True
-        self.failures = self.failures + 1 if failed else 0
+            failure = failure_summary(exc, "收件箱读取失败")
+        self.failures = self.failures + 1 if failure else 0
         if self.failures == 3:
             try:
-                self.alert("轮询连续失败 3 次", self.failures)
+                self.alert("轮询连续失败 3 次", self.failures, failure)
             except Exception as exc:
                 LOG.error("alert failed: %s", type(exc).__name__)
                 self.failures = 2  # Retry on the next failure.
