@@ -7,11 +7,12 @@ Order-ID：Jarvis-Task-Grok-20261221-BusIssuesACK
 工单类型 is optional. Explicit 内容排期、投研同步、出图 stay in mail.
 Set JARVIS_BUS_ACK_DIR to the absolute private state directory (required).
 Supply GMAIL_APP_PASSWORD and GITHUB_TOKEN via the host environment.
-Only the order identifier is published. Keep logs/screenshots in PR/Issue
-comments or Actions artifacts. This bridge sends intake ACKs, not final reports.
+Grok publishes only the order identifier. See jarvis_channels for the separate
+ECS read-only actions and the public Codex task contract.
 """
 import argparse
 import calendar
+from http.client import HTTPException
 import fcntl
 import imaplib
 import json
@@ -28,6 +29,11 @@ from email.message import EmailMessage
 from email.parser import BytesParser
 from pathlib import Path
 from urllib.request import Request, urlopen
+
+if __package__:
+    from .jarvis_channels import CODEX, ECS, Channels
+else:
+    from jarvis_channels import CODEX, ECS, Channels
 
 OWNER = "fangxiacn@gmail.com"
 PREFIX = "[Jarvis-Task-Grok]"
@@ -86,7 +92,9 @@ def inbox(seen=lambda key: False):
         # Yesterday covers midnight and already-read mail from the other watcher.
         day = datetime.now(timezone.utc) - timedelta(days=1)
         since = f"{day.day:02}-{calendar.month_abbr[day.month]}-{day.year}"
-        ids = checked(client.uid("SEARCH", None, f'SINCE {since} SUBJECT "Jarvis-Task-Grok"'))[0]
+        subjects = ('OR SUBJECT "Jarvis-Task-Grok" '
+                    'OR SUBJECT "Jarvis-Task-ECS" SUBJECT "Jarvis-Task-Codex"')
+        ids = checked(client.uid("SEARCH", None, f"SINCE {since} {subjects}"))[0]
         for uid in reversed(ids.split()):
             meta = checked(client.uid("FETCH", uid, "(X-GM-MSGID X-GM-LABELS)"))[0]
             key = re.search(rb'X-GM-MSGID (\d+)', meta)[1].decode()
@@ -176,12 +184,13 @@ def task_sections(message):
 
 
 class Bridge:
-    def __init__(self, db, receive, issue, send):
+    def __init__(self, db, receive, issue, send, *, api=None):
         self.db, self.receive, self.issue, self.send = db, receive, issue, send
         db.execute("CREATE TABLE IF NOT EXISTS seen (id TEXT PRIMARY KEY)")
         db.execute("""CREATE TABLE IF NOT EXISTS orders (
             id TEXT PRIMARY KEY, repo TEXT, url TEXT, accepted TEXT, acked INTEGER)""")
         self.failures = 0
+        self.channels = Channels(db, self.mail, api or github)
 
     def mail(self, subject, body):
         msg = EmailMessage()
@@ -202,9 +211,12 @@ class Bridge:
         sender = msg["From"]
         if not (sender and not sender.defects and len(msg.get_all("From")) == 1
                 and len(sender.addresses) == 1 and sender.addresses[0].addr_spec.lower() == OWNER
-                and len(msg.get_all("Subject", [])) == 1 and msg["Subject"].startswith(PREFIX)
+                and len(msg.get_all("Subject", [])) == 1 and msg["Subject"].startswith((PREFIX, ECS, CODEX))
                 and rb"\Sent" in labels):
             self.alert("防伪校验失败", key)
+            return
+        if msg["Subject"].startswith((ECS, CODEX)):
+            self.channels.handle(msg)
             return
         for fields in task_sections(msg):
             self.handle_order(key, fields)
@@ -269,6 +281,13 @@ class Bridge:
             except Exception as exc:
                 LOG.error("alert failed: %s", type(exc).__name__)
                 self.failures = 2  # Retry on the next failure.
+
+        # Independent of Grok intake failures. A failed check stays due.
+        try:
+            self.channels.watch()
+        except (OSError, HTTPException, ValueError, RuntimeError, KeyError, TypeError,
+                AttributeError, sqlite3.Error) as exc:
+            LOG.error("Codex watchdog failed: %s", type(exc).__name__)
 
 
 def main():

@@ -51,6 +51,8 @@
 - `overseas_queue_snapshot.json`：决策页海外情报五分项只读快照（schema `overseas_queue_snapshot_v1`，决策键 `overseas_queue`，与 Muse 交卷 `overseas` 分开）。无快照且目录缺失或无法区分时记未核到/缺测，不得填 0，也不得用页头待审或 Muse 交卷数代替
 
 ## 6. 离线门禁与 PR 测试要求
+- **带 `runner:codex` 标签的 Issue**：Codex 必须先读工单全文，只改工单范围内的文件。提交前必须跑完全量 `python3 -m pytest`、`python3 -m unittest discover -s tests -v` 和 `bash ops/scripts/validate-repository.sh`，全部通过后仅提交 Draft PR，严禁自动合并。
+- Draft PR 描述必须明确关联原 Issue（如 `Refs #123`），列出改动摘要、文件清单、测试命令与完整通过结果，并填写仓库 PR 模板的全部区块。
 - 离线校验（`scripts/guards/`）覆盖路径白名单、工具白名单与参数完整性，防止路径穿越与符号链接逃逸；结构校验通过不等于生产权限已开通，历史批准不可重放。
 - 机器硬锁门禁（`scripts/guards/hard_lock_gate.py`，含外发扫描与跨助手权限边界）已接入 `ops/scripts/validate-repository.sh`：当前为只读告警，不拦住合并；一周观察与尚未覆盖的入口见 [`docs/hard-lock-alert-week.md`](docs/hard-lock-alert-week.md)。离线通过不等于生产权限已开通。
 - 任何 PR 提交前必须确保 `python3 -m unittest discover -s tests -v` 全部通过。
