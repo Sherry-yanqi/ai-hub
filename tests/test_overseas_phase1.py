@@ -5,6 +5,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError
+from urllib.parse import urlsplit
 
 from scripts.overseas_phase1 import CONFIG, run, sources
 
@@ -108,7 +109,7 @@ class PhaseOne(unittest.TestCase):
         with self.assertRaises(ValueError):
             sources(path)
 
-    def test_all_feeds_incremental_hn_shared_and_keyword_filter(self):
+    def test_incremental_show_hn_and_keyword_filter(self):
         calls = []
 
         def get(url, agent):
@@ -119,8 +120,9 @@ class PhaseOne(unittest.TestCase):
                 return 200, b'{"type":"story","title":"Show HN"}'
             return 200, RSS if "arxiv" in url else ATOM.replace(b"/b", url.encode())
 
-        self.assertEqual(len(self.poll(get, self.feeds)), 5)
-        self.assertEqual(self.poll(get, self.feeds), [])
+        feeds = [f for f in self.feeds if not f["id"].startswith("sec-")]
+        self.assertEqual(len(self.poll(get, feeds)), len(feeds))
+        self.assertEqual(self.poll(get, feeds), [])
         self.assertEqual(sum("item/" in u for u in calls), 1)
         self.assertEqual(self.poll(lambda *_: (200, ATOM), [self.feeds[1]]), [])
         self.assertEqual(self.db.execute("SELECT sum(failures) FROM health").fetchone(), (0,))
@@ -128,9 +130,26 @@ class PhaseOne(unittest.TestCase):
     def test_muse_matrix(self):
         comparison = json.loads(CONFIG.read_text())["comparison"]
         self.assertEqual(len(comparison["columns"]), 5)
-        for feed in self.feeds[:3]:
-            self.assertEqual(len(comparison[feed["id"]]), 5)
-        self.assertIn("交叉", comparison["hn"])
+        for feed in self.feeds:
+            key = feed["id"]
+            if key.startswith(("sec-", "ir-")):
+                key = key.split("-")[0]
+            self.assertEqual(len(comparison[key]), 5)
+        blogs = {urlsplit(f["url"]).hostname for f in self.feeds if f["id"].startswith("blog")}
+        self.assertEqual(blogs, {"jvns.ca", "lilianweng.github.io", "eugeneyan.com",
+                                 "huyenchip.com", "martinfowler.com"})
+        hn = [f for f in self.feeds if "hacker-news" in f["url"] or f["id"].startswith("hn-")]
+        self.assertEqual(hn, [{"id": "hn-show", "url": "https://hacker-news.firebaseio.com/v0/showstories.json"}])
+
+    def test_watchlist_expansion(self):
+        companies = json.loads(CONFIG.read_text())["investment"]["watchlist"]
+        self.assertEqual(len({c["ticker"] for c in companies}), 6)
+        feeds = {f["id"]: f["url"] for f in self.feeds}
+        for company in companies:
+            cik = company["cik"]
+            self.assertEqual(feeds["sec-" + cik], f"https://data.sec.gov/submissions/CIK{cik}.json")
+            self.assertEqual(feeds.get("ir-" + cik), company["ir_rss"] or None)
+        self.assertEqual(sum(k.startswith("ir-") for k in feeds), 3)
 
     def test_conditional_feed_unchanged_is_healthy(self):
         self.poll(lambda *_: (200, RSS, {"ETag": "v1"}))

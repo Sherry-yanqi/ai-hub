@@ -100,7 +100,7 @@ def collect(db, feed, get, sec_agent):
         raw = read(feed["url"])
         if name.startswith("sec-"):
             rows = list(filings(raw, name[4:]))
-        elif name in ("hn-top", "hn-show"):
+        elif name == "hn-show":
             ids = json.loads(raw)
             if not isinstance(ids, list):
                 raise ValueError
