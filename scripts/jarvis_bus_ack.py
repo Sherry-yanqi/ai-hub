@@ -106,6 +106,16 @@ def smtp_send(message):
         client.send_message(message)
 
 
+def send_owner_mail(subject, body, *, send=None):
+    msg = EmailMessage()
+    msg["From"] = msg["To"] = OWNER
+    msg["Subject"] = subject
+    msg.set_content(body)
+    if send is None:
+        send = smtp_send
+    send(msg)
+
+
 def github(path, payload=None):
     request = Request("https://api.github.com/repos/" + path,
                       data=json.dumps(payload).encode() if payload else None,
@@ -184,11 +194,7 @@ class Bridge:
         self.failures = 0
 
     def mail(self, subject, body):
-        msg = EmailMessage()
-        msg["From"] = msg["To"] = OWNER
-        msg["Subject"] = subject
-        msg.set_content(body)
-        self.send(msg)
+        send_owner_mail(subject, body, send=self.send)
 
     def alert(self, reason, key, detail=None):
         LOG.error("%s id=%s", reason, key)

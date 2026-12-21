@@ -1,4 +1,5 @@
 {
+  "disabled_sources": ["ir-0001730168"],
   "investment": {
     "policy": "仅工单增删观察池。十位 cik 用于 SEC，ir_rss 仅收录官网明确链接，空值表示未核实。",
     "watchlist": [
