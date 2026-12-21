@@ -1,0 +1,260 @@
+"""Opt-in Gmail bridge. Only --live starts polling (one instance per vault).
+
+Plain text contract, one field per line (ASCII or Chinese colon):
+Order-ID：Jarvis-Task-Grok-20261221-BusIssuesACK
+目标仓库：Sherry-yanqi/ai-hub
+
+工单类型 is optional. Explicit 内容排期、投研同步、出图 stay in mail.
+Set JARVIS_BUS_ACK_DIR to the absolute private state directory (required).
+Supply GMAIL_APP_PASSWORD and GITHUB_TOKEN via the host environment.
+Only the order identifier is published. Keep logs/screenshots in PR/Issue
+comments or Actions artifacts. This bridge sends intake ACKs, not final reports.
+"""
+import argparse
+import calendar
+import fcntl
+import imaplib
+import json
+import logging
+import os
+import re
+import smtplib
+import sqlite3
+import ssl
+import time
+from datetime import datetime, timedelta, timezone
+from email import policy
+from email.message import EmailMessage
+from email.parser import BytesParser
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+OWNER = "fangxiacn@gmail.com"
+PREFIX = "[Jarvis-Task-Grok]"
+REPOS = {"Sherry-yanqi/" + name for name in
+         ("ai-hub", "investment-research-system", "jarvis-reader")}
+STATUS = "status:执行中"
+POLL_SECONDS = 120
+LOG = logging.getLogger("jarvis_bus_ack")
+
+
+def checked(response):
+    status, data = response
+    if status != "OK":
+        raise RuntimeError("IMAP operation failed")
+    return data
+
+
+def inbox(seen=lambda key: False):
+    with imaplib.IMAP4_SSL("imap.gmail.com", timeout=15,
+                           ssl_context=ssl.create_default_context()) as client:
+        checked(client.login(OWNER, os.environ["GMAIL_APP_PASSWORD"]))
+        checked(client.select("INBOX", readonly=True))
+        # Include malformed prefixes and untrusted senders for alerting.
+        # Yesterday covers midnight and already-read mail from the other watcher.
+        day = datetime.now(timezone.utc) - timedelta(days=1)
+        since = f"{day.day:02}-{calendar.month_abbr[day.month]}-{day.year}"
+        ids = checked(client.uid("SEARCH", None, f'SINCE {since} SUBJECT "Jarvis-Task-Grok"'))[0]
+        for uid in reversed(ids.split()):
+            meta = checked(client.uid("FETCH", uid, "(X-GM-MSGID X-GM-LABELS)"))[0]
+            key = re.search(rb'X-GM-MSGID (\d+)', meta)[1].decode()
+            if seen(key):
+                continue
+            labels = re.search(rb'X-GM-LABELS \(((?:"(?:[^"\\]|\\.)*"|[^")])*)\)', meta)
+            tokens = re.findall(rb'"(?:[^"\\]|\\.)*"|[^ ]+', labels[1]) if labels else []
+            data = checked(client.uid("FETCH", uid, "(BODY.PEEK[])"))
+            raw = next(row[1] for row in data if isinstance(row, tuple))
+            yield key, tokens, raw
+
+
+
+def smtp_send(message):
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15,
+                          context=ssl.create_default_context()) as client:
+        client.login(OWNER, os.environ["GMAIL_APP_PASSWORD"])
+        client.send_message(message)
+
+
+def github(path, payload=None):
+    request = Request("https://api.github.com/repos/" + path,
+                      data=json.dumps(payload).encode() if payload else None,
+                      headers={"Authorization": "Bearer " + os.environ["GITHUB_TOKEN"],
+                               "Content-Type": "application/json"})
+    with urlopen(request, timeout=15) as response:
+        return json.load(response)
+
+
+def ensure_issue(repo, order, api=github):
+    path = repo + "/issues"
+    marker = "Order-ID: " + order
+    page = 1
+    while True:
+        rows = api(f"{path}?state=all&per_page=100&page={page}")
+        for row in rows:
+            if "pull_request" in row or marker not in (row["body"] or "").splitlines():
+                continue
+            number = row["number"]
+            labels = row["labels"]
+            if row["state"] == "closed" or any(
+                    item["name"].startswith("status:") and item["name"] != STATUS
+                    for item in labels):
+                raise ValueError("existing workflow state requires review")
+            if not any(item["name"] == STATUS for item in labels):
+                labels = api(f"{path}/{number}/labels", {"labels": [STATUS]})
+            break
+        else:
+            if len(rows) == 100:
+                page += 1
+                continue
+            created = api(path, {"title": order, "body": marker, "labels": [STATUS]})
+            number, labels = created["number"], created["labels"]
+        if not any(item["name"] == STATUS for item in labels):
+            raise RuntimeError("missing execution label")
+        return f"https://github.com/{repo}/issues/{number}"
+
+
+def field_pairs(message):
+    part = message.get_body(preferencelist=("plain",))
+    body = part.get_content() if part else ""
+    for line in body.splitlines():
+        pair = re.split("[:：]", line, maxsplit=1)
+        if len(pair) == 2:
+            yield pair[0].strip(), pair[1].strip()
+
+
+def task_fields(message):
+    fields = {}
+    for name, value in field_pairs(message):
+        fields.setdefault(name, []).append(value)
+    return fields
+
+
+def task_sections(message):
+    pairs = [(k, v) for k, v in field_pairs(message)
+             if k in {"Order-ID", "目标仓库", "工单类型"}]
+    fields = {}
+    for i, (name, value) in enumerate(pairs):
+        # A type immediately preceding the next ID belongs to that order.
+        new_type = (name == "工单类型" and i + 1 < len(pairs)
+                    and pairs[i + 1][0] == "Order-ID")
+        if "Order-ID" in fields and (name == "Order-ID" or new_type):
+            yield fields
+            fields = {}
+        fields.setdefault(name, []).append(value)
+    yield fields
+
+
+class Bridge:
+    def __init__(self, db, receive, issue, send):
+        self.db, self.receive, self.issue, self.send = db, receive, issue, send
+        db.execute("CREATE TABLE IF NOT EXISTS seen (id TEXT PRIMARY KEY)")
+        db.execute("""CREATE TABLE IF NOT EXISTS orders (
+            id TEXT PRIMARY KEY, repo TEXT, url TEXT, accepted TEXT, acked INTEGER)""")
+        self.failures = 0
+
+    def mail(self, subject, body):
+        msg = EmailMessage()
+        msg["From"] = msg["To"] = OWNER
+        msg["Subject"] = subject
+        msg.set_content(body)
+        self.send(msg)
+
+    def alert(self, reason, key):
+        LOG.error("%s id=%s", reason, key)
+        self.mail("[Jarvis-Alert] " + reason, f"{reason}\nID: {key}")
+
+    def handle(self, key, labels, raw):
+        msg = BytesParser(policy=policy.default).parsebytes(raw)
+        sender = msg["From"]
+        if not (sender and not sender.defects and len(msg.get_all("From")) == 1
+                and len(sender.addresses) == 1 and sender.addresses[0].addr_spec.lower() == OWNER
+                and len(msg.get_all("Subject", [])) == 1 and msg["Subject"].startswith(PREFIX)
+                and rb"\Sent" in labels):
+            self.alert("防伪校验失败", key)
+            return
+        for fields in task_sections(msg):
+            self.handle_order(key, fields)
+
+    def handle_order(self, key, fields):
+        kinds = fields.get("工单类型", [])
+        if len(kinds) == 1 and kinds[0] in {"内容排期", "投研同步", "出图", "非代码"}:
+            LOG.info("非代码工单保留在邮件 id=%s", key)
+            return
+        orders, repos = fields.get("Order-ID", []), fields.get("目标仓库", [])
+        if len(orders) != 1:
+            self.alert("Order-ID 缺失或不唯一", key)
+            return
+        repo = re.split(r"[\s（(]", repos[0], maxsplit=1)[0] if len(repos) == 1 else None
+        if (kinds not in ([], ["代码"]) or repo not in REPOS
+                or not re.fullmatch("[A-Za-z0-9][A-Za-z0-9._-]{0,127}", orders[0])):
+            self.alert("代码工单字段异常", key)
+            return
+        order = orders[0]
+        row = self.db.execute("SELECT repo,url,accepted,acked FROM orders WHERE id=?", (order,)).fetchone()
+        if row:
+            original, url, accepted, acked = row
+            if original != repo:
+                self.alert("工单仓库冲突", key)
+                return
+            if acked:
+                return
+        else:
+            accepted = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            url = self.issue(repo, order)
+            # Commit before SMTP so retries reuse the Issue even after a restart.
+            with self.db:
+                self.db.execute("INSERT INTO orders VALUES (?,?,?,?,0)", (order, repo, url, accepted))
+        self.mail(f"[Jarvis-Feedback] Grok｜ACK {order}",
+                  f"Order-ID: {order}\nIssue: {url}\n接单时间: {accepted}\n当前状态: {STATUS}")
+        with self.db:
+            self.db.execute("UPDATE orders SET acked=1 WHERE id=?", (order,))
+
+    def seen(self, key):
+        return self.db.execute("SELECT 1 FROM seen WHERE id=?", (key,)).fetchone() is not None
+
+    def poll(self):
+        failed = False
+        try:
+            for key, labels, raw in self.receive(self.seen):
+                if self.seen(key):
+                    continue
+                try:
+                    self.handle(key, labels, raw)
+                    with self.db:
+                        self.db.execute("INSERT INTO seen VALUES (?)", (key,))
+                except Exception as exc:
+                    LOG.error("message %s failed: %s", key, type(exc).__name__)
+                    failed = True
+        except Exception as exc:
+            LOG.error("poll failed: %s", type(exc).__name__)
+            failed = True
+        self.failures = self.failures + 1 if failed else 0
+        if self.failures == 3:
+            try:
+                self.alert("轮询连续失败 3 次", self.failures)
+            except Exception as exc:
+                LOG.error("alert failed: %s", type(exc).__name__)
+                self.failures = 2  # Retry on the next failure.
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--live", action="store_true", required=True)
+    parser.parse_args()
+    root = Path(os.environ.get("JARVIS_BUS_ACK_DIR", ""))
+    if not root.is_absolute():
+        parser.error("JARVIS_BUS_ACK_DIR must be an absolute path")
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    logging.basicConfig(filename=root / "bridge.log", level=logging.INFO,
+                        format="%(asctime)s %(message)s")
+    with (root / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        bridge = Bridge(sqlite3.connect(root / "state.sqlite"), inbox, ensure_issue, smtp_send)
+        while True:
+            start = time.monotonic()
+            bridge.poll()
+            time.sleep(max(0, start + POLL_SECONDS - time.monotonic()))
+
+
+if __name__ == "__main__":
+    main()
