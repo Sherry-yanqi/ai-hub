@@ -1689,7 +1689,7 @@ def _build_architecture(dash: Any, now: datetime) -> dict:
     outbound_guard = _node(
         "outbound_guard",
         "外发脱敏红线",
-        "人保寿险内部数据零外发，对外接口出参先过脱敏扫描",
+        "雇主及公司内部数据零外发，对外接口出参先过脱敏扫描",
         "脱敏脚本",
         "每次外发",
         "live" if outbound_live else "planned",
@@ -2068,7 +2068,7 @@ def _security_block(dash: Any, now: datetime) -> dict:
         "tls": _tls_block(now),
         "redlines": [
             "严禁公网 IP、令牌、口令、密钥出现在页面或仓库",
-            "人保寿险内部数据零外发",
+            "雇主及公司内部数据零外发",
             "不修改 Caddyfile / LiteLLM / .env / crontab",
         ],
     }

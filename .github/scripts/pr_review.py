@@ -45,7 +45,7 @@ ENV_REFERENCE = (
 HEADER_REFERENCE = r"f['\"](?:Bearer[ \t]+)?\{[a-z_][a-z0-9_]*\}['\"](?=[ \t]*(?:[,}]|$))"
 SENSITIVE_TEXT = (
     re.compile(r"(?is)-----BEGIN [^-]*PRIVATE KEY-----.*?(?:-----END [^-]*PRIVATE KEY-----|\Z)"),
-    re.compile(r"/home/lixianrui/vault(?:/[^\s<>\x60\"']*)?"),
+    re.compile(r"/home/(?:[^/\s<>]+|<[^>]+>)/vault(?:/[^\s<>\x60\"']*)?"),
     re.compile(
         r"(?im)^[ +\-]*[^\r\n]*?\b(?:authorization|password|passwd|api[_-]?key|"
         r"access[_-]?token|secret[_-]?key|[a-z0-9_]+_(?:key|token|secret|password))\b[\"']?[ \t]*[:=]"

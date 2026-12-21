@@ -11,11 +11,11 @@ StartLimitBurst=5
 
 [Service]
 Type=simple
-User=lixianrui
-WorkingDirectory=/home/lixianrui/ai-hub
-Environment=AI_HUB_WORK_LEDGER_PATH=/home/lixianrui/vault/ledger/work_ledger.sqlite
+User=<SERVICE_USER>
+WorkingDirectory=/home/<user>/ai-hub
+Environment=AI_HUB_WORK_LEDGER_PATH=/home/<user>/vault/ledger/work_ledger.sqlite
 Environment=AI_HUB_WORK_LEDGER_PLATFORM=ecs
-ExecStart=/home/lixianrui/ai-hub/.venv/bin/python /home/lixianrui/ai-hub/scripts/webhook_deploy.py
+ExecStart=/home/<user>/ai-hub/.venv/bin/python /home/<user>/ai-hub/scripts/webhook_deploy.py
 Restart=on-failure
 RestartSec=5
 MemoryMax=128M

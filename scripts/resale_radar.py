@@ -16,12 +16,16 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 if __package__:
+    from .vault_paths import vault_dir as configured_vault
+else:
+    from vault_paths import vault_dir as configured_vault
+
+if __package__:
     from .host_memory import InsufficientMemory, require_host_memory
 else:
     from host_memory import InsufficientMemory, require_host_memory
 
 CST = timezone(timedelta(hours=8))
-VAULT = Path("/home/lixianrui/vault")
 PROBES = (
     ("Mac mini M4",),
     ("RTX 4070", "RTX 5070"),
@@ -400,7 +404,7 @@ def mail_report(directory, now, feedback, send):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--vault", type=Path, default=VAULT)
+    parser.add_argument("--vault", type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
     for platform in ("smzdm", "goofish", "mercari"):
         commands.add_parser(platform)
@@ -408,6 +412,7 @@ def main(argv=None):
     mail.add_argument("--feedback", action="store_true")
     mail.add_argument("--send", action="store_true")
     args = parser.parse_args(argv)
+    args.vault = args.vault or configured_vault()
     directory = (args.vault / "outputs" / "resale-radar").resolve()
     if directory.is_relative_to(Path(__file__).resolve().parents[1]):
         parser.error("The radar output directory must be outside the repository")

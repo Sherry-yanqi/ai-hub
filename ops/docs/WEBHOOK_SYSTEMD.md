@@ -11,7 +11,7 @@
 
 1. 将示例 unit 复制为正式 unit：
    ```bash
-   sudo cp /home/lixianrui/ai-hub/ops/templates/systemd/ai-hub-webhook-deploy.service.example \
+   sudo cp /home/<user>/ai-hub/ops/templates/systemd/ai-hub-webhook-deploy.service.example \
      /etc/systemd/system/ai-hub-webhook-deploy.service
    ```
 2. 重新加载 systemd：
@@ -32,7 +32,7 @@
    ```bash
    systemctl is-active ai-hub-webhook-deploy.service
    ss -ltn | grep 127.0.0.1:8765
-   tail -n 20 /home/lixianrui/vault/logs/webhook_deploy.log
+   tail -n 20 /home/<user>/vault/logs/webhook_deploy.log
    ```
 
 ## 2. 回滚到旧的手动 setsid 方式
@@ -43,8 +43,8 @@
    ```
 2. 按原命令手工拉起：
    ```bash
-   cd /home/lixianrui/ai-hub
-   setsid /home/lixianrui/ai-hub/.venv/bin/python /home/lixianrui/ai-hub/scripts/webhook_deploy.py >/dev/null 2>&1 &
+   cd /home/<user>/ai-hub
+   setsid /home/<user>/ai-hub/.venv/bin/python /home/<user>/ai-hub/scripts/webhook_deploy.py >/dev/null 2>&1 &
    ```
 3. 再次验活 `127.0.0.1:8765` 与日志。
 
@@ -52,11 +52,11 @@
 
 - 优先使用现有维护命令：
   ```bash
-  /home/lixianrui/ai-hub/.venv/bin/python /home/lixianrui/ai-hub/scripts/webhook_deploy.py rollback ai-hub
+  /home/<user>/ai-hub/.venv/bin/python /home/<user>/ai-hub/scripts/webhook_deploy.py rollback ai-hub
   ```
 - 如需指定 SHA 补偿：
   ```bash
-  /home/lixianrui/ai-hub/.venv/bin/python /home/lixianrui/ai-hub/scripts/webhook_deploy.py compensate ai-hub <sha>
+  /home/<user>/ai-hub/.venv/bin/python /home/<user>/ai-hub/scripts/webhook_deploy.py compensate ai-hub <sha>
   ```
 - 部署后验活失败不会自动回滚，仍记录 `landed_unverified`；是否回滚由人工判断并执行上述命令。
 
@@ -64,7 +64,7 @@
 
 - 进程内仍保留原有 `threading.Lock`，用于同一服务进程内串行。
 - 新增跨进程文件锁，默认锁文件：
-  `/home/lixianrui/vault/logs/webhook_deploy.lock`
+  `/home/<user>/vault/logs/webhook_deploy.lock`
 - 可用环境变量覆盖：
   - `AI_HUB_DEPLOY_LOCK`
   - `AI_HUB_DEPLOY_LOCK_TIMEOUT`

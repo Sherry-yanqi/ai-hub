@@ -6,7 +6,7 @@
 
 ## 目录
 
-全部在仓库外，默认根目录是 `/home/lixianrui/vault/inbox/muse`。不要把这些目录提交进 Git。
+全部在仓库外，默认根目录是 `/home/<user>/vault/inbox/muse`。不要把这些目录提交进 Git。
 
 ```text
 inbox/muse/staging/    校验过程中的临时文件
@@ -59,7 +59,7 @@ inbox/muse/pull.log    计数和原因码，不含正文
 ```bash
 python3 ops/scripts/inbox_muse_pull.py \
   --source-dir /path/to/handoff \
-  --inbox-root /home/lixianrui/vault/inbox/muse \
+  --inbox-root /home/<user>/vault/inbox/muse \
   --dry-run
 ```
 
@@ -70,8 +70,8 @@ python3 ops/scripts/inbox_muse_pull.py \
 ```bash
 python3 ops/scripts/inbox_muse_pull.py \
   --repo https://github.com/example/muse-handoff.git \
-  --cache-dir /home/lixianrui/vault/inbox/muse/.cache \
-  --inbox-root /home/lixianrui/vault/inbox/muse
+  --cache-dir /home/<user>/vault/inbox/muse/.cache \
+  --inbox-root /home/<user>/vault/inbox/muse
 ```
 
 `--repo` 只接受 `https://github.com/所有者/仓库` 这种地址。出现用户名、口令、查询参数或其他主机时直接拒绝，并且不会发起拉取。同时给了 `--source-dir` 时，以本地目录为准，不会再去拉取。
@@ -87,7 +87,7 @@ python3 ops/scripts/inbox_muse_pull.py \
 下面的路径是占位示例。`/path/to/ai-hub` 换成服务器上的仓库检出目录；仓库地址换成实际的公开交接仓。
 
 ```cron
-15 7 * * * python3 /path/to/ai-hub/ops/scripts/inbox_muse_pull.py --repo https://github.com/example/muse-handoff.git --inbox-root /home/lixianrui/vault/inbox/muse
+15 7 * * * python3 /path/to/ai-hub/ops/scripts/inbox_muse_pull.py --repo https://github.com/example/muse-handoff.git --inbox-root /home/<user>/vault/inbox/muse
 ```
 
 建议每天一次。失败只在 `pull.log` 记原因码，不自动连续重试，也不要把正文重定向进仓库目录。
@@ -114,7 +114,7 @@ python3 ops/scripts/inbox_muse_pull.py \
 
 Muse 收件箱仍只收 `muse_inbox_v1`。海外 Muse、国内 TrendRadar 以及其他采集通道的条目，走旁边这条队列，不写进 `pending/` 里那批交接文件，也不进生产看板。
 
-默认根目录是 `/home/lixianrui/vault/inbox/review`。不要把这个目录提交进 Git。
+默认根目录是 `/home/<user>/vault/inbox/review`。不要把这个目录提交进 Git。
 
 ```text
 inbox/review/staging/    原子写入的临时文件
@@ -138,15 +138,15 @@ inbox/review/review.log  状态和原因码，不含标题、网址或正文
 人工入口：
 
 ```bash
-python3 ops/scripts/review_queue.py --root /home/lixianrui/vault/inbox/review enqueue \
+python3 ops/scripts/review_queue.py --root /home/<user>/vault/inbox/review enqueue \
   --source muse --title "标题" --url "https://example.com/story"
-python3 ops/scripts/review_queue.py --root /home/lixianrui/vault/inbox/review approve \
+python3 ops/scripts/review_queue.py --root /home/<user>/vault/inbox/review approve \
   --item-id rv_0123456789abcdef --reviewer operator
-python3 ops/scripts/review_queue.py --root /home/lixianrui/vault/inbox/review reject \
+python3 ops/scripts/review_queue.py --root /home/<user>/vault/inbox/review reject \
   --item-id rv_0123456789abcdef --reviewer operator
-python3 ops/scripts/review_queue.py --root /home/lixianrui/vault/inbox/review expire
-python3 ops/scripts/review_queue.py --root /home/lixianrui/vault/inbox/review retry
-python3 ops/scripts/review_queue.py --root /home/lixianrui/vault/inbox/review health
+python3 ops/scripts/review_queue.py --root /home/<user>/vault/inbox/review expire
+python3 ops/scripts/review_queue.py --root /home/<user>/vault/inbox/review retry
+python3 ops/scripts/review_queue.py --root /home/<user>/vault/inbox/review health
 ```
 
 `approve` 和 `reject` 必须带审核人。通过只是把文件挪到 `approved/`，`dashboard_released` 保持 `false`。本脚本没有写入 `outputs/`、板块卡片或 `AGENTS.md` 的动作。

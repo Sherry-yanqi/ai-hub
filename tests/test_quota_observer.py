@@ -86,7 +86,7 @@ class QuotaObserverTests(unittest.TestCase):
             "collected_at": "2026-12-02T08:00:00Z",
             "api_key": KEY,
             "cookie": "session=SECRETCOOKIE",
-            "path": "/home/lixianrui/vault/secret",
+            "path": "/home/<user>/vault/secret",
             "traceback": "Traceback SECRETSTACK",
             "display_name": "/tmp/evil",
         })
@@ -109,7 +109,7 @@ class QuotaObserverTests(unittest.TestCase):
         self.assertNotIn("SECRETCOOKIE", encoded)
         self.assertNotIn("SECRETSTACK", encoded)
         self.assertNotIn("/tmp/evil", encoded)
-        self.assertNotIn("/home/lixianrui", encoded)
+        self.assertNotIn("/home/<user>", encoded)
         self.opener.assert_not_called()
 
     def test_missing_usage_stays_null_and_explicit_zero_is_kept(self):
@@ -456,7 +456,7 @@ class QuotaApiTests(unittest.TestCase):
         fresh = stamp(datetime.now(timezone.utc))
         self.write_snapshot("codex.json", {
             "used_percent": 0,
-            "remaining_display": "/home/lixianrui/vault/secret",
+            "remaining_display": "/home/<user>/vault/secret",
             "collected_at": fresh,
             "api_key": KEY,
         })
@@ -483,7 +483,7 @@ class QuotaApiTests(unittest.TestCase):
         self.assertEqual(qwen["status"], "ok")
         encoded = json.dumps(body, ensure_ascii=False)
         self.assertNotIn(KEY, encoded)
-        self.assertNotIn("/home/lixianrui", encoded)
+        self.assertNotIn("/home/<user>", encoded)
 
     def test_refresh_requires_a_click_and_ignores_a_key_in_the_body(self):
         self.data.deepseek_query = Mock(side_effect=AssertionError("body key was used"))
@@ -588,7 +588,7 @@ class QuotaDashboardContractTests(unittest.TestCase):
                     "provider": "qwen_token_plan",
                     "status": "ok",
                     "used_percent": "0",
-                    "remaining_display": "/home/lixianrui/vault",
+                    "remaining_display": "/home/<user>/vault",
                     "refresh_mode": "on_demand",
                 },
                 {"provider": "cursor", "used_percent": 9, "cookie": "SECRET_CURSOR"},
@@ -608,7 +608,7 @@ class QuotaDashboardContractTests(unittest.TestCase):
         self.assertNotIn(KEY, encoded)
         self.assertNotIn("SECRET_CURSOR", encoded)
         self.assertNotIn("/tmp/secret", encoded)
-        self.assertNotIn("/home/lixianrui", encoded)
+        self.assertNotIn("/home/<user>", encoded)
         self.assertNotIn("cursor", encoded)
         empty = self.evaluate(block, "projectQuotaBoard(input)", None)
         self.assertTrue(all(item["used_percent"] is None and item["status"] == "unconfigured" for item in empty["providers"]))

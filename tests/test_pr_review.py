@@ -170,7 +170,7 @@ class ReviewEntryPointTests(_GateSkipMixin, unittest.TestCase):
         sensitive = [
             "+ API_KEY = literal-value",
             "银行卡号：4111 1111 1111 1111",
-            "/home/lixianrui/vault/private.json",
+            "/home/<user>/vault/private.json",
             "-----BEGIN " "PRIVATE KEY-----\nprivate-key-content\n-----END PRIVATE KEY-----",
             "configured-token",
         ]
@@ -186,7 +186,7 @@ class ReviewEntryPointTests(_GateSkipMixin, unittest.TestCase):
                "GITHUB_REPOSITORY": "example/ai-hub", "DASHSCOPE_API_KEY": "qwen-test"}
         pr = {**PR_METADATA, "title": "API_KEY = title-secret", "body": "订单号：order-secret\npassword: body-secret"}
         diff = (
-            "+ path = '/home/lixianrui/vault/private.json'\n"
+            "+ path = '/home/<user>/vault/private.json'\n"
             "+ API_KEY = diff-secret\n"
             "+ token = 'github-test'\n"
             "+ public context\n" + "x" * 17000
