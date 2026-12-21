@@ -9,8 +9,10 @@ import os
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import time
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -43,18 +45,21 @@ def status():
     rows = [run("systemctl", "show", "--property=Id,ActiveState,SubState,NRestarts",
                 *SERVICES)]
     found = False
-    for comm in Path("/proc").glob("[0-9]*/comm"):
+    for cmdline in Path("/proc").glob("[0-9]*/cmdline"):
         try:
-            if comm.read_text().strip() != POLLER:
+            if cmdline.stat().st_uid != os.getuid():
                 continue
-            group = (comm.parent / "cgroup").read_text()
-            state = (comm.parent / "stat").read_text().split()[2]
+            argv = cmdline.read_bytes().split(b"\0")
+            if (len(argv) < 3 or not re.fullmatch(rb"python(?:3(?:\.\d+)?)?", os.path.basename(argv[0]))
+                    or argv[1] not in (b"scripts/jarvis_bus_ack.py",
+                                       os.fsencode(Path.home() / "ai-hub/scripts/jarvis_bus_ack.py"))
+                    or b"--live" not in argv[2:]):
+                continue
+            state = (cmdline.parent / "stat").read_text().rsplit(")", 1)[1].split()[0]
         except (OSError, UnicodeError, IndexError):
             continue
         found = True
-        unit = re.search(r"/([a-zA-Z0-9_@.-]+\.service)$", group, re.M)
-        restarts = run("systemctl", "show", "--property=NRestarts", "--", unit[1]) if unit else "NRestarts=unknown"
-        rows.append(f"{POLLER} pid={comm.parent.name} state={state} {restarts}")
+        rows.append(f"{POLLER} pid={cmdline.parent.name} state={state} NRestarts=unknown")
     if not found:
         rows.append(f"{POLLER} absent NRestarts=unknown")
     return "\n".join(rows)
@@ -72,8 +77,23 @@ def health():
 
 
 def logs(service, lines):
-    selector = ("_COMM=" + POLLER,) if service == POLLER else ("-u", service)
-    return run("journalctl", "--no-pager", "-o", "cat", "-n", str(lines), *selector)
+    if service != POLLER:
+        return run("journalctl", "--no-pager", "-o", "cat", "-n", str(lines), "-u", service)
+
+    # The nohup poller writes bridge.log directly (jarvis_bus_ack.main).
+    root = Path.home() / "vault/jarvis_bus_ack"
+    path = root / "bridge.log"
+    unavailable = f"{POLLER} bridge.log 不可用"
+    try:
+        if Path(os.environ.get("JARVIS_BUS_ACK_DIR", "")) != root or path.resolve(strict=True) != path:
+            return unavailable
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "r", encoding="utf-8", errors="replace") as stream:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                return unavailable
+            return "".join(deque(stream, maxlen=lines)) or f"{POLLER} bridge.log 为空"
+    except (OSError, RuntimeError):
+        return unavailable
 
 
 class InvalidOrder(ValueError):

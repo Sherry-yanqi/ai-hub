@@ -1,5 +1,7 @@
 """Offline dry-run: python -m unittest -v tests.test_jarvis_channels tests.test_jarvis_bus_ack"""
 import sqlite3
+import tempfile
+from pathlib import Path
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock, patch
@@ -55,12 +57,50 @@ class ChannelTest(unittest.TestCase):
                 print(msg["Subject"], body)
             run.assert_called_once_with("journalctl", "--no-pager", "-o", "cat", "-n", "50",
                                         "-u", "ai-hub-dashboard-api")
-            self.handle("Action: logs\nService: run_poller.sh\nLines: 200")
-            self.assertEqual(run.call_args.args[-2:], ("200", "_COMM=run_poller.sh"))
+
+    def test_poller_status(self):
+        with tempfile.TemporaryDirectory() as home, patch.object(Path, "home", return_value=Path(home)):
+            proc = Path(home) / "proc"
+            for pid, args in enumerate((
+                ["scripts/jarvis_bus_ack.py", "--live"],
+                [home + "/ai-hub/scripts/jarvis_bus_ack.py", "--live", "--ecs"],
+                ["scripts/jarvis_bus_ack.py", "--live-extra"],
+                ["-c", "scripts/jarvis_bus_ack.py", "--live"],
+                ["scripts/other.py", "--live"],
+            ), 1):
+                folder = proc / str(pid)
+                folder.mkdir(parents=True)
+                argv = [home + "/ai-hub/.venv/bin/python", *args, ""]
+                (folder / "cmdline").write_bytes("\0".join(argv).encode())
+                (folder / "stat").write_text(f"{pid} (python) S 1")
+            with (patch.object(ch, "run", return_value="active") as run,
+                  patch.object(Path, "glob", side_effect=proc.glob)):
+                result = ch.status()
+            run.assert_called_once()
+            self.assertEqual(result.count("run_poller.sh"), 2)
+            for pid in (1, 2):
+                self.assertIn(f"run_poller.sh pid={pid} state=S NRestarts=unknown", result)
+
+    def test_poller_logs(self):
+        with tempfile.TemporaryDirectory() as home, patch.object(Path, "home", return_value=Path(home)):
+            root = Path(home) / "vault/jarvis_bus_ack"
+            root.mkdir(parents=True)
+            path = root / "bridge.log"
+            with patch.dict(ch.os.environ, JARVIS_BUS_ACK_DIR=str(root)), patch.object(ch, "run") as run:
+                self.assertIn("不可用", ch.logs(ch.POLLER, 50))
+                path.write_text("old\nrecent\ntoken=sample\n")
+                self.handle("Action: logs\nService: run_poller.sh\nLines: 2")
+                body = self.messages[-1].get_content()
+                self.assertIn("recent\n[redacted]", body)
+                self.assertNotRegex(body, "old|sample")
+                path.rename(root / "other")
+                path.symlink_to(root / "other")
+                self.assertIn("不可用", ch.logs(ch.POLLER, 200))
+                run.assert_not_called()
 
     def test_reject(self):
         with patch.object(ch, "run") as run:
-            for fields in ("restart", "status; id", "logs\nService: --file=/tmp/x",
+            for fields in ("logs\nService: run_poller.sh\nPath: /tmp/x", "restart", "status; id", "logs\nService: --file=/tmp/x",
                            "status\nAction: health", "health\nExtra: bad",
                            "logs\nService: run_poller.sh\nLines: 201",
                            "logs\nService: run_poller.sh\nLines: 0", "queue\n目标仓库: other"):
