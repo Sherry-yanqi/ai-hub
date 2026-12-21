@@ -1,0 +1,22 @@
+{
+  "investment": {
+    "policy": "仅工单增删观察池美股核心、半导体或机器人供应链标的。十位 cik 用于 SEC，核心标的可附官方 ir_rss。仓库种子观察池为空。",
+    "watchlist": []
+  },
+  "feeds": [
+    {"id": "github-releases", "url": "https://github.com/astral-sh/uv/releases.atom"},
+    {"id": "arxiv", "url": "https://rss.arxiv.org/rss/cs.RO", "keywords": ["robot manipulation", "humanoid", "vision-language-action"]},
+    {"id": "blog", "url": "https://jvns.ca/atom.xml"},
+    {"id": "product-hunt", "url": "https://www.producthunt.com/feed"},
+    {"id": "hn-top", "url": "https://hacker-news.firebaseio.com/v0/topstories.json"},
+    {"id": "hn-show", "url": "https://hacker-news.firebaseio.com/v0/showstories.json"}
+  ],
+  "comparison": {
+    "basis": "Muse 2026-12-21 前沿雷达邮件源覆盖说明（工单转述）。只比直接抓取入口，文章和项目可能交叉。",
+    "columns": ["Hacker News 首页", "GitHub Trending", "Anthropic Engineering", "Simon Willison", "One Useful Thing"],
+    "github-releases": ["不同入口", "uv 版本订阅，非趋势榜", "不同入口", "不同入口", "不同入口"],
+    "arxiv": ["不同入口", "不同入口", "不同入口", "不同入口", "不同入口"],
+    "blog": ["不同入口", "不同入口", "Julia Evans，作者不同", "Julia Evans，作者不同", "Julia Evans，作者不同"],
+    "hn": "Top 与首页高度交叉，Show 也可能上首页。与现有 Algolia 搜索可能命中同帖。"
+  }
+}
