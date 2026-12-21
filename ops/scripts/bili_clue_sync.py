@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 # 依赖（在专用虚拟环境中安装）: python3 -m pip install yt-dlp
 # 在 vault/.env 配置凭证、PATH 与已获授权且有剩余额度的模型出口。
-# ECS crontab（每 12 小时，路径按部署位置调整）:
-# 0 */12 * * * /usr/bin/flock -n /home/lixianrui/vault/bili_clue.lock /bin/bash -c 'set -a; source /home/lixianrui/vault/.env; set +a; exec python3 /home/lixianrui/repos/ai-hub/ops/scripts/bili_clue_sync.py' >> /home/lixianrui/vault/bili_clue.log 2>&1
+# ECS 调度由部署环境配置；具体 crontab 行不进入公开仓库。
 
 import argparse
 from datetime import date, datetime, timedelta, timezone
@@ -22,6 +21,7 @@ from urllib.request import Request, urlopen
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.host_memory import require_host_memory
+from scripts.vault_paths import vault_dir
 
 
 # 云电脑现有的本地模型和虚拟环境。
@@ -31,11 +31,9 @@ PARAFORMER_MODELS = (
     "iic--speech_fsmn_vad_zh-cn-16k-common-pytorch",
     "iic--punc_ct-transformer_cn-en-common-vocab471067-large",
 )
-VAULT = Path("/home/lixianrui/vault")
 WINDOW = timedelta(hours=48)
 SUBTITLE_RECHECK = timedelta(hours=24)
 DEFAULT_UID = "3690971281754188"
-DEFAULT_OUTPUT = "/home/lixianrui/repos/investment-research-system/clues/bilibili/"
 BV_PATTERN = re.compile(r"BV[a-zA-Z0-9]{10}")
 HEADINGS = (
     "涉及标的与板块",
@@ -352,8 +350,8 @@ def main(argv=None):
     uid = os.environ.get("BILI_UP_UID", DEFAULT_UID)
     if not re.fullmatch(r"[0-9]+", uid):
         parser.error("BILI_UP_UID 必须是数字")
-    state = Path(os.environ.get("BILI_SEEN_FILE", VAULT / "data/bili_seen.json"))
-    directory = Path(os.environ.get("BILI_CLUE_OUTPUT_DIR", DEFAULT_OUTPUT))
+    state = Path(os.environ.get("BILI_SEEN_FILE") or vault_dir() / "data/bili_seen.json")
+    directory = Path(os.environ.get("BILI_CLUE_OUTPUT_DIR") or vault_dir().parent / "repos/investment-research-system/clues/bilibili")
     if args.dry_run:
         try:
             limit = scan_limit()

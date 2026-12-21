@@ -29,7 +29,6 @@ from collect_status import (
     ACCEPTANCE_PENDING,
     ACCEPTANCE_STATES,
     ACCEPTANCE_UNKNOWN,
-    DEFAULT_DEPLOY_STATE,
     RUNNING_PENDING,
     RUNNING_STATES,
     RUNNING_UNKNOWN,
@@ -38,12 +37,11 @@ from collect_status import (
     porcelain_dirty,
 )
 
-VAULT_ENV = Path("/home/lixianrui/vault/.env")
-LOG_FILE = Path("/home/lixianrui/vault/logs/webhook_deploy.log")
-REPO_PATHS = {
-    "ai-hub": Path("/home/lixianrui/ai-hub"),
-    "investment-research-system": Path("/home/lixianrui/investment-research-system"),
-}
+if __package__:
+    from .vault_paths import vault_dir as configured_vault
+else:
+    from vault_paths import vault_dir as configured_vault
+
 REPO_FULL_NAMES = {
     "ai-hub": "Sherry-yanqi/ai-hub",
     "investment-research-system": "Sherry-yanqi/investment-research-system",
@@ -94,22 +92,26 @@ DEPLOY_REASONS = frozenset({
     "auth_consume_failed",
 })
 ACTIONS = frozenset({"deploy", "rollback", "compensate"})
-DEFAULT_DEPLOY_LOCK_PATH = Path("/home/lixianrui/vault/logs/webhook_deploy.lock")
 DEFAULT_DEPLOY_LOCK_TIMEOUT = 120.0
 
 
 def load_secret() -> str:
-    if VAULT_ENV.exists():
-        for raw in VAULT_ENV.read_text(encoding="utf-8").splitlines():
+    secret = os.environ.get("GITHUB_WEBHOOK_SECRET", "").strip()
+    if secret:
+        return secret
+    env_file = configured_vault() / ".env"
+    if env_file.exists():
+        for raw in env_file.read_text(encoding="utf-8").splitlines():
             if raw.strip().startswith("GITHUB_WEBHOOK_SECRET="):
                 return raw.split("=", 1)[1].strip().strip('"').strip("'")
-    return os.environ.get("GITHUB_WEBHOOK_SECRET", "").strip()
+    return ""
 
 
 def log_msg(msg: str) -> None:
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    with LOG_FILE.open("a", encoding="utf-8") as handle:
+    log_file = configured_vault() / "logs/webhook_deploy.log"
+    log_file.parent.mkdir(parents=True, exist_ok=True)
+    with log_file.open("a", encoding="utf-8") as handle:
         handle.write(f"[{ts}] {msg}\n")
 
 
@@ -337,7 +339,7 @@ class DeployFileLock:
 
     def __init__(self, path=None, timeout=None, *, sleep_interval: float = 0.05, clock=None, sleep=None):
         raw_path = path if path is not None else os.environ.get("AI_HUB_DEPLOY_LOCK", "").strip()
-        self.path = Path(raw_path) if raw_path else DEFAULT_DEPLOY_LOCK_PATH
+        self.path = Path(raw_path) if raw_path else configured_vault() / "logs/webhook_deploy.lock"
         raw_timeout = timeout if timeout is not None else os.environ.get("AI_HUB_DEPLOY_LOCK_TIMEOUT", "").strip()
         try:
             self.timeout = float(raw_timeout) if raw_timeout not in (None, "") else DEFAULT_DEPLOY_LOCK_TIMEOUT
@@ -646,7 +648,9 @@ class DeployService:
         deploy_lock_factory=None,
     ) -> None:
         self.store = store
-        self.repos = dict(repos or REPO_PATHS)
+        self.repos = dict(repos) if repos is not None else {
+            name: configured_vault().parent / name for name in REPO_FULL_NAMES
+        }
         self.full_names = dict(full_names or REPO_FULL_NAMES)
         self.secret_loader = secret_loader or load_secret
         self.run_git = run_git or default_run_git
@@ -1007,7 +1011,7 @@ def build_service() -> DeployService:
     except (work_ledger.LedgerError, OSError):
         ledger = None
     return DeployService(
-        DeliveryStore(Path(configured) if configured else DEFAULT_DEPLOY_STATE),
+        DeliveryStore(Path(configured) if configured else configured_vault() / "logs/webhook_delivery_state.json"),
         work_ledger=ledger,
         deploy_lock_factory=DeployFileLock,
     )
@@ -1022,7 +1026,7 @@ def run_maintenance(argv: list[str], service: DeployService) -> int | None:
     if action not in {"rollback", "compensate"}:
         return None
     repo = argv[2] if len(argv) > 2 else ""
-    if repo not in REPO_PATHS:
+    if repo not in REPO_FULL_NAMES:
         print(json.dumps({"ok": False, "reason": "invalid_target", "release_accepted": False}, ensure_ascii=False))
         return 2
     if action == "rollback":

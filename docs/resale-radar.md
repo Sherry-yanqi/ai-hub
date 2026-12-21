@@ -14,10 +14,10 @@
 
 ## 汇总与回传
 
-运行产物位于 `/home/lixianrui/vault/outputs/resale-radar/`。云电脑若使用不同 Vault 路径，在子命令前加 `--vault /绝对路径`。审批上线后，需由现有内部传输流程将两端的结构化 JSON 汇聚到同一个私有 Vault 目录，由现有宿主调度每日各跑一次采集，汇总完成后发送一次。报告内的成功率是成功检查数除以实际尝试数，SMZDM 列表请求和购买链接检查均有独立记录，未采来源为 `null`。暂停报告留存，其他超过 24 小时的报告在邮件中视作缺测。
+运行产物位于 `/home/<user>/vault/outputs/resale-radar/`。云电脑若使用不同 Vault 路径，在子命令前加 `--vault /绝对路径`。审批上线后，需由现有内部传输流程将两端的结构化 JSON 汇聚到同一个私有 Vault 目录，由现有宿主调度每日各跑一次采集，汇总完成后发送一次。报告内的成功率是成功检查数除以实际尝试数，SMZDM 列表请求和购买链接检查均有独立记录，未采来源为 `null`。暂停报告留存，其他超过 24 小时的报告在邮件中视作缺测。
 
 - 首测邮件预览 `python3 scripts/resale_radar.py mail --feedback`。北京时间 2026-12-14 的主题为 `[Jarvis-Feedback] Grok｜转卖选品雷达首批实测 2026-12-14`。
 - 每日邮件入口 `python3 scripts/resale_radar.py mail --send`。主题为 `[Jarvis-Sync] Grok｜转卖商机扫描 YYYY-MM-DD`。首测实际发送加 `--feedback --send`。
-- 发件复用已有 SMTP。仅在本地 Vault 的 `.env` 设置 `JARVIS_SMTP_HOST`、`JARVIS_SMTP_PORT`（默认 465）、`JARVIS_SMTP_USER`、`JARVIS_SMTP_PASS` 和 `RESALE_RADAR_MAIL_TO`（本地填写用户指定的 Gemini 归口收件地址）。执行 `chmod 600 /home/lixianrui/vault/.env`，并由本地运行环境导出 `RESALE_RADAR_MAIL_TO`。禁止提交凭据、运行数据和 Cookie。脚本不需 Cookie 配置。
+- 发件复用已有 SMTP。仅在本地 Vault 的 `.env` 设置 `JARVIS_SMTP_HOST`、`JARVIS_SMTP_PORT`（默认 465）、`JARVIS_SMTP_USER`、`JARVIS_SMTP_PASS` 和 `RESALE_RADAR_MAIL_TO`（本地填写用户指定的 Gemini 归口收件地址）。执行 `chmod 600 /home/<user>/vault/.env`，并由本地运行环境导出 `RESALE_RADAR_MAIL_TO`。禁止提交凭据、运行数据和 Cookie。脚本不需 Cookie 配置。
 
 公开采集结构参考 [SMZDM 监控](https://github.com/archie96211/smzdm) 与 [闲鱼监控](https://github.com/Usagi-org/ai-goofish-monitor)。云端运行、真实邮件和业务验收由审批上线后核实。

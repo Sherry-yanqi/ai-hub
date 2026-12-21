@@ -24,7 +24,6 @@ MAX_SCAN_BYTES = 64 * 1024 * 1024
 SCHEMA = "muse_inbox_v1"
 REJECTION_SCHEMA = "muse_inbox_rejection_v1"
 RESULT_SCHEMA = "muse_inbox_pull_result_v1"
-DEFAULT_INBOX_ROOT = Path("/home/lixianrui/vault/inbox/muse")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TASK_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 VERSION_RE = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
@@ -584,12 +583,17 @@ def handoff_directory(args, inbox):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="把公开交接目录校验后放入 Vault 收件箱，不调用模型。")
-    parser.add_argument("--inbox-root", type=Path, default=DEFAULT_INBOX_ROOT)
+    parser.add_argument("--inbox-root", type=Path)
     parser.add_argument("--cache-dir", type=Path)
     parser.add_argument("--source-dir", type=Path, help="离线读取这个目录，有 handoff/ 子目录时只读该子目录")
     parser.add_argument("--repo", default="", help="公开 GitHub 仓库的 https 地址，不含凭据")
     parser.add_argument("--dry-run", action="store_true", help="只校验并打印计数，不写收件箱")
     args = parser.parse_args(argv)
+    if args.inbox_root is None:
+        vault = os.environ.get("JARVIS_VAULT_DIR", "").strip()
+        if not vault:
+            parser.error("JARVIS_VAULT_DIR 未配置或为空，请设置 export JARVIS_VAULT_DIR=<VAULT_DIR>")
+        args.inbox_root = Path(vault) / "inbox/muse"
     dry_run = args.dry_run
     inbox = None
     try:

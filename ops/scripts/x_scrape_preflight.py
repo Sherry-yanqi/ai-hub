@@ -24,7 +24,7 @@ import tempfile
 
 
 TASK_SUBJECT = "[Jarvis-Task-Grok]"
-LESSONS = Path("/workspace/jarvis-gmail-bus/LESSONS.md")
+LESSONS = Path(os.environ.get("JARVIS_LESSONS_PATH", "/workspace/jarvis-gmail-bus/LESSONS.md"))
 
 
 def read_lessons(path):

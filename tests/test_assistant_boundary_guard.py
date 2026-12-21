@@ -23,12 +23,14 @@ class AssistantActionTests(unittest.TestCase):
         samples = (
             ("codex", "create_pr"),
             ("codex", "write_feature_branch"),
-            ("muse", "inbox_submit"),
-            ("muse", "research_public"),
+            ("muse", "repo_read"),
+            ("muse", "review"),
+            ("gemini", "coordinate"),
+            ("gemini", "command"),
             ("qwen", "research_public"),
             ("qwen", "generate_public_code"),
-            ("grok_bot", "route"),
-            ("grok_bot", "short_acceptance"),
+            ("grok_bot", "write_feature_branch"),
+            ("grok_bot", "create_pr"),
             ("generic_bot", "create_pr_draft"),
             ("generic_bot", "repo_read"),
         )
@@ -45,6 +47,9 @@ class AssistantActionTests(unittest.TestCase):
             ("generic_bot", "push_main"),
             ("grok_bot", "merge_without_review"),
             ("muse", "send_unredacted_pii"),
+            ("muse", "outbox_poll"),
+            ("gemini", "review"),
+            ("grok_bot", "heavy_reasoning"),
             ("qwen", "send_employer_internal"),
             ("codex", "replay_approval"),
             ("muse", "use_ssh_private_key"),
@@ -70,7 +75,7 @@ class AssistantActionTests(unittest.TestCase):
         self.assertNotIn(SK, result.safe_message())
 
     def test_dirty_payload_is_blocked_without_echoing_secrets(self):
-        result = check_assistant_action("muse", "inbox_submit", payload="摘要 " + SK)
+        result = check_assistant_action("muse", "repo_read", payload="摘要 " + SK)
         self.assertFalse(result.allowed)
         self.assertEqual(result.rule_id, "payload_blocked")
         blob = result.safe_message()

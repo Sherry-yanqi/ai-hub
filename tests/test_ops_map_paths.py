@@ -20,7 +20,7 @@ MINIMAL_DOC = """# 系统操作地图
 ### 页面与只读服务
 
 - 仓库路径：`dashboard.html`、`scripts/dashboard_api.py`
-- 机器路径：`/home/lixianrui/vault/does-not-need-to-exist`
+- 机器路径：`/home/<user>/vault/does-not-need-to-exist`
 - 详见 [`AGENTS.md`](../AGENTS.md)
 """
 
@@ -36,7 +36,7 @@ class OpsMapPathGuardTests(unittest.TestCase):
         self.assertTrue(any(ref.path == "dashboard.html" for ref in labeled))
         self.assertTrue(any(ref.path == "scripts/cockpit_v2.py" for ref in labeled))
         self.assertTrue(any(ref.path == "scripts/guards/ops_map_paths.py" for ref in labeled))
-        self.assertFalse(any("/home/lixianrui/vault" in ref.path for ref in refs))
+        self.assertFalse(any("/home/<user>/vault" in ref.path for ref in refs))
 
     def test_cli_on_real_document_exits_zero(self):
         out, err = StringIO(), StringIO()
@@ -53,7 +53,7 @@ class OpsMapPathGuardTests(unittest.TestCase):
         self.assertIn("页面与只读服务", blob)
         self.assertIn("dashboard-missing.html", blob)
         self.assertNotIn("dashboard_api.py", blob)
-        self.assertNotIn("/home/lixianrui/vault/does-not-need-to-exist", blob)
+        self.assertNotIn("/home/<user>/vault/does-not-need-to-exist", blob)
 
     def test_machine_paths_are_not_required_in_the_repo(self):
         issues = ops_map_paths.check_paths(MINIMAL_DOC, DOC, ROOT)
@@ -69,7 +69,7 @@ class OpsMapPathGuardTests(unittest.TestCase):
         self.assertIn("链接", blob)
 
     def test_document_without_repo_path_labels_fails(self):
-        text = "# 地图\n\n- 机器路径：`/home/lixianrui/vault/`\n"
+        text = "# 地图\n\n- 机器路径：`/home/<user>/vault/`\n"
         with tempfile.TemporaryDirectory() as tmp:
             doc = Path(tmp) / "ops-map.md"
             doc.write_text(text, encoding="utf-8")

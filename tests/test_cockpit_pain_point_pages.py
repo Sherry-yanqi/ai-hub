@@ -358,7 +358,7 @@ class ReviewPreviewApiTests(unittest.TestCase):
         self.assertGreaterEqual(data["skipped_count"], 1)
 
         body_text = json.dumps(response_payload, ensure_ascii=False)
-        for forbidden in ("/home/person", "Traceback (most recent call last)", "/home/lixianrui", "/vault"):
+        for forbidden in ("/home/person", "Traceback (most recent call last)", "/home/<user>", "/vault"):
             self.assertNotIn(forbidden, body_text)
 
     def test_non_https_or_userinfo_urls_are_skipped(self):
@@ -423,7 +423,7 @@ class ReviewPreviewApiTests(unittest.TestCase):
         self.assertGreaterEqual(data["skipped_count"], 1)
 
         body_text = json.dumps(response_payload, ensure_ascii=False)
-        for forbidden in ("/home/person", "Traceback (most recent call last)", "/home/lixianrui", "/vault"):
+        for forbidden in ("/home/person", "Traceback (most recent call last)", "/home/<user>", "/vault"):
             self.assertNotIn(forbidden, body_text)
 
     def test_health_contract_remains_closed(self):

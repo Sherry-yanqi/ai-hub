@@ -58,11 +58,3 @@ jobs:
 
           PR_NUM=$(echo "$PR_URL" | tail -n 1 | grep -oE '[0-9]+$')
           echo "pr_number=$PR_NUM" >> "$GITHUB_OUTPUT"
-
-      - name: Run Cross-Model AI PR Review
-        if: steps.ensure_pr.outputs.pr_number != ''
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-        run: python3 .github/scripts/pr_review.py --pr "${{ steps.ensure_pr.outputs.pr_number }}" --provider auto

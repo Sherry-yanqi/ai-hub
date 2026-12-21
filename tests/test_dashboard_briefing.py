@@ -42,7 +42,7 @@ HUB_TEXT = """# 规范
 - 这不是红线 SENTINEL_NORMAL
 
 ## 2. 隐私红线
-- 私有数据放在 /home/lixianrui/vault/secret 不得外发
+- 私有数据放在 /home/synthetichost/vault/secret 不得外发
 - sk-testkey12 不得出现
 - 雇主资料不得交给外部模型
 - 预期年化 20% 不引用
@@ -348,7 +348,7 @@ class DeepDiveTests(unittest.TestCase):
         workspace = Path(self.enterContext(__import__("tempfile").TemporaryDirectory()))
         hub = workspace / "ai-hub"
         hub.mkdir()
-        (hub / "AGENTS.md").write_text("## 隐私红线\n- 路径 /home/lixianrui/vault 不外发\n", encoding="utf-8")
+        (hub / "AGENTS.md").write_text("## 隐私红线\n- 路径 /home/synthetichost/vault 不外发\n", encoding="utf-8")
         called = []
 
         def call(messages, api_key, base_url, model, timeout):
@@ -540,7 +540,7 @@ class DashboardBriefingScriptTests(unittest.TestCase):
                     "path": "ai-hub/AGENTS.md",
                     "commit_sha": SHA,
                     "bullets": [
-                        {"heading": "隐私红线", "text": "私有数据放在 /home/lixianrui/vault"},
+                        {"heading": "隐私红线", "text": "私有数据放在 /home/synthetichost/vault"},
                         {"heading": "隐私红线", "text": "sk-testkey12"},
                     ],
                 },

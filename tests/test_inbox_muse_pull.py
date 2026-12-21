@@ -401,7 +401,7 @@ class InboxSummaryTests(unittest.TestCase):
         rejected.mkdir()
         older = pending / "older.json"
         newer = pending / "newer.json"
-        older.write_text("BODY_SENTINEL_/home/lixianrui/vault/secret", encoding="utf-8")
+        older.write_text("BODY_SENTINEL_/home/<user>/vault/secret", encoding="utf-8")
         newer.write_text("NEWER_BODY", encoding="utf-8")
         (rejected / "ignored.json").write_text("REJECTED_BODY", encoding="utf-8")
         outside = self.vault.parent / "outside-secret.txt"
@@ -423,7 +423,7 @@ class InboxSummaryTests(unittest.TestCase):
         self.assertNotIn("BODY_SENTINEL", encoded)
         self.assertNotIn("REJECTED_BODY", encoded)
         self.assertNotIn("OUTSIDE_PENDING_SECRET", encoded)
-        self.assertNotIn("/home/lixianrui", encoded)
+        self.assertNotIn("/home/<user>", encoded)
         self.assertNotIn("/tmp", encoded)
         self.assertNotIn(str(self.vault), encoded)
 

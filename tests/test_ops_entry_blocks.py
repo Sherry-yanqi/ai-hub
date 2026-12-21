@@ -56,7 +56,7 @@ class BackupTimeTests(unittest.TestCase):
         (stamp / "manifest.json").write_text(json.dumps({
             "tool": "vault_backup",
             "created_at": iso(created),
-            "vault": "/home/lixianrui/vault",
+            "vault": "/home/<user>/vault",
             "files": [{"path": "ledger/work.sqlite"}],
         }), encoding="utf-8")
         enc = daily / "20261207T020000Z.tar.gz.enc"
@@ -102,7 +102,7 @@ class BackupTimeTests(unittest.TestCase):
         dash = make_dash(self)
         swap(self, "BACKUP_OBSERVATION", lambda: {"daily_success_at": None, "weekly_archive_at": None})
         def explode():
-            raise RuntimeError("/home/lixianrui/secret")
+            raise RuntimeError("/home/<user>/secret")
 
         swap(self, "HARD_LOCK_SUMMARY", explode)
         payload = cockpit_v2.build("ops", dash, NOW)
