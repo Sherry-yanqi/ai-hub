@@ -11,6 +11,7 @@ Only the order identifier is published. Keep logs/screenshots in PR/Issue
 comments or Actions artifacts. This bridge sends intake ACKs, not final reports.
 """
 import argparse
+import base64
 import calendar
 import fcntl
 import imaplib
@@ -19,6 +20,7 @@ import logging
 import os
 import re
 import smtplib
+import socket
 import sqlite3
 import ssl
 import time
@@ -27,6 +29,7 @@ from email import policy
 from email.message import EmailMessage
 from email.parser import BytesParser
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 from urllib.request import Request, urlopen
 
 OWNER = "fangxiacn@gmail.com"
@@ -102,9 +105,132 @@ def inbox(seen=lambda key: False, prefixes=()):
 
 
 
+SMTP_HOST = "smtp.gmail.com"
+SMTP_PORT = 465
+SMTP_TIMEOUT = 15
+_PROXY_ENV_KEYS = ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy")
+_CONNECT_HEADER_LIMIT = 65536
+
+
+def mail_proxy_url(environ=None):
+    env = os.environ if environ is None else environ
+    for key in _PROXY_ENV_KEYS:
+        value = (env.get(key) or "").strip()
+        if value:
+            return value
+    return None
+
+
+def redact_proxy_url(url):
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return "proxy"
+    host = parts.hostname or ""
+    if not host:
+        return "proxy"
+    port = f":{parts.port}" if parts.port else ""
+    scheme = parts.scheme or "http"
+    if parts.username is not None or parts.password is not None:
+        return f"{scheme}://***:***@{host}{port}"
+    return f"{scheme}://{host}{port}"
+
+
+def _proxy_endpoint(url):
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        raise OSError("invalid mail proxy URL") from None
+    scheme = (parts.scheme or "http").lower()
+    if scheme != "http" or not parts.hostname:
+        raise OSError("unsupported mail proxy URL " + redact_proxy_url(url))
+    return parts.hostname, parts.port or 80, parts.username, parts.password
+
+
+def open_http_connect_tunnel(proxy_url, dest_host, dest_port, timeout):
+    redacted = redact_proxy_url(proxy_url)
+    sock = None
+    try:
+        proxy_host, proxy_port, username, password = _proxy_endpoint(proxy_url)
+        sock = socket.create_connection((proxy_host, proxy_port), timeout=timeout)
+        headers = [
+            f"CONNECT {dest_host}:{dest_port} HTTP/1.1",
+            f"Host: {dest_host}:{dest_port}",
+        ]
+        if username is not None:
+            token = base64.b64encode(
+                f"{unquote(username)}:{unquote(password or '')}".encode()
+            ).decode("ascii")
+            headers.append("Proxy-Authorization: Basic " + token)
+        sock.sendall(("\r\n".join(headers) + "\r\n\r\n").encode("ascii"))
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            chunk = sock.recv(4096)
+            if not chunk:
+                raise OSError("mail proxy closed before CONNECT response via " + redacted)
+            buf += chunk
+            if len(buf) > _CONNECT_HEADER_LIMIT:
+                raise OSError("mail proxy CONNECT response too large via " + redacted)
+        status_line = buf.split(b"\r\n", 1)[0].decode("iso-8859-1", "replace")
+        fields = status_line.split(" ", 2)
+        try:
+            code = int(fields[1])
+        except (IndexError, ValueError):
+            raise OSError("mail proxy CONNECT failed via " + redacted) from None
+        if code != 200:
+            raise OSError(f"mail proxy CONNECT failed: HTTP {code} via {redacted}")
+        return sock
+    except OSError as exc:
+        if sock is not None:
+            sock.close()
+        message = str(exc)
+        if _proxy_secret_in(message, proxy_url):
+            raise OSError("mail proxy connection failed via " + redacted) from None
+        if message.startswith("mail proxy ") or message.startswith("invalid mail ") or message.startswith("unsupported mail "):
+            raise
+        raise OSError("mail proxy connection failed via " + redacted) from None
+    except Exception:
+        if sock is not None:
+            sock.close()
+        raise OSError("mail proxy connection failed via " + redacted) from None
+
+
+def _proxy_secret_in(message, proxy_url):
+    try:
+        parts = urlsplit(proxy_url)
+    except ValueError:
+        return False
+    secrets = [parts.username, parts.password, unquote(parts.username or ""),
+               unquote(parts.password or "")]
+    return any(secret and secret in message for secret in secrets)
+
+
+class ProxySMTP_SSL(smtplib.SMTP_SSL):
+    def __init__(self, host, port, proxy_url, *, timeout, context):
+        self._proxy_url = proxy_url
+        super().__init__(host, port, timeout=timeout, context=context)
+
+    def _get_socket(self, host, port, timeout):
+        raw = open_http_connect_tunnel(self._proxy_url, host, port, timeout)
+        try:
+            return self.context.wrap_socket(raw, server_hostname=self._host)
+        except Exception:
+            raw.close()
+            raise OSError(
+                "mail proxy TLS handshake failed via " + redact_proxy_url(self._proxy_url)
+            ) from None
+
+
 def smtp_send(message):
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15,
-                          context=ssl.create_default_context()) as client:
+    proxy_url = mail_proxy_url()
+    if not proxy_url:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15,
+                              context=ssl.create_default_context()) as client:
+            client.login(OWNER, os.environ["GMAIL_APP_PASSWORD"])
+            client.send_message(message)
+        return
+    with ProxySMTP_SSL(SMTP_HOST, SMTP_PORT, proxy_url, timeout=SMTP_TIMEOUT,
+                       context=ssl.create_default_context()) as client:
         client.login(OWNER, os.environ["GMAIL_APP_PASSWORD"])
         client.send_message(message)
 
