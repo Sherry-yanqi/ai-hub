@@ -91,6 +91,7 @@ class ScriptedGit:
 class LedgerTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / "vault").mkdir()
         vault_env = patch.dict(os.environ, {"JARVIS_VAULT_DIR": str(self.tmp / "vault")})
         vault_env.start()
         self.addCleanup(vault_env.stop)
@@ -427,6 +428,7 @@ class LedgerTests(unittest.TestCase):
 class CollectionAndGuardTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / "vault").mkdir()
         vault_env = patch.dict(os.environ, {"JARVIS_VAULT_DIR": str(self.tmp / "vault")})
         vault_env.start()
         self.addCleanup(vault_env.stop)
@@ -515,6 +517,7 @@ class CollectionAndGuardTests(unittest.TestCase):
 class WebhookLedgerTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / "vault").mkdir()
         vault_env = patch.dict(os.environ, {"JARVIS_VAULT_DIR": str(self.tmp / "vault")})
         vault_env.start()
         self.addCleanup(vault_env.stop)

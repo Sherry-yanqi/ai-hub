@@ -96,12 +96,15 @@ DEFAULT_DEPLOY_LOCK_TIMEOUT = 120.0
 
 
 def load_secret() -> str:
+    secret = os.environ.get("GITHUB_WEBHOOK_SECRET", "").strip()
+    if secret:
+        return secret
     env_file = configured_vault() / ".env"
     if env_file.exists():
         for raw in env_file.read_text(encoding="utf-8").splitlines():
             if raw.strip().startswith("GITHUB_WEBHOOK_SECRET="):
                 return raw.split("=", 1)[1].strip().strip('"').strip("'")
-    return os.environ.get("GITHUB_WEBHOOK_SECRET", "").strip()
+    return ""
 
 
 def log_msg(msg: str) -> None:

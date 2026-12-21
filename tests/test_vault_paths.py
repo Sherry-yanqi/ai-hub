@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from ops.scripts import bili_clue_sync
-from scripts import incoming_sector_reports, work_ledger
+from scripts import collect_status, incoming_sector_reports, vault_paths, webhook_deploy, work_ledger
 
 
 class VaultPathTests(unittest.TestCase):
@@ -22,8 +22,30 @@ class VaultPathTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaisesRegex(RuntimeError, "export JARVIS_VAULT_DIR="):
                 incoming_sector_reports.scan_reports()
 
+    def test_webhook_secret_from_environment_without_vault(self):
+        os.environ["GITHUB_WEBHOOK_SECRET"] = " fixture "
+        self.assertEqual(webhook_deploy.load_secret(), "fixture")
+
+    def test_webhook_without_secret_or_vault(self):
+        with self.assertRaisesRegex(RuntimeError, "JARVIS_VAULT_DIR"):
+            webhook_deploy.load_secret()
+
+    def test_collect_status_without_vault(self):
+        with self.assertRaisesRegex(RuntimeError, "JARVIS_VAULT_DIR"):
+            collect_status.sync_vault()
+
+    def test_expanduser_and_invalid_directories(self):
+        os.environ.update(HOME=str(self.root), JARVIS_VAULT_DIR="~")
+        self.assertEqual(vault_paths.vault_dir(), self.root)
+        (self.root / "file").touch()
+        for value in ("~/missing", "~/file"):
+            os.environ["JARVIS_VAULT_DIR"] = value
+            with self.subTest(value=value), self.assertRaisesRegex(RuntimeError, value):
+                vault_paths.vault_dir()
+
     def test_vault_and_sibling_are_distinct(self):
         vault = self.root / "custom-vault"
+        vault.mkdir()
         os.environ["JARVIS_VAULT_DIR"] = str(vault)
         with redirect_stdout(io.StringIO()) as output:
             self.assertEqual(bili_clue_sync.main(["--dry-run"]), 0)
