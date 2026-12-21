@@ -136,6 +136,46 @@ class ChannelTest(unittest.TestCase):
         self.assertIn("[Jarvis-Alert]", self.messages[-1]["Subject"])
         print(self.messages[-1]["Subject"], self.messages[-1].get_content())
 
+    def test_closed_order_survives_restart(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "state.sqlite"
+            db = sqlite3.connect(path)
+            try:
+                ch.Channels(db, self.api, codex=True).submit("demo", "add tests", self.fail)
+            finally:
+                db.close()
+            self.rows.clear()
+            db = sqlite3.connect(path)
+            self.addCleanup(db.close)
+            channels = ch.Channels(db, self.api, codex=True)
+            channels.submit("demo", "retry", self.fail)
+            self.assertEqual(len(self.posts), 1)
+            self.assertEqual(db.execute("SELECT order_id, number FROM codex_orders").fetchall(),
+                             [("demo", 7)])
+
+    def test_lost_post_response_blocks_replay(self):
+        def lost_response(path, payload=None):
+            result = self.api(path, payload)
+            if payload is not None:
+                raise ConnectionError
+            return result
+
+        self.channels.api = lost_response
+        with self.assertRaises(ConnectionError):
+            self.handle("", ch.CODEX)
+        self.rows.clear()
+        self.bridge.handle(*delivery("2", subject=ch.CODEX, body="Order-ID: demo"))
+        self.assertEqual(len(self.posts), 1)
+        self.assertIn("人工核查", self.messages[-1].get_content())
+
+    def test_outbound_rejection_never_publishes_or_echoes(self):
+        private = "/workspace/life-private/example"
+        self.channels.api = Mock(side_effect=AssertionError)
+        self.handle("脱敏任务：" + private, ch.CODEX)
+        self.channels.api.assert_not_called()
+        self.assertIn("工单拒绝", self.messages[-1]["Subject"])
+        self.assertNotIn(private, self.messages[-1].get_content())
+
     def test_boundary_and_draft(self):
         self.channels.mention = False
         self.rows.append({"pull_request": {}})

@@ -16,6 +16,11 @@ from collections import deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+if __package__:
+    from .guards.outbound_guard import scan_outbound_payload
+else:
+    from guards.outbound_guard import scan_outbound_payload
+
 ECS = "[Jarvis-Task-ECS]"
 CODEX = "[Jarvis-Task-Codex]"
 REPO = "Sherry-yanqi/ai-hub"
@@ -124,6 +129,8 @@ class Channels:
         if codex:
             db.execute("""CREATE TABLE IF NOT EXISTS codex_queue (
                 number INTEGER PRIMARY KEY, created TEXT, alerted INTEGER DEFAULT 0)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS codex_orders (
+                order_id TEXT PRIMARY KEY, number INTEGER)""")
 
     def pages(self, path):
         separator = "&" if "?" in path else "?"
@@ -174,14 +181,29 @@ class Channels:
 
     def submit(self, order, task, mail):
         # The bridge holds its exclusive vault lock across the check and POST.
-        current = self.opened()
-        if current:
-            mail("[Jarvis-Feedback] Codex 排队阻塞", f"Order-ID: {order}\n{current[0]['html_url']}")
+        saved = self.db.execute("SELECT number FROM codex_orders WHERE order_id=?", (order,)).fetchone()
+        if saved:
+            if saved[0] is None:
+                mail("[Jarvis-Alert] Codex 建单结果未知", f"Order-ID: {order}\n请人工核查，未重复建单")
             return
         body = ("@codex\n" if self.mention else "") + "Order-ID: " + order
         if task:
             body += "\n" + redact(task)
-        row = self.api(ISSUES, {"title": order, "body": body, "labels": [LABEL]})
+        payload = {"title": order, "body": body, "labels": [LABEL]}
+        if not scan_outbound_payload(task).allowed or not scan_outbound_payload(payload).allowed:
+            mail("[Jarvis-Alert] Codex 工单拒绝", "外发扫描未通过，请核查脱敏内容")
+            return
+        current = self.opened()
+        if current:
+            mail("[Jarvis-Feedback] Codex 排队阻塞", f"Order-ID: {order}\n{current[0]['html_url']}")
+            return
+        # Commit before POST. A crash or lost response leaves an ambiguous order
+        # for manual review, even if the remote issue has since been closed.
+        with self.db:
+            self.db.execute("INSERT INTO codex_orders(order_id) VALUES (?)", (order,))
+        row = self.api(ISSUES, payload)
+        with self.db:
+            self.db.execute("UPDATE codex_orders SET number=? WHERE order_id=?", (row["number"], order))
         if not any(label["name"] == LABEL for label in row["labels"]):
             raise RuntimeError("missing runner label")
         self.remember(row)
