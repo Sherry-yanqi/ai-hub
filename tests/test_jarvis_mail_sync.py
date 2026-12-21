@@ -28,8 +28,8 @@ class JarvisMailSyncTests(unittest.TestCase):
         self.state = self.root / "state" / "sent.json"
         self.enterContext(patch.dict(os.environ, {"JARVIS_MAIL_STATE_FILE": str(self.state)}, clear=True))
         self.now = datetime(2026, 12, 13, 12, tzinfo=timezone.utc)
-        self.enterContext(patch.object(sync, "RESEARCH_ROOT", self.root))
-        self.enterContext(patch.object(sync, "ENV_FILE", self.env_file))
+        os.environ["JARVIS_RESEARCH_ROOT"] = str(self.root)
+        os.environ["JARVIS_ENV_FILE"] = str(self.env_file)
         clock = self.enterContext(patch.object(sync, "datetime"))
         clock.now.return_value = self.now
         self.smtp = self.enterContext(patch.object(sync.smtplib, "SMTP_SSL"))

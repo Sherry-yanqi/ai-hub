@@ -11,7 +11,7 @@
 - 目录取环境变量 `AI_HUB_OPS_JOURNAL_DIR`，缺省 `/workspace/ops-journal`。
   本工具在贾维斯（Grok Bot）所在的工作机（box）运行，缺省目录即 box 口径；
   不在 ECS 上运行。如将来在 ECS 运行，必须用 `AI_HUB_OPS_JOURNAL_DIR` 指向
-  vault 下目录（如 `/home/lixianrui/vault/ops-journal`，Vault 级目录，不在 Git 内）。
+  vault 下目录（如 `/home/<user>/vault/ops-journal`，Vault 级目录，不在 Git 内）。
 - 目录权限 700；按月文件 `journal-YYYY-MM.jsonl`，权限 600（每次追加后重新确保）。
 - 追加为单行原子写（`O_APPEND`，一次 `os.write` 一行）并用 `fcntl.flock` 互斥，
   多进程并发追加安全。单行 ≤4096 字节依赖内核 `O_APPEND` 原子性；超过 4096 字节的行
@@ -68,7 +68,7 @@
 
 ## 脱敏规则（redact_text）
 
-- **整行剔除并计数**：含 人保 / PICC（任意大小写）/ 中国人民保险 / 保单 / 理赔内部
+- **整行剔除并计数**：含雇主或公司内部关键词、保单 / 理赔内部关键词
   的行；含 伴侣 / 老婆 / 女友 / 男友 / 对象 / 媳妇 / 爱人 的行。伴侣关键词包含「对象」，
   取宁枉勿纵口径：「JSON 对象」等技术表述也会整行剔除，宁可人工复查也不漏删。
 - **替换**：公网 IPv4（保留 127.x、10.x、172.16–31.x、192.168.x 原样）→ `<ip>`；

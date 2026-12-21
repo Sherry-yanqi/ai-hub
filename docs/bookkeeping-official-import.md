@@ -9,10 +9,10 @@
 在仓库根目录执行。ECS 上不要用系统默认的 `python3`（当前是 3.6，会因 `from __future__ import annotations` 失败），应使用仓库 `.venv` 或 `python3.11`：
 
 ```bash
-cd /home/lixianrui/ai-hub
-.venv/bin/python -m scripts.bookkeeping --source wechat --input /path/to/export.csv --ledger /home/lixianrui/vault/ledger/personal_official.jsonl --window-minutes 30
+cd /home/<user>/ai-hub
+.venv/bin/python -m scripts.bookkeeping --source wechat --input /path/to/export.csv --ledger /home/<user>/vault/ledger/personal_official.jsonl --window-minutes 30
 # 或：python3.11 -m scripts.bookkeeping ...
-# 或：export BOOKKEEPING_LEDGER=/home/lixianrui/vault/ledger/personal_official.jsonl
+# 或：export BOOKKEEPING_LEDGER=/home/<user>/vault/ledger/personal_official.jsonl
 .venv/bin/python -m scripts.bookkeeping --source wechat --input /path/to/export.csv --ledger /tmp/preview.jsonl --window-minutes 30 --dry-run
 ```
 
@@ -20,7 +20,7 @@ cd /home/lixianrui/ai-hub
 - `--source alipay`：会被拒绝。支付宝个人导出的官方帮助页尚未核实，不能当作官方路径。
 - `--source unverified_generic`：仅接受已脱敏的通用 CSV（至少含时间、金额），并标记为 `unverified`，不得写成官方来源。
 - `--window-minutes` 必须显式填写，不在仓库里编生产默认分钟数。
-- `--ledger` 或环境变量 `BOOKKEEPING_LEDGER` 必须提供。约定写在宿主机 `/home/lixianrui/vault/ledger/personal_official.jsonl`。拒绝把账本写进 Git 工作树。
+- `--ledger` 或环境变量 `BOOKKEEPING_LEDGER` 必须提供。约定写在宿主机 `/home/<user>/vault/ledger/personal_official.jsonl`。拒绝把账本写进 Git 工作树。
 - 「不计收支」或「/」记为中性流水，不计入月度收支合计。
 - 本模块不改 crontab，也不部署定时任务。若以后要自动提醒导出，须先单独报方案，经宪睿批准后再改定时配置。
 
