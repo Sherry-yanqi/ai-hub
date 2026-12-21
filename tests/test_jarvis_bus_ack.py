@@ -125,7 +125,8 @@ class BusTest(unittest.TestCase):
         self.issue.assert_not_called()
 
     def test_three_consecutive_failures_reset_on_success(self):
-        self.receive.side_effect = [OSError, OSError, [], OSError, OSError, OSError, OSError]
+        self.receive.side_effect = [OSError, OSError, [], OSError, OSError,
+                                    TimeoutError("private-marker"), OSError]
         with self.assertLogs(bus.LOG):
             for _ in range(5):
                 self.bridge.poll()
@@ -136,6 +137,8 @@ class BusTest(unittest.TestCase):
         self.send.assert_called_once()
         msg = self.send.call_args.args[0]
         self.assertIn("连续失败 3 次", msg["Subject"])
+        self.assertIn("TimeoutError（连接超时）", msg.get_content())
+        self.assertNotIn("private-marker", msg.get_content())
         self.assertEqual(msg["To"], bus.OWNER)
 
     def test_non_code_stays_in_mail(self):
@@ -165,6 +168,30 @@ class BusTest(unittest.TestCase):
                                 [dict(row, body=row["body"] + "0", number=8), row], LABELS])
         self.assertEqual(bus.ensure_issue(REPO, ORDER, api), URL)
         api.assert_called_with(REPO + "/issues/7/labels", {"labels": [bus.STATUS]})
+
+    @patch.object(bus.imaplib, "IMAP4_SSL")
+    @patch.dict(bus.os.environ, GMAIL_APP_PASSWORD="offline")
+    def test_gmail_quoted_sent_and_forgery(self, imap):
+        client = imap.return_value.__enter__.return_value
+        client.login.return_value = client.select.return_value = ("OK", [])
+        sent = rb'("\\Sent")'
+        responses = [("OK", [b"3 2 1"])]
+        for key, labels, sender in [
+            (b"1", sent, bus.OWNER),
+            (b"2", rb'("custom \" \\Sent label" "\\SentFake")', bus.OWNER),
+            (b"3", sent, "other@example.org"),
+        ]:
+            meta = b"1 (X-GM-MSGID " + key + b" X-GM-LABELS " + labels + b")"
+            responses.extend([("OK", [meta]), ("OK", [(b"BODY[]", delivery(sender=sender)[2])])])
+        client.uid.side_effect = responses
+        self.bridge.receive = bus.inbox
+        with self.assertLogs(bus.LOG, "ERROR"):
+            self.bridge.poll()
+        self.issue.assert_called_once_with(REPO, ORDER)
+        subjects = [entry.args[0]["Subject"] for entry in self.send.call_args_list]
+        self.assertEqual(subjects, [f"[Jarvis-Feedback] Grok｜ACK {ORDER}",
+                                    "[Jarvis-Alert] 防伪校验失败",
+                                    "[Jarvis-Alert] 防伪校验失败"])
 
     @patch.object(bus.imaplib, "IMAP4_SSL")
     @patch.dict(bus.os.environ, GMAIL_APP_PASSWORD="offline")
