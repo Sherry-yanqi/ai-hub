@@ -113,6 +113,14 @@ class CodexExecTest(unittest.TestCase):
         self.assertIn("PATH", env)
         self.assertEqual(captured["argv"][1], "exec")
 
+    def test_sandbox_workspace_write_passed(self):
+        # Default codex sandbox is read-only; without workspace-write the
+        # subprocess cannot write files in the isolated worktree.
+        _, captured = self.run_order()
+        argv = captured["argv"]
+        self.assertEqual(argv[1:4], ["exec", "--sandbox", "workspace-write"])
+        self.assertIn("Order-ID:", argv[4])
+
     def test_proxy_env_file_and_redaction(self):
         proxy_file = Path(self.tmp.name) / "proxy.env"
         proxy_file.write_text("HTTPS_PROXY=http://user:proxy-secret@127.0.0.1:8080\n"
