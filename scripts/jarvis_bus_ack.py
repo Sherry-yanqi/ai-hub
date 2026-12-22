@@ -81,8 +81,18 @@ def failure_summary(exc, stage):
 
 
 def inbox(seen=lambda key: False, prefixes=()):
-    with imaplib.IMAP4_SSL("imap.gmail.com", timeout=15,
-                           ssl_context=ssl.create_default_context()) as client:
+    # Only an explicitly injected proxy (load_proxy_env_file) tunnels IMAP;
+    # ambient HTTPS_PROXY in the host env must not change poller behavior.
+    proxy_url = mail_proxy_url() if os.environ.get("JARVIS_PROXY_INJECTED") else None
+    if proxy_url:
+        # Proxy configured: tunnel only. Failure must surface as an alert,
+        # never silently fall back to a direct connection.
+        client_ctx = ProxyIMAP4_SSL("imap.gmail.com", proxy_url, timeout=15,
+                                    ssl_context=ssl.create_default_context())
+    else:
+        client_ctx = imaplib.IMAP4_SSL("imap.gmail.com", timeout=15,
+                                       ssl_context=ssl.create_default_context())
+    with client_ctx as client:
         checked(client.login(OWNER, os.environ["GMAIL_APP_PASSWORD"]))
         checked(client.select("INBOX", readonly=True))
         # Include malformed prefixes and untrusted senders for alerting.
@@ -119,6 +129,35 @@ def mail_proxy_url(environ=None):
         if value:
             return value
     return None
+
+
+def load_proxy_env_file(path=None, environ=None):
+    """Load proxy vars from a repo-external chmod-600 env file.
+
+    Only proxy keys are read. Injected into this poller process only
+    (and, via codex_env, its codex exec child); never global routing.
+    Returns the loaded dict; raises OSError (redacted) on loose perms.
+    """
+    env = os.environ if environ is None else environ
+    path = path or env.get("JARVIS_PROXY_ENV_FILE") or env.get("CODEX_PROXY_ENV_FILE")
+    if not path:
+        return {}
+    info = os.stat(path)
+    if info.st_mode & 0o077:
+        raise OSError("proxy env file permissions too open (require chmod 600)")
+    loaded = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        if key.strip() in _PROXY_ENV_KEYS and value.strip():
+            loaded[key.strip()] = value.strip().strip("'\"")
+    if loaded:
+        env["JARVIS_PROXY_INJECTED"] = "1"
+    if environ is None:
+        os.environ.update(loaded)
+    return loaded
 
 
 def redact_proxy_url(url):
@@ -214,6 +253,22 @@ class ProxySMTP_SSL(smtplib.SMTP_SSL):
         raw = open_http_connect_tunnel(self._proxy_url, host, port, timeout)
         try:
             return self.context.wrap_socket(raw, server_hostname=self._host)
+        except Exception:
+            raw.close()
+            raise OSError(
+                "mail proxy TLS handshake failed via " + redact_proxy_url(self._proxy_url)
+            ) from None
+
+
+class ProxyIMAP4_SSL(imaplib.IMAP4_SSL):
+    def __init__(self, host, proxy_url, *, timeout, ssl_context):
+        self._proxy_url = proxy_url
+        super().__init__(host, timeout=timeout, ssl_context=ssl_context)
+
+    def _create_socket(self, timeout):
+        raw = open_http_connect_tunnel(self._proxy_url, self.host, self.port, timeout)
+        try:
+            return self.ssl_context.wrap_socket(raw, server_hostname=self.host)
         except Exception:
             raw.close()
             raise OSError(
@@ -430,6 +485,14 @@ def main():
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     logging.basicConfig(filename=root / "bridge.log", level=logging.INFO,
                         format="%(asctime)s %(message)s")
+    try:
+        load_proxy_env_file()
+    except OSError as exc:
+        LOG.error("proxy env load failed: %s", exc)
+        raise SystemExit("proxy env load failed (see bridge.log)") from None
+    proxy_url = mail_proxy_url()
+    LOG.info("poller start codex=%s ecs=%s proxy=%s", args.codex, args.ecs,
+             redact_proxy_url(proxy_url) if proxy_url else "none")
     with (root / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         db = sqlite3.connect(root / "state.sqlite")
