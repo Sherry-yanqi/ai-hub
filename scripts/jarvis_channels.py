@@ -212,7 +212,7 @@ def run_codex_order(order, task, mail, api, *, repo_dir=None, environ=None,
             # for codex to write files inside the isolated worktree.
             proc = popen_factory(
                 [codex_bin, "exec", "--sandbox", "workspace-write", prompt],
-                cwd=str(worktree),
+                cwd=str(worktree), stdin=subprocess.DEVNULL,
                 env=env, stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT, text=True,
                 errors="replace", start_new_session=True)

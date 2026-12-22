@@ -1,4 +1,6 @@
+import os
 import sqlite3
+import tempfile
 import unittest
 from email.message import EmailMessage
 from pathlib import Path
@@ -205,3 +207,52 @@ class BusTest(unittest.TestCase):
         self.assertEqual(list(bus.inbox()), [("25", [rb"\Sent"], raw)])
         client.select.assert_called_once_with("INBOX", readonly=True)
         self.assertIn("BODY.PEEK[]", client.uid.call_args.args[2])
+
+class ProxyEnvTest(unittest.TestCase):
+    def _env_file(self, text, mode=0o600):
+        tmp = tempfile.NamedTemporaryFile("w", delete=False)
+        tmp.write(text); tmp.close()
+        os.chmod(tmp.name, mode)
+        self.addCleanup(os.unlink, tmp.name)
+        return tmp.name
+
+    def test_load_proxy_env_file_only_proxy_keys(self):
+        path = self._env_file(
+            "HTTPS_PROXY=http://user:proxy-secret@127.0.0.1:8080\n"
+            "GITHUB_TOKEN=should-not-load\n# comment\n")
+        loaded = bus.load_proxy_env_file(path, environ={})
+        self.assertEqual(list(loaded), ["HTTPS_PROXY"])
+        self.assertNotIn("should-not-load", str(loaded))
+
+    def test_load_proxy_env_file_rejects_loose_perms(self):
+        path = self._env_file("HTTPS_PROXY=http://user:proxy-secret@127.0.0.1:8080\n",
+                              mode=0o644)
+        with self.assertRaises(OSError) as ctx:
+            bus.load_proxy_env_file(path, environ={})
+        self.assertNotIn("proxy-secret", str(ctx.exception))
+
+    def test_redact_proxy_url_hides_user_pass(self):
+        redacted = bus.redact_proxy_url("http://user:proxy-secret@127.0.0.1:8080")
+        self.assertNotIn("user", redacted)
+        self.assertNotIn("proxy-secret", redacted)
+        self.assertIn("127.0.0.1:8080", redacted)
+
+    @patch.dict(bus.os.environ, {"HTTPS_PROXY": "http://user:proxy-secret@127.0.0.1:8080",
+                                  "JARVIS_PROXY_INJECTED": "1",
+                                  "GMAIL_APP_PASSWORD": "x"})
+    @patch.object(bus, "ProxyIMAP4_SSL")
+    @patch.object(bus.imaplib, "IMAP4_SSL")
+    def test_inbox_uses_proxy_no_direct_fallback(self, direct, proxy_cls):
+        client = proxy_cls.return_value.__enter__.return_value
+        client.login.return_value = client.select.return_value = ("OK", [])
+        client.uid.return_value = ("OK", [b""])
+        self.assertEqual(list(bus.inbox()), [])
+        proxy_cls.assert_called_once()
+        direct.assert_not_called()
+
+    def test_run_poller_script_pins_codex_and_proxy_env(self):
+        script = (Path(__file__).resolve().parents[1]
+                  / "scripts" / "run_poller.sh").read_text()
+        self.assertIn("--live --codex", script)
+        self.assertIn("JARVIS_PROXY_ENV_FILE", script)
+        self.assertNotIn("proxy-secret", script)
