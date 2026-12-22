@@ -121,6 +121,11 @@ class CodexExecTest(unittest.TestCase):
         self.assertEqual(argv[1:4], ["exec", "--sandbox", "workspace-write"])
         self.assertIn("Order-ID:", argv[4])
 
+    def test_stdin_devnull(self):
+        # codex exec must not inherit the poller's stdin (hang/steal input).
+        _, captured = self.run_order()
+        self.assertEqual(captured["stdin"], subprocess.DEVNULL)
+
     def test_proxy_env_file_and_redaction(self):
         proxy_file = Path(self.tmp.name) / "proxy.env"
         proxy_file.write_text("HTTPS_PROXY=http://user:proxy-secret@127.0.0.1:8080\n"
