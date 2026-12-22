@@ -9,6 +9,7 @@ import sqlite3
 import tempfile
 import types
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
@@ -278,6 +279,31 @@ def make_db(path, rows, crawl_times, failed=None):
 
 
 class TrendRadarToMuseInboxTests(unittest.TestCase):
+    def test_missing_rules_use_local_filters_without_logging_input(self):
+        with (
+            patch.object(tr, "_pack_module", side_effect=ImportError("private\ncredential")),
+            contextlib.redirect_stderr(io.StringIO()) as log,
+        ):
+            self.assertTrue(tr.is_sensitive_title("私人账单 private"))
+            self.assertTrue(tr._url_contains_secret("https://example.invalid/access_token"))
+        self.assertEqual(log.getvalue().splitlines(), [
+            "sensitive title rules: ImportError", "secret URL rules: ImportError",
+        ])
+
+    def test_invalid_pattern_logs_type_and_uses_literal_fallback(self):
+        with contextlib.redirect_stderr(io.StringIO()) as log:
+            self.assertTrue(tr._patterns_match(["[private"], "prefix [private"))
+        self.assertEqual(log.getvalue(), f"sensitive pattern compile: {re.error.__name__}\n")
+
+    def test_outbound_scan_error_drops_row_without_logging_value(self):
+        with (
+            patch("guards.outbound_guard.scan_outbound_payload", side_effect=ValueError("private\ncredential")),
+            contextlib.redirect_stderr(io.StringIO()) as log,
+        ):
+            result = tr._prepare_row({"title": "private", "platform_id": "test"})
+        self.assertEqual(result, (None, "sensitive"))
+        self.assertEqual(log.getvalue(), "dropped_sensitive field=title rule=scan_error error=ValueError\n")
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

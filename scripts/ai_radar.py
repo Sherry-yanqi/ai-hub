@@ -13,6 +13,11 @@ from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+if __package__:
+    from .http_limits import read_http_body
+else:
+    from http_limits import read_http_body
+
 try:
     from guards.outbound_guard import OutboundBlocked, guard_outbound
 except ImportError:  # repo-root import of scripts.ai_radar
@@ -24,7 +29,7 @@ TIMEOUT_SECONDS = 10
 def fetch_json(url: str) -> object:
     request = Request(url, headers={"User-Agent": "personal-ai-hub-ai-radar/1.0"})
     with urlopen(request, timeout=TIMEOUT_SECONDS) as response:
-        return json.loads(response.read().decode("utf-8"))
+        return json.loads(read_http_body(response).decode("utf-8"))
 
 
 DEFAULT_QUERIES = ("AI engineering", "AI agents", "local LLM tools", "quant research AI")
@@ -138,7 +143,13 @@ def run_radar(source_names: list[str], top: int, summarize_cmd: str | None = Non
             guard_outbound(candidate_text, channel="model_egress")
         except OutboundBlocked:
             return "", 1, ["outbound_blocked"]
-        result = subprocess.run(shlex.split(summarize_cmd), input=candidate_text, text=True, capture_output=True, check=False)
+        try:
+            result = subprocess.run(
+                shlex.split(summarize_cmd), input=candidate_text, text=True,
+                capture_output=True, check=False, timeout=180,
+            )
+        except subprocess.TimeoutExpired:
+            return "", 1, ["summarize command timed out after 180s"]
         if result.returncode != 0:
             return "", 1, [f"summarize command failed with exit code {result.returncode}"]
         external_summary = result.stdout

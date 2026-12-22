@@ -1,6 +1,7 @@
 """ai-hub 驾驶舱 V2 后端单元测试（纯标准库 + unittest，离线）。"""
 
 import json
+from io import StringIO
 import os
 import shutil
 import sqlite3
@@ -11,6 +12,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -249,6 +251,24 @@ class TestAssessArtifact(unittest.TestCase):
 
 
 class TestFind(unittest.TestCase):
+    def test_quant_read_and_match_failures_only_log_types(self):
+        dash = make_dash(self)
+        write_text(dash.root / "outputs/quant_signals.json", "private\nmalformed")
+        with patch("sys.stderr", new_callable=StringIO) as log:
+            self.assertEqual(cockpit_v2._load_quant_signal_index(dash), [])
+            with patch.object(cockpit_v2, "_find", side_effect=OSError("private\ncredential")):
+                self.assertEqual(cockpit_v2._load_quant_signal_index(dash), [])
+            sector = next(iter(cockpit_v2.QUANT_ASSET_KEYS))
+            self.assertIsNone(cockpit_v2._match_quant_signal(sector, [None]))
+        self.assertEqual(log.getvalue().splitlines(), [
+            "dashboard JSON read: JSONDecodeError", "quant signal index: OSError",
+            "quant signal match: AttributeError",
+        ])
+
+    def test_quant_reader_does_not_swallow_programming_errors(self):
+        with patch.object(cockpit_v2, "_find", side_effect=AssertionError), self.assertRaises(AssertionError):
+            cockpit_v2._load_quant_signal_index(make_dash(self))
+
     def test_fallback_and_rejections(self):
         dash = make_dash(self)
         target = Path(dash.root) / "outputs" / "a.json"

@@ -23,6 +23,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -605,21 +606,21 @@ def ops_status(cron_active: bool | None, *, root: Path | None = None) -> dict:
         )
         if result.returncode == 0:
             caddy_reason = "container_name_unverified" if result.stdout.strip() else "container_not_observed"
-    except Exception:
-        pass
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(f"container probe: {type(exc).__name__}", file=sys.stderr)
 
-    leaked_count = None
-    security_clean = None
     try:
         result = subprocess.run(["git", "-C", str(base), "ls-files"], capture_output=True, text=True, timeout=2)
-        if result.returncode == 0:
-            leaked_count = 0
-            for name in result.stdout.splitlines():
-                if name.endswith((".env", ".pem", ".key", ".db", ".sqlite")) and not name.endswith(".example.env"):
-                    leaked_count += 1
-            security_clean = leaked_count == 0
-    except Exception:
-        pass
+        result.check_returncode()
+        leaked_count = sum(
+            name.endswith((".env", ".pem", ".key", ".db", ".sqlite")) and not name.endswith(".example.env")
+            for name in result.stdout.splitlines()
+        )
+        security_clean = leaked_count == 0
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        security_clean = None
+        leaked_count = None
+        print(f"tracked file scan: {type(exc).__name__}", file=sys.stderr)
 
     if security_clean is True:
         security_reason, security_status = "tracked_types_clean", "ok"

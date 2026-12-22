@@ -248,8 +248,8 @@ class OutboundGuardTests(unittest.TestCase):
             def __exit__(self, *_args):
                 return False
 
-            def read(self):
-                return json.dumps({"choices": [{"message": {"content": "{\"ok\": true}"}}]}).encode()
+            def read(self, size):
+                return json.dumps({"choices": [{"message": {"content": "{\"ok\": true}"}}]}).encode()[:size]
 
         with patch.object(qwen_curate, "urlopen", return_value=_Response()) as http:
             body = qwen_curate.call_llm_json(
