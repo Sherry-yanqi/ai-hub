@@ -1,0 +1,22 @@
+{
+  "dead_letter_dir": "/var/lib/jarvis/dead_letter",
+  "orders_file": "/var/lib/jarvis/orders.json",
+  "imap_host": "imap.gmail.com",
+  "gmail_user_env": "JARVIS_GMAIL_USER",
+  "gmail_pass_env": "JARVIS_GMAIL_APP_PASSWORD",
+  "github_token_env": "GITHUB_TOKEN",
+  "repos": [
+    "Sherry-yanqi/ai-hub",
+    "Sherry-yanqi/jarvis-reader"
+  ],
+  "live_meta_url": "https://sherry-yanqi.github.io/jarvis-reader/meta.json",
+  "ack_timeout_min": 30,
+  "complete_timeout_min": 180,
+  "dup_alert_window_min": 120,
+  "dup_alert_threshold": 2,
+  "pr_stale_hours": 6,
+  "consume_timeout_min": 45,
+  "sync_lag_threshold_min": 60,
+  "reconcile_lookback_hours": 24,
+  "alert_cooldown_min": 180
+}
