@@ -42,9 +42,37 @@ def sources(now):
         yield "CCGP/" + word, 1, "https://search.ccgp.gov.cn/bxsearch?" + query
 
 
+MAX_RESPONSE = 2 * 1024 * 1024
+
+
 def fetch(url):
     with urlopen(Request(url, headers={"User-Agent": "DemandRadar/1.0"}), timeout=12) as response:
-        return response.read().decode(response.headers.get_content_charset() or "utf-8")
+        size = response.headers.get("Content-Length")
+        if size is not None and not 0 <= int(size) <= MAX_RESPONSE:
+            raise ValueError("invalid response length")
+        body = response.read(MAX_RESPONSE + 1)
+        if len(body) > MAX_RESPONSE:
+            raise ValueError("response too large")
+        try:
+            return body.decode(response.headers.get_content_charset() or "utf-8")
+        except LookupError as exc:
+            raise ValueError("unknown encoding") from exc
+
+
+def probe(now):
+    """One fixed small sample per track. No SMTP, local state, or raw records."""
+    success = True
+    for name, _, base in sources(now):
+        if name not in ("HN/excel", "V2EX/jobs"):
+            continue
+        try:
+            count = sum(1 for _ in parse(name, fetch(base.replace("hitsPerPage=50", "hitsPerPage=3")), base))
+            print(name, "records", count)
+            success &= count > 0
+        except (OSError, HTTPException, ValueError, ET.ParseError, KeyError, TypeError, AttributeError) as exc:
+            print(name, type(exc).__name__)
+            success = False
+    return 0 if success else 1
 
 
 def clean(value):
@@ -176,7 +204,10 @@ def main(argv=None):
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--dry-run", action="store_true")
     modes.add_argument("--send-email", action="store_true")
+    modes.add_argument("--probe", action="store_true", help="Read two sources without mail or persistence")
     args = parser.parse_args(argv)
+    if args.probe:
+        return probe(datetime.now(CN))
     if not os.getenv("DEMAND_RADAR_DIR"):
         parser.error("Set DEMAND_RADAR_DIR to a private directory")
     folder = Path(os.environ["DEMAND_RADAR_DIR"]).expanduser()
@@ -185,7 +216,7 @@ def main(argv=None):
     day = now.date().isoformat()
     groups, errors = collect(now)
     lines = ["# 私密需求日报 " + day]
-    db = sqlite3.connect(str(folder / "seen.sqlite3"))
+    db = sqlite3.connect(str(folder / ("preview.sqlite3" if args.dry_run else "seen.sqlite3")))
     try:
         with db:
             db.execute("CREATE TABLE IF NOT EXISTS seen(url TEXT PRIMARY KEY)")
@@ -216,4 +247,4 @@ def main(argv=None):
 
 if __name__ == "__main__":
     os.umask(0o077)
-    main()
+    raise SystemExit(main())

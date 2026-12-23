@@ -94,3 +94,41 @@ class RadarTests(unittest.TestCase):
             self.assertNotIn("Need Excel", second.getvalue())
             self.assertIn("寻找外包", second.getvalue())
             send.assert_not_called()
+
+    def test_bounded_body_even_without_length(self):
+        from email.message import Message
+        with patch.object(radar, "urlopen") as op:
+            response = op.return_value.__enter__.return_value
+            response.headers = Message()
+            response.read.return_value = b"ok"
+            self.assertEqual(radar.fetch("https://example.org"), "ok")
+            response.read.assert_called_once_with(radar.MAX_RESPONSE + 1)
+            response.read.return_value = b"x" * (radar.MAX_RESPONSE + 1)
+            with self.assertRaises(ValueError):
+                radar.fetch("https://example.org")
+            response.headers["Content-Length"] = str(radar.MAX_RESPONSE + 1)
+            response.read.reset_mock()
+            with self.assertRaises(ValueError):
+                radar.fetch("https://example.org")
+            response.read.assert_not_called()
+
+    def test_probe_has_no_mail_or_database(self):
+        with patch.object(radar, "fetch", side_effect=['{"hits":[{"objectID":"1","title":"post"}]}', RSS,
+                                                       TimeoutError(), RSS]) as fetch, patch.object(
+                radar, "send") as send, patch.object(radar.sqlite3, "connect") as db, redirect_stdout(io.StringIO()):
+            self.assertEqual(radar.main(["--probe"]), 0)
+            self.assertIn("hitsPerPage=3", fetch.call_args_list[0][0][0])
+            self.assertEqual(radar.main(["--probe"]), 1)
+            self.assertEqual(fetch.call_count, 4)
+            send.assert_not_called()
+            db.assert_not_called()
+
+    def test_preview_never_consumes_mail_delivery(self):
+        with tempfile.TemporaryDirectory(dir=".") as tmp, patch.dict(
+                radar.os.environ, {"DEMAND_RADAR_DIR": tmp}), patch.object(
+                radar, "sources", return_value=[("V2EX/jobs", 1, "b")]), patch.object(
+                radar, "fetch", return_value=RSS), patch.object(radar, "send") as send, redirect_stdout(io.StringIO()):
+            radar.main(["--dry-run"])
+            self.assertFalse((Path(tmp)/"seen.sqlite3").exists())
+            radar.main(["--send-email"])
+            self.assertIn("寻找外包", send.call_args[0][1])
