@@ -35,22 +35,24 @@ class TriggerTests(unittest.TestCase):
         self.response.status = 204
         self.clock = start(patch.object(trigger.time, "time", return_value=1000))
 
-    def matches(self, *subjects):
+    def matches(self, *subjects, sender=trigger.bus.OWNER, labels=r"\Sent", start=1):
         ids = b" ".join(str(i+1).encode() for i in range(len(subjects)))
         self.client.uid.side_effect = [("OK", [ids])] + [
-            ("OK", [(b"", f"Subject: {s}\r\n\r\n".encode())]) for s in subjects
+            ("OK", [(f"1 (X-GM-MSGID {i} X-GM-LABELS ({labels})".encode(),
+                     f"Subject: {s}\r\nFrom: {sender}\r\n\r\n".encode())])
+            for i, s in enumerate(subjects, start)
         ]
 
     def test_dispatch(self):
         self.assertEqual(trigger.main(["--workflow", "custom.yaml"]), 0)
         self.client.select.assert_called_once_with("INBOX", readonly=True)
         self.client.uid.assert_any_call("SEARCH", None, "UNSEEN", "SUBJECT", '"[Jarvis-Reader-v2.1]"')
-        self.client.uid.assert_called_with("FETCH", b"1", "(BODY.PEEK[HEADER.FIELDS (SUBJECT)])")
+        self.client.uid.assert_called_with("FETCH", b"1", trigger.FETCH)
         req = self.post.call_args[0][0]
         self.assertEqual(req.full_url, "https://api.github.com/repos/Sherry-yanqi/jarvis-reader/actions/workflows/custom.yaml/dispatches")
         self.assertEqual(req.get_method(), "POST")
         self.assertEqual(json.loads(req.data), {"ref": "main"})
-        self.assertEqual(json.loads(self.state.read_text()), {"last_trigger": 1000})
+        self.assertEqual(json.loads(self.state.read_text()), {"last_trigger": 1000, "ids": ["1"], "pending": False})
 
     def test_proxy(self):
         self.env["HTTP_PROXY"] = "http://localhost:8000"
@@ -91,7 +93,7 @@ class TriggerTests(unittest.TestCase):
     def test_provider_failures(self):
         self.response.status = 403
         self.assertEqual(trigger.main([]), 1)
-        self.assertFalse(self.state.exists())
+        self.assertTrue(json.loads(self.state.read_text())["pending"])
         self.client.uid.side_effect = TimeoutError("private")
         self.assertEqual(trigger.main([]), 1)
         self.assertNotIn("private", self.out.getvalue())
@@ -113,15 +115,29 @@ class TriggerTests(unittest.TestCase):
                     trigger.main(args)
         self.direct.assert_not_called()
 
-    def test_retry_and_custom_window(self):
+    def test_timeout_blocks_ambiguous_replay(self):
         self.post.side_effect = TimeoutError("private")
         self.assertEqual(trigger.main([]), 1)
-        self.assertFalse(self.state.exists())
-        self.post.side_effect = None
+        self.assertTrue(json.loads(self.state.read_text())["pending"])
+        self.clock.return_value = 9000
         self.matches(trigger.SUBJECT)
+        self.assertEqual(trigger.main([]), 1)
+        self.assertEqual(self.post.call_count, 1)
+        self.assertNotIn("private", self.out.getvalue())
+
+    def test_same_id_after_cooldown_and_new_arrival(self):
         self.assertEqual(trigger.main([]), 0)
         self.clock.return_value = 1011
         self.matches(trigger.SUBJECT)
         self.assertEqual(trigger.main(["--cooldown", "10"]), 0)
-        self.assertEqual(self.post.call_count, 3)
-        self.assertNotIn("private", self.out.getvalue())
+        self.assertEqual(self.post.call_count, 1)
+        self.matches(trigger.SUBJECT, trigger.SUBJECT)
+        self.assertEqual(trigger.main(["--cooldown", "10"]), 0)
+        self.assertEqual(self.post.call_count, 2)
+        self.assertEqual(json.loads(self.state.read_text())["ids"], ["1", "2"])
+
+    def test_forged_or_missing_sent(self):
+        for kw in ({"sender": "other@example.invalid"}, {"labels": "Inbox"}):
+            self.matches(trigger.SUBJECT, **kw)
+            self.assertEqual(trigger.main([]), 0)
+        self.post.assert_not_called()
