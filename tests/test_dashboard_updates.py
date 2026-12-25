@@ -166,7 +166,7 @@ class DashboardFollowUpTests(unittest.TestCase):
             "id": "https://github.com/example/demo/blob/main/README.md?token=secret",
             "module": "ai-hub",
             "version": "2026-12-02T03:06:42+00:00",
-            "context": "公开说明。预期年化 12%。日志 log_tail: SECRET_LOG 路径 /home/lixianrui/vault/secret sk-abcdefghij",
+            "context": "公开说明。预期年化 12%。日志 log_tail: SECRET_LOG 路径 /home/<user>/vault/secret sk-abcdefghij",
         })
         self.assertIn("【驾驶舱追问】", prompt)
         self.assertIn("类型：情报", prompt)

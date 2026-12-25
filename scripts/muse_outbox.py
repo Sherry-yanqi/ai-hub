@@ -332,12 +332,12 @@ class OutboxStore:
         if not parent.exists():
             try:
                 parent.mkdir(mode=0o700, parents=True)
+            except FileExistsError:
+                # Another writer may have created it before we could lock.
+                # Validate below without changing permissions on its path.
+                pass
             except OSError:
                 raise OutboxUnavailable()
-            try:
-                os.chmod(parent, 0o700)
-            except OSError:
-                pass
         if not parent.is_dir() or parent.is_symlink():
             raise OutboxUnavailable()
 

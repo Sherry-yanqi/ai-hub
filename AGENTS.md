@@ -16,7 +16,7 @@
   - 严禁引入重型 Web 框架（Django/React 编译链）或重型数据库（MySQL/PostgreSQL）；坚持 Python 标准库 + SQLite + 单文件 HTML。
 
 ## 2. 隐私红线与物理隔离
-- **物理隔离**：所有私有数据、运行日志与密钥统一存放在宿主机 `/home/lixianrui/vault/`，严禁进 Git 仓库；`dashboard.html` 必须保持零静态业务数据内嵌。
+- **物理隔离**：所有私有数据、运行日志与密钥统一存放在宿主机 `<VAULT_DIR>/`，严禁进 Git 仓库；`dashboard.html` 必须保持零静态业务数据内嵌。
 - **数据外发红线**：
   - 雇主/公司内部资料严禁交给任何外部 AI 模型，仅允许本地离线脚本处理。
   - 未脱敏个人财务账单、银行卡号（含尾号）、证件号、余额、订单号、保单及伴侣档案严禁外发外部模型。
@@ -27,8 +27,8 @@
 - **职责分工**：
   - 采集、去重、统计、格式转换与校验：本地确定性 Python 脚本优先。
   - 公开或彻底脱敏的重型调研与归纳：百炼千问（Token Plan）优先。
-  - 代码编写与架构重构：Codex / Muse 优先，**严禁直推 `main` 分支**，必须通过特性分支提交 PR；禁止自己写代码自己评审后直接上线。
-  - Grok Bot（贾维斯入口；微信入口已于 2026-12-02 取消）：仅做轻量路由、脚本触发与短结论验收，不做长文重度推理。
+  - 用户拍板裁决；Gemini 总指挥；Grok 与 Codex 属执行层，按授权在特性分支提交 PR，禁止直推 `main` 或自行上线；Muse 只读监督，不写仓库、不执行生产动作。
+- **交付总线**：旧 ECS/outbox 总线已停用，现行交付总线为 Gmail；不得恢复旧轮询交付路径。
 - **预算与异常处理**：遇额度未知、预算耗尽或限流时保守暂停，不自动付费、不自动升级、不擅自切换未授权模型；未知用量必须记为 `null`/缺测，严禁用 `0` 冒充。
 - **出口与搜索配置真源**：`config/model_routing_policy.json`（经 `scripts/model_routing.py` gate 读取，决策 proceed/stop/ask_human）、`config/search_policy.json`（默认 `none`，不搜索）、`config/quota_provider_registry.json`（`auto_routing.enabled=false`，无静默自动切流）、`config/command_playbooks.json`（固定执行流程与失败处理）。Token Plan 用完改走 DeepSeek 必须人工确认；账本（Ledger）是登记与对账真源，观测面板（Observer）只做驾驶舱展示、不参与门禁判定。
 
@@ -39,7 +39,7 @@
 - `skills/muse-last30days-research/SKILL.md`：Muse 按需复用 `last30days-skill` v4.8.1 做近 30 天公开舆情抓取；强制本地排序，产物经 `ops/scripts/pack_muse_handoff.py` 打成 `muse_inbox_v1` 放入交接仓 `handoff/`，不直写生产看板。
 
 ## 5. 统一数据总线 JSON 契约
-外部独立业务库运行完毕后，将结果写入 `/home/lixianrui/vault/outputs/`（并同步至容器挂载的 `outputs/`），驾驶舱自动渲染：
+外部独立业务库运行完毕后，将结果写入 `<VAULT_DIR>/outputs/`（并同步至运行时挂载的 `outputs/`），驾驶舱自动渲染：
 - `curated_candidates.json`：AI 工程雷达深度拆解结果
 - `quant_signals.json`：量化投研信号（`MA10趋势 + 动量 + 估值护栏`）
 - `media_opportunities.json`：自媒体选题钩子与兼职商机雷达
@@ -61,7 +61,7 @@
 - **小规格主机约束**：ECS 为 2 vCPU / 1.8 GiB 内存配置，任何新容器必须设置内存与 CPU 上限；临时测试环境用完即清理，部署前须确认可用内存与磁盘余量。
 - **网络与服务隔离**：所有后端端口一律绑定回环地址 `127.0.0.1`（禁止 `0.0.0.0` 暴露内部端口），保持 Caddy 管理接口隔离；量化系统与中枢使用独立目录，防止发布时误重启 Caddy、SSH 或代理进程。
 - **数据保护与最小权限**：发布脚本绝不覆盖生产环境 SQLite / Parquet 文件；SQLite 备份须使用在线备份并校验；Bot / 助手仅限仓库只读与提 PR 草案权限，严禁授予服务器 SSH 私钥、云管理员凭据或免审合并权限。
-- **配置模板目录**：`ops/templates/` 仅存放 `.example` 脱敏示例，真实环境变量统一保存在 `/home/lixianrui/vault/`，推送前可运行 `bash ops/scripts/validate-repository.sh` 复核。
+- **配置模板目录**：`ops/templates/` 仅存放 `.example` 脱敏示例，真实环境变量统一保存在 `<VAULT_DIR>/`，推送前可运行 `bash ops/scripts/validate-repository.sh` 复核。
 
 ## 8. 执行底线、防幻觉与纠错四级漏斗
 - **先查状态再动手**：修改前先读取真实文件与当前工作区状态，保留未提交内容；不编造文件内容、接口状态、测试结果或完成证据，不确定时明确标为未知。
@@ -79,3 +79,9 @@
 - 跨模块定位先查 [`docs/ops-map.md`](docs/ops-map.md)。地图只索引路径、入口和禁止项，不复制操作步骤，也不新增生产、部署或外发权限；详细步骤仍以本文件、`ops/docs/` 和脚本入口为准。
 - 固定执行流程、失败降级与新问题兜底见 [`docs/command-playbooks.md`](docs/command-playbooks.md)。
 - 全程运维记录（只存本机、不进公开仓）与周汇总见 [`docs/ops-journal.md`](docs/ops-journal.md)。
+
+## 10. Codex 响应 runner:codex Issue
+- 先读工单全文，严格只改工单范围内的文件和内容。
+- Draft PR 正文必须用 `Refs #<原 Issue 编号>` 关联工单，例如 `Refs #101`。
+- 必须跑完 pytest、`python3 -m unittest discover -s tests -v` 与 `bash ops/scripts/validate-repository.sh`，如实记录结果。
+- 仅提交 Draft PR，严禁自动合并。PR 描述必须附改动摘要和测试结果。

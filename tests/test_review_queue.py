@@ -574,7 +574,7 @@ class HealthApiTests(unittest.TestCase):
         self.assertNotIn(SECRET_BODY, encoded)
         self.assertNotIn("OUTSIDE_REVIEW_SECRET", encoded)
         self.assertNotIn(str(self.vault), encoded)
-        self.assertNotIn("/home/lixianrui", encoded)
+        self.assertNotIn("/home/<user>", encoded)
 
         shutil.rmtree(queue)
         leaked = self.vault.parent / "leaked-review"

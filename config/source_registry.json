@@ -12,7 +12,7 @@
       "query_parameters": "CLI 可调：--keywords（默认 config/trend_radar_keywords.json）、--window-hours；另需 --db-dir、--out。已有配置表，改关键词只需改该 JSON。",
       "exclusion_rules_location": "config/trend_radar_keywords.json",
       "output": {
-        "filename": "/home/lixianrui/vault/outputs/trend_radar.json",
+        "filename": "/home/<user>/vault/outputs/trend_radar.json",
         "schema": "trend_radar_v1"
       },
       "schedule_status": "cron_exists",

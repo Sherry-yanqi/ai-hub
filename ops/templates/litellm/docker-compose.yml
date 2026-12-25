@@ -13,6 +13,7 @@ services:
     volumes:
       - ./config.yaml:/app/config.yaml:ro
     command: ["--config", "/app/config.yaml", "--host", "0.0.0.0", "--port", "4000"]
+    # 1.8 GB ECS 禁止同时启动此网关与 app 模板（各限 768m），以免耗尽主机内存。
     mem_limit: 768m
     cpus: 1.0
     security_opt:

@@ -24,9 +24,10 @@ SEND_ACTIONS = frozenset({"send_unredacted_pii", "send_employer_internal"})
 
 ALLOWED_ACTIONS = {
     "codex": frozenset({"repo_read", "create_pr", "write_feature_branch"}),
-    "muse": frozenset({"repo_read", "research_public", "inbox_submit", "outbox_poll"}),
+    "muse": frozenset({"repo_read", "review"}),
+    "gemini": frozenset({"command", "coordinate"}),
     "qwen": frozenset({"research_public", "research_redacted", "generate_public_code"}),
-    "grok_bot": frozenset({"route", "short_acceptance", "trigger_script", "repo_read"}),
+    "grok_bot": frozenset({"repo_read", "write_feature_branch", "create_pr"}),
     "generic_bot": frozenset({"repo_read", "create_pr_draft"}),
 }
 
