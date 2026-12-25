@@ -59,8 +59,8 @@
       "type": "local_input",
       "is_external_crawl_source": false,
       "script_path": "ops/scripts/buildlog_to_content.py",
-      "input_source": "docs/build-log.md",
-      "query_parameters": "CLI 可调：--limit、--output、--dry-run",
+      "input_source": "frontier Markdown、ai-hub 与可选投研仓库 Git 日志、docs/build-log.md",
+      "query_parameters": "CLI 可调：--days、--frontier-dir、--dry-run",
       "exclusion_rules_location": "无独立排除规则文件",
       "output": {
         "filename": "outputs/content_drafts/latest_drafts.md",
@@ -68,7 +68,7 @@
       },
       "schedule_status": "no_cron",
       "writes_to_vault_bus": false,
-      "notes": "仅读取 docs/build-log.md，不是外部抓取源，不应被算进「该抓的都抓」。crontab 未见对应行。"
+      "notes": "仅终端手动确认后调用千问；不得调度，不是外部抓取源。同目录另写 weekly_xhs_topics_YYYY-MM-DD.md。"
     }
   ]
 }
