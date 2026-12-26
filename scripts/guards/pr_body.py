@@ -18,9 +18,13 @@ def frontend_changed():
     paths = subprocess.check_output([
         'git', 'diff', '--name-only', '--no-renames', '-z', f'{base}...{head}', '--',
     ])
+    return has_frontend(paths.split(b'\0'))
+
+
+def has_frontend(paths):
     return any(path.startswith(b'tests/fixtures/visual-acceptance/') or
                path.lower().endswith((b'.html', b'.css', b'.js', b'.mjs', b'.ts', b'.tsx', b'.jsx', b'.vue'))
-               for path in paths.split(b'\0'))
+               for path in paths)
 
 
 def errors(body, frontend):

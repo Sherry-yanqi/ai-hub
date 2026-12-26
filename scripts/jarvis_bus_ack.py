@@ -300,8 +300,8 @@ def send_owner_mail(subject, body, *, send=None):
     send(msg)
 
 
-def github(path, payload=None):
-    request = Request("https://api.github.com/repos/" + path,
+def github(path, payload=None, *, method=None):
+    request = Request("https://api.github.com/repos/" + path, method=method,
                       data=json.dumps(payload).encode() if payload else None,
                       headers={"Authorization": "Bearer " + os.environ["GITHUB_TOKEN"],
                                "Content-Type": "application/json"})

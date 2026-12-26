@@ -22,8 +22,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 if __package__:
+    from .guards import pr_body
     from .guards.outbound_guard import scan_outbound_payload
 else:
+    from guards import pr_body
     from guards.outbound_guard import scan_outbound_payload
 
 ECS = "[Jarvis-Task-ECS]"
@@ -174,6 +176,52 @@ def _receipt(mail, order, status, branch, head="", pr_url="", files=(), summary=
     mail(f"[Jarvis-Feedback] Codex｜回执 {order}", "\n".join(lines))
 
 
+def _draft_body(order, head, files, screenshots):
+    frontend = pr_body.has_frontend(path.encode() for path in files)
+    evidence = pr_body.NO_UI
+    if frontend:
+        evidence = "\n".join(f"- `{path}`" for path in screenshots
+                             if re.fullmatch(r"docs/visual-acceptance/latest/screenshots/[\w.-]+\.(?:png|jpe?g|webp|gif)", path, re.I))
+        if not evidence:
+            raise ValueError("前端改动缺少本次截图，请运行 python3 ops/scripts/visual_accept.py")
+    # The agent stream can include historical examples and private data.
+    # Report only the check executed by this process against the committed diff.
+    changes = "\n".join(f"- `{path!r}`" for path in files)
+    body = f"""## 批次号
+Order-ID: {order}
+
+## PR号
+创建后回填
+
+## head SHA
+`{head}`
+
+## CI结果
+待运行，以 GitHub Checks 为准。
+
+## 测试原始输出
+```text
+git diff --check origin/main...HEAD
+退出码 0（无输出）
+```
+pytest 与 unittest 结果未由外层核验，请核对 CI。
+
+## 变更说明
+按工单修改以下文件
+{changes}
+
+## 风险与回滚
+变更可能影响上述文件的调用方。Draft 待盲审与用户拍板，严禁 auto-merge。
+合并前可关闭草稿，合并后通过 revert PR 回滚。
+
+## 截图
+{evidence}"""
+    problems = list(pr_body.errors(body, frontend))
+    if problems:
+        raise ValueError("、".join(problems))
+    return body
+
+
 def run_codex_order(order, task, mail, api, *, repo_dir=None, environ=None,
                     popen_factory=None, git=None):
     """Execute one Codex order locally; returns status dict.
@@ -237,14 +285,31 @@ def run_codex_order(order, task, mail, api, *, repo_dir=None, environ=None,
             git(worktree, "add", "-A")
             git(worktree, "commit", "-m", f"Codex: {order}")
             head = git(worktree, "rev-parse", "HEAD").strip()
+            revision = "origin/main...HEAD"
+            files = git(worktree, "diff", "--name-only", "--no-renames", "-z",
+                        revision, "--").rstrip("\0").split("\0")
+            git(worktree, "diff", "--check", revision)
+            screenshots = git(worktree, "diff", "--name-only", "--no-renames",
+                              "--diff-filter=AM", "-z", revision, "--",
+                              "docs/visual-acceptance/latest/screenshots/").split("\0")
+            body = _draft_body(order, head, files, screenshots)
             git(worktree, "push", "origin", branch)
             pushed = True
             row = api(REPO + "/pulls", {
                 "title": f"Codex: {order}", "head": branch, "base": "main",
                 "draft": True,
-                "body": f"Order-ID: {order}\n\n由 --codex 通道本地 codex exec 生成，"
-                        "Draft 待盲审与用户拍板，严禁 auto-merge。"})
+                "body": body})
             pr_url = row.get("html_url", "")
+            number = row["number"]
+            try:
+                api(f"{REPO}/pulls/{number}",
+                    {"body": body.replace("## PR号\n创建后回填", f"## PR号\n#{number}", 1)},
+                    method="PATCH")
+            except Exception as exc:
+                _receipt(mail, order, "Draft PR 已创建，编号回填失败", branch,
+                         head=head, pr_url=pr_url, files=files, summary=type(exc).__name__)
+                return {"status": "pr_update_failed", "branch": branch,
+                        "pr_url": pr_url, "pr_number": number, "head": head, "files": files}
             _receipt(mail, order, "已提交 Draft PR", branch, head=head,
                      pr_url=pr_url, files=files, summary=output or "")
             return {"status": "pr_created", "branch": branch, "head": head,
