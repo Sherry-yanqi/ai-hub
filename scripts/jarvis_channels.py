@@ -5,7 +5,7 @@ ECS: Action: status|health|queue|logs, logs requires Service and optional Lines.
 Codex (--codex only): run local `codex exec` in an isolated git worktree
 based on origin/main; the outer process commits/pushes and opens a Draft PR
 only when files changed. Without --codex polling behavior is unchanged.
-SQLite in the bridge vault stores only order metadata and alert state.
+Optional queue retains only pending, screened tasks in the private vault.
 """
 import fcntl
 import os
@@ -186,7 +186,11 @@ def run_codex_order(order, task, mail, api, *, repo_dir=None, environ=None,
     popen_factory = popen_factory or subprocess.Popen
     repo = Path(repo_dir or env_src.get("CODEX_REPO_DIR")
                 or Path(__file__).resolve().parents[1])
-    branch = "codex/" + sanitize_order(order)
+    # codex/** belongs to the cloud auto-PR workflow. Only this runner
+    # owns the draft and its evidence on the separate ECS namespace.
+    branch = "ecs-codex/" + sanitize_order(order)
+    if not task.strip():
+        raise ValueError("empty task")
     lock_dir = Path(env_src.get("JARVIS_BUS_ACK_DIR") or tempfile.gettempdir())
     lock_path = Path(env_src.get("CODEX_EXEC_LOCK") or lock_dir / "codex-exec.lock")
     lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -204,8 +208,8 @@ def run_codex_order(order, task, mail, api, *, repo_dir=None, environ=None,
             git(repo, "fetch", "origin", "main")
             git(repo, "worktree", "add", "-b", branch, str(worktree), "origin/main")
             env, codex_bin = codex_env(env_src)
-            prompt = (f"Order-ID: {order}\n任务: {task or '按工单完成最小改动'}\n"
-                      "只在当前隔离 worktree 内改文件并跑相关测试；"
+            prompt = (f"Order-ID: {order}\n任务: {task}\n"
+                      "只在当前隔离 worktree 内修改并跑 python3 -m unittest discover -s tests -v，最后逐行原样输出 Ran 和 OK 或 FAILED 的摘要；"
                       "不要 commit、不要 push、不要创建 PR（外层流程负责）；"
                       "不要读取或输出任何密钥、Token、auth.json。")
             # Default codex sandbox is read-only; workspace-write is required
@@ -229,6 +233,9 @@ def run_codex_order(order, task, mail, api, *, repo_dir=None, environ=None,
                     output = ""
                 _receipt(mail, order, "超时强杀", branch, summary=output or "")
                 return {"status": "timeout", "branch": branch}
+            if getattr(proc, "returncode", 0) != 0:
+                _receipt(mail, order, "Codex 非零退出，未推送", branch)
+                return {"status": "failed", "branch": branch}
             status_out = git(worktree, "status", "--porcelain")
             files = [line[3:].strip() for line in status_out.splitlines() if line.strip()]
             if not files:
@@ -237,14 +244,25 @@ def run_codex_order(order, task, mail, api, *, repo_dir=None, environ=None,
             git(worktree, "add", "-A")
             git(worktree, "commit", "-m", f"Codex: {order}")
             head = git(worktree, "rev-parse", "HEAD").strip()
+            paths = git(worktree, "diff", "--name-only", "--no-renames", "-z",
+                        "origin/main...HEAD", "--").split("\0")
+            evidence = draft_body(order, head, paths, output or "")
             git(worktree, "push", "origin", branch)
             pushed = True
             row = api(REPO + "/pulls", {
                 "title": f"Codex: {order}", "head": branch, "base": "main",
                 "draft": True,
-                "body": f"Order-ID: {order}\n\n由 --codex 通道本地 codex exec 生成，"
-                        "Draft 待盲审与用户拍板，严禁 auto-merge。"})
+                "body": evidence})
             pr_url = row.get("html_url", "")
+            number = int(row["number"])
+            try:
+                api(f"{REPO}/pulls/{number}", {
+                    "body": draft_body(order, head, paths, output or "", number)},
+                    method="PATCH")
+            except Exception:
+                _receipt(mail, order, "草稿已建，编号回填失败，须人工核验，不重派",
+                         branch, head=head, pr_url=pr_url, files=files)
+                return {"status": "needs_review", "pr_number": number, "head": head}
             _receipt(mail, order, "已提交 Draft PR", branch, head=head,
                      pr_url=pr_url, files=files, summary=output or "")
             return {"status": "pr_created", "branch": branch, "head": head,
@@ -265,6 +283,23 @@ def run_codex_order(order, task, mail, api, *, repo_dir=None, environ=None,
             shutil.rmtree(tmp, ignore_errors=True)
     finally:
         lock_file.close()
+
+
+def draft_body(order, head, paths, output, number=None):
+    # Only accept bounded unittest summary lines. Never copy a model's free
+    # text, prompts, file names or environment into the PR.
+    summary = re.findall(r"(?m)^(?:Ran [0-9]+ tests? in [0-9.]+s|OK(?: \(skipped=[0-9]+\))?|FAILED \([a-z0-9=, ]+\))$", output)
+    evidence = "\n".join(summary[-2:]) or "未采集到本地单测摘要，需核对 validate 原始日志"
+    frontend = any(p.startswith("tests/fixtures/visual-acceptance/") or
+                   p.lower().endswith((".html", ".css", ".js", ".mjs", ".ts", ".tsx", ".jsx", ".vue"))
+                   for p in paths)
+    screenshot = "需人工补充实际截图，禁止合并" if frontend else "无前端改动（N/A）"
+    pr = f"#{number}" if number else "等待 GitHub 返回编号"
+    return (f"Order-ID: {order}\n\n仅供独立复核，待人工决定。\n\n"
+            f"## 批次号\n{order}\n\n## PR号\n{pr}\n\n## head SHA\n{head}\n\n"
+            f"## CI结果\n待核对 [当前提交检查](https://github.com/{REPO}/commit/{head}/checks)\n\n"
+            f"## 测试原始输出\n本地子进程摘要，未独立确认\n```text\n{evidence}\n```\n\n"
+            f"## 截图\n{screenshot}")
 
 
 class InvalidOrder(ValueError):
@@ -290,7 +325,8 @@ def parse(msg):
 
 class Channels:
     def __init__(self, db, api, *, ecs=False, codex=False, mention=True,
-                 codex_runner=None):
+                 codex_runner=None, spool=None):
+        self.spool = spool
         self.db, self.api, self.mention = db, api, mention
         self.codex_runner = codex_runner or (
             lambda order, task, mail: run_codex_order(order, task, mail, api))
@@ -348,16 +384,21 @@ class Channels:
                 with self.db:
                     self.db.execute("UPDATE codex_queue SET alerted=1 WHERE number=?", (number,))
 
-    def submit(self, order, task, mail):
+    def submit(self, order, task, mail, message_id=None):
         # The bridge holds its exclusive vault lock across the check and run.
         saved = self.db.execute("SELECT number FROM codex_orders WHERE order_id=?", (order,)).fetchone()
         if saved:
-            if saved[0] is None:
+            if saved[0] is None and not (self.spool and self.spool.known(order)):
                 mail("[Jarvis-Alert] Codex 执行结果未知", f"Order-ID: {order}\n请人工核查，未重复执行")
+            return
+        if not task.strip() or len(task) > 16000:
+            mail("[Jarvis-Alert] Codex 工单拒绝", f"Order-ID: {order}\n脱敏任务为空或过长")
             return
         if not scan_outbound_payload(task).allowed:
             mail("[Jarvis-Alert] Codex 工单拒绝", "外发扫描未通过，请核查脱敏内容")
             return
+        if self.spool:
+            return self.spool.enqueue(order, task, message_id)
         # Commit before running. A crash leaves an ambiguous order for
         # manual review instead of a duplicate execution.
         with self.db:
@@ -391,7 +432,7 @@ class Channels:
                 f"#{row['number']} timeout={self.overdue(row)}" for row in rows])
         raise InvalidOrder
 
-    def dispatch(self, subject, msg, mail):
+    def dispatch(self, subject, msg, mail, message_id=None):
         start = time.monotonic()
         order = "unknown"
         try:
@@ -400,7 +441,7 @@ class Channels:
                 task = fields.pop("脱敏任务", "")
                 if fields:
                     raise InvalidOrder
-                return self.submit(order, task, mail)
+                return self.submit(order, task, mail, message_id)
             action = fields.pop("Action", "")
             try:
                 output = self.execute(action, fields)

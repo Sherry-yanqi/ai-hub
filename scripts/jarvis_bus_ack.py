@@ -300,9 +300,9 @@ def send_owner_mail(subject, body, *, send=None):
     send(msg)
 
 
-def github(path, payload=None):
+def github(path, payload=None, *, method=None):
     request = Request("https://api.github.com/repos/" + path,
-                      data=json.dumps(payload).encode() if payload else None,
+                      data=json.dumps(payload).encode() if payload else None, method=method,
                       headers={"Authorization": "Bearer " + os.environ["GITHUB_TOKEN"],
                                "Content-Type": "application/json"})
     with urlopen(request, timeout=15) as response:
@@ -399,7 +399,7 @@ class Bridge:
             self.alert("防伪校验失败", key)
             return
         if not msg["Subject"].startswith(PREFIX):
-            self.channels.dispatch(msg["Subject"], msg, self.mail)
+            self.channels.dispatch(msg["Subject"], msg, self.mail, message_id=key)
             return
         for fields in task_sections(msg):
             self.handle_order(key, fields)
@@ -478,7 +478,11 @@ def main():
     parser.add_argument("--ecs", action="store_true")
     parser.add_argument("--codex", action="store_true")
     parser.add_argument("--no-codex-mention", action="store_true")
+    parser.add_argument("--queue-codex", action="store_true",
+                        help="Opt in to one serial Codex worker and private status snapshots")
     args = parser.parse_args()
+    if args.queue_codex and not args.codex:
+        parser.error("--queue-codex requires --codex")
     root = Path(os.environ.get("JARVIS_BUS_ACK_DIR", ""))
     if not root.is_absolute():
         parser.error("JARVIS_BUS_ACK_DIR must be an absolute path")
@@ -508,9 +512,20 @@ def main():
             def receive(seen):
                 return inbox(seen, channels.prefixes)
         bridge = Bridge(db, receive, ensure_issue, smtp_send, channels)
+        if args.queue_codex:
+            if __package__:
+                from .jarvis_spool import Spool
+            else:
+                from jarvis_spool import Spool
+            channels.spool = Spool(db)
+            worker = channels.spool.start(root, channels.codex_runner, bridge.mail)
         while True:
+            if args.queue_codex and not worker.is_alive():
+                raise RuntimeError("Codex worker stopped, inspect vault")
             start = time.monotonic()
             bridge.poll()
+            if args.queue_codex:
+                channels.spool.snapshot(root, bridge.failures)
             time.sleep(max(0, start + POLL_SECONDS - time.monotonic()))
 
 

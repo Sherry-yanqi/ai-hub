@@ -36,7 +36,8 @@ class CodexExecTest(unittest.TestCase):
                     "JARVIS_SMTP_PASS": "smtp-secret",
                     "GITHUB_TOKEN": "gh-secret"}
 
-    def api(self, path, payload=None):
+    def api(self, path, payload=None, *, method=None):
+        self.last_method = method
         self.api_calls.append((path, payload))
         return {"number": 114, "html_url": "https://github.com/Sherry-yanqi/ai-hub/pull/114"}
 
@@ -66,17 +67,22 @@ class CodexExecTest(unittest.TestCase):
     def test_changed_creates_draft_pr(self):
         result, captured = self.run_order()
         self.assertEqual(result["status"], "pr_created")
-        self.assertEqual(result["branch"], "codex/demo-1")
+        self.assertEqual(result["branch"], "ecs-codex/demo-1")
         path, payload = self.api_calls[0]
         self.assertEqual(path, ch.REPO + "/pulls")
         self.assertTrue(payload["draft"])
+        from scripts.guards.pr_body import errors
+        self.assertFalse(list(errors(payload["body"], False)))
+        self.assertEqual(self.last_method, "PATCH")
+        self.assertEqual(self.api_calls[1][0], ch.REPO + "/pulls/114")
+        self.assertIn("## PR号\n#114", self.api_calls[1][1]["body"])
         self.assertEqual(payload["base"], "main")
-        self.assertEqual(payload["head"], "codex/demo-1")
+        self.assertEqual(payload["head"], "ecs-codex/demo-1")
         git_args = [a for _, a in self.git_calls]
         self.assertIn(("fetch", "origin", "main"), git_args)
         self.assertTrue(any(a[:2] == ("worktree", "add") and "origin/main" in a
                             for a in git_args))
-        self.assertIn(("push", "origin", "codex/demo-1"), git_args)
+        self.assertIn(("push", "origin", "ecs-codex/demo-1"), git_args)
         self.assertNotIn(("push", "origin", "main"), git_args)
         # worktree cleaned in finally
         self.assertTrue(any(a[:3] == ("worktree", "remove", "--force")

@@ -162,7 +162,7 @@ class ChannelTest(unittest.TestCase):
             raise ConnectionError
         self.channels.codex_runner = boom
         with self.assertRaises(ConnectionError):
-            self.handle("", ch.CODEX)
+            self.handle("脱敏任务: add tests", ch.CODEX)
         self.channels.codex_runner = self.fake_runner
         self.bridge.handle(*delivery("2", subject=ch.CODEX, body="Order-ID: demo"))
         self.assertFalse(self.ran)
@@ -211,10 +211,11 @@ class ChannelTest(unittest.TestCase):
             for prefix in (ch.ECS, ch.CODEX):
                 self.assertEqual(prefix[1:-1] in query, prefix in prefixes)
 
-    def test_failed_check_never_posts(self):
+    def test_empty_task_never_runs_or_posts(self):
         self.channels.api = Mock(side_effect=AssertionError)
         self.handle("", ch.CODEX)
-        self.assertEqual(self.ran, [("demo", "")])
+        self.assertFalse(self.ran)
+        self.assertIn("工单拒绝", self.messages[-1]["Subject"])
         self.assertFalse(self.posts)
 
     def test_log_failure_and_private_block(self):
