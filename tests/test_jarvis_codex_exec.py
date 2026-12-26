@@ -36,7 +36,8 @@ class CodexExecTest(unittest.TestCase):
                     "JARVIS_SMTP_PASS": "smtp-secret",
                     "GITHUB_TOKEN": "gh-secret"}
 
-    def api(self, path, payload=None):
+    def api(self, path, payload=None, *, method=None):
+        self.assertEqual(method, "PATCH" if self.api_calls else None)
         self.api_calls.append((path, payload))
         return {"number": 114, "html_url": "https://github.com/Sherry-yanqi/ai-hub/pull/114"}
 
@@ -47,6 +48,9 @@ class CodexExecTest(unittest.TestCase):
                 return status
             if args[:2] == ("rev-parse", "HEAD"):
                 return "abc123\n"
+            if args[:2] == ("diff", "--name-only"):
+                return "".join(line[3:] + "\0" for line in status.splitlines()
+                               if "--diff-filter=AM" not in args or not line.startswith("D"))
             return ""
         return git
 
@@ -72,6 +76,14 @@ class CodexExecTest(unittest.TestCase):
         self.assertTrue(payload["draft"])
         self.assertEqual(payload["base"], "main")
         self.assertEqual(payload["head"], "codex/demo-1")
+        body = payload["body"]
+        self.assertEqual(list(ch.pr_body.errors(body, False)), [])
+        self.assertEqual(body.split("## 截图\n")[1], "无前端改动（N/A）")
+        self.assertIn("git diff --check", body)
+        self.assertIn("## 风险与回滚", body)
+        self.assertIn("## 变更说明", body)
+        self.assertEqual(self.api_calls[1], (path + "/114", {
+            "body": body.replace("创建后回填", "#114")}))
         git_args = [a for _, a in self.git_calls]
         self.assertIn(("fetch", "origin", "main"), git_args)
         self.assertTrue(any(a[:2] == ("worktree", "add") and "origin/main" in a
@@ -85,6 +97,25 @@ class CodexExecTest(unittest.TestCase):
         self.assertIn("Draft PR", body)
         self.assertIn("abc123", body)
         self.assertIn("scripts/x.py", body)
+
+    def test_frontend_lists_current_screenshot(self):
+        shot = "docs/visual-acceptance/latest/screenshots/01-decision.png"
+        result, _ = self.run_order(FakeProc("private transcript"),
+                                   status=f" M dashboard.html\n M {shot}\n")
+        self.assertEqual(result["status"], "pr_created")
+        for _, payload in self.api_calls:
+            body = payload["body"]
+            self.assertEqual(list(ch.pr_body.errors(body, True)), [])
+            self.assertIn(shot, body.split("## 截图\n")[1])
+            self.assertNotIn(ch.pr_body.NO_UI, body)
+            self.assertNotIn("private transcript", body)
+
+    def test_deleted_screenshot_cannot_cover_frontend(self):
+        result, _ = self.run_order(status=" M app.TSX\nD  docs/visual-acceptance/latest/screenshots/old.png\n")
+        self.assertEqual(result["status"], "failed")
+        self.assertFalse(self.api_calls)
+        self.assertFalse(any(args[0] == "push" for _, args in self.git_calls))
+        self.assertIn("缺少本次截图", self.mail[-1][1])
 
     def test_no_change_no_pr(self):
         result, _ = self.run_order(status="")
